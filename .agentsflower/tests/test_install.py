@@ -220,6 +220,40 @@ class InstallTests(unittest.TestCase):
             self.run_install()
         self.assertIn("root layout", str(stop.exception))
 
+    def test_git_init_installs_into_a_plain_folder(self):
+        """--git-init without --workspace: a folder that is not a git work tree gets
+        its repository, the template files, and an initial commit with a valid HEAD."""
+        plain = Path(self.tmp.name) / "plain"
+        plain.mkdir()
+        (plain / "app.py").write_text("print('hi')\n", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            plan = install.install(plain, False, False, git_init=True)
+        self.assertTrue(any("git init" in a for a in plan.actions), plan.actions)
+        self.assertTrue(any("git commit" in a for a in plan.actions), plan.actions)
+        self.assertTrue((plain / ".git").is_dir())
+        self.assertTrue((plain / ".agentsflower" / "VERSION").is_file())
+        self.assertTrue(sh(plain, "git", "rev-parse", "--verify", "HEAD").stdout.strip())
+        self.assertEqual(sh(plain, "git", "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(), "main")
+        self.assertIn("AgentsFlower", sh(plain, "git", "log", "-1", "--format=%s").stdout)
+        tracked = sh(plain, "git", "ls-files").stdout
+        self.assertIn("app.py", tracked)
+        self.assertIn("AGENTS.md", tracked)
+
+    def test_git_init_dry_run_creates_nothing(self):
+        plain = Path(self.tmp.name) / "dry"
+        plain.mkdir()
+        with contextlib.redirect_stdout(io.StringIO()):
+            plan = install.install(plain, False, True, git_init=True)
+        self.assertTrue(any("git init" in a for a in plan.actions), plan.actions)
+        self.assertTrue(any("git commit" in a for a in plan.actions), plan.actions)
+        self.assertFalse((plain / ".git").exists())
+        self.assertFalse((plain / ".agentsflower").exists())
+
+    def test_git_init_does_not_reinitialize_an_existing_repo(self):
+        plan = self.run_install()
+        self.assertFalse(any("git init" in a for a in plan.actions), plan.actions)
+        self.assertFalse(any("git commit" in a for a in plan.actions), plan.actions)
+
 
 class WorkspaceInstallTests(unittest.TestCase):
     """A folder with several repositories and its own files, like a real multi-repository workspace."""
@@ -281,10 +315,6 @@ class WorkspaceInstallTests(unittest.TestCase):
             self.assertEqual((self.ws / r / "AGENTS.md").read_text(encoding="utf-8"), f"{r} rules\n")
             self.assertEqual(sh(self.ws / r, "git", "rev-parse", "HEAD").stdout, heads[r])
             self.assertFalse((self.ws / r / ".agentsflower").exists())
-        sh(self.ws, "git", "config", "user.email", "t@example.invalid")
-        sh(self.ws, "git", "config", "user.name", "t")
-        sh(self.ws, "git", "add", "-A")
-        sh(self.ws, "git", "commit", "-qm", "agentsflower")
         tracked = sorted(set(p.split("/")[0] for p in sh(self.ws, "git", "ls-files").stdout.split()))
         self.assertEqual(tracked, [".agentsflower", ".claude", ".gitignore", "AGENTS.md", "CLAUDE.md"],
                          "the memory repository tracks AgentsFlower files only, not tools/ or the repositories")

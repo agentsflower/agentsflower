@@ -201,7 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
   async function fetchJSON(url, options = {}) {
     try {
       const res = await fetch(url, options);
-      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+      if (!res.ok) return await res.json().catch(() => null);
       return await res.json();
     } catch (err) {
       console.error(`API Fetch failed for ${url}:`, err);
@@ -3290,7 +3290,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : 'Install AgentsFlower into this workspace?';
     }
     if (authModalText) {
-      authModalText.innerHTML = `This runs <code>install.py${isUpdate ? ' --update' : ''}</code> and writes the AgentsFlower template into the target directory. Nothing is installed in the background &mdash; the operation starts only after your explicit confirmation.`;
+      authModalText.innerHTML = `This runs <code>install.py${isUpdate ? ' --update' : ' --git-init'}</code> and writes the AgentsFlower template into the target directory.${isUpdate ? '' : ' If this folder is not a Git repository yet, Git will be initialized automatically.'} Nothing is installed in the background &mdash; the operation starts only after your explicit confirmation.`;
     }
     if (authModalPath) authModalPath.textContent = path;
     modalAuthBackdrop.style.display = 'flex';
