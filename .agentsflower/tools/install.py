@@ -68,6 +68,12 @@ STUBS = {
     "state/known-issues.md": "# Known issues\n",
     "state/session-log.md": "# Session log\n",
     "state/questions.md": "# Questions for the human\n\nWritten by a background Orchestrator (protocol, \"Autonomous orchestration\"); answered entries are removed.\n",
+    "state/tasks.md": (
+        "# Task Ledger\n\nOne row per task. Written only by the Orchestrator (or a Single Mode session). "
+        "Statuses and flow: `docs/ai-handoff-protocol.md`, section \"Task lifecycle\". How this file relates "
+        "to `docs/project-plan.md` and `state/current-step.md`: section \"Planning levels\". Task files: `tasks/`.\n\n"
+        "| ID | Title | Stage | Role | Tool | Status | Depends on | Commit / artifact | Notes | Updated |\n"
+        "|---|---|---|---|---|---|---|---|---|---|\n"),
     "docs/project-plan.md": "# Roadmap\n\n## Stage 1: <name>\n\nState: current\n\nExit criteria:\n- <checkable criterion>\n",
     "docs/project-rules.md": (
         "# Project rules\n\nProject-owned; a template update never changes this file "

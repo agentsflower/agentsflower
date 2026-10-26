@@ -1726,6 +1726,7 @@ class TestStudioChatEngine(StudioApiCase):
             self.assertEqual(Path(devin_argv[0]).name, "devin")
             self.assertIn("-p", devin_argv)
             self.assertEqual(devin_timeout, 30)
+            self.assertEqual(devin_argv[devin_argv.index("--permission-mode") + 1], "dangerous")
 
             # 2. claude
             code, res = self.api("/api/chat", method="POST", body={
@@ -1741,6 +1742,8 @@ class TestStudioChatEngine(StudioApiCase):
             claude_argv, _, _ = calls[-1]
             self.assertEqual(Path(claude_argv[0]).name, "claude")
             self.assertIn("-p", claude_argv)
+            self.assertNotIn("--allowedTools", claude_argv)
+            self.assertIn("Read,Grep,Glob", claude_argv)
 
             # 3. codex
             code, res = self.api("/api/chat", method="POST", body={
@@ -1774,6 +1777,18 @@ class TestStudioChatEngine(StudioApiCase):
             self.assertIn("-p", agy_argv)
             self.assertIn("--output-format", agy_argv)
             self.assertIn("stream-json", agy_argv)
+
+    def test_build_chat_argv_unblocks_cli_tools(self):
+        """T-183: devin -p auto-approves tool calls; claude keeps safe read tools only."""
+        devin_argv = studio._build_chat_argv("devin", "/fake/bin/devin", "hi", "swe-2-high")
+        self.assertEqual(devin_argv[0], "/fake/bin/devin")
+        self.assertEqual(devin_argv[devin_argv.index("--permission-mode") + 1], "dangerous")
+        self.assertEqual(devin_argv[devin_argv.index("--model") + 1], "swe-2-high")
+
+        claude_argv = studio._build_chat_argv("claude", "/fake/bin/claude", "hi", "")
+        self.assertNotIn("--allowedTools", claude_argv)
+        tools_val = claude_argv[claude_argv.index("--tools") + 1]
+        self.assertEqual(tools_val.split(","), ["Read", "Grep", "Glob"])
 
     def test_chat_dispatches_to_ollama_local_adapter(self):
         from unittest.mock import patch

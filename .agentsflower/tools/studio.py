@@ -3386,12 +3386,12 @@ def format_chat_prompt(target_root: Path, thread: str, messages: list[dict], ref
 def _build_chat_argv(tool: str, exe: str, prompt: str, model: str = "") -> list[str]:
     """Build bounded read-only CLI invocation for the selected platform."""
     if tool == "devin":
-        argv = [exe, "-p", prompt, "--respect-workspace-trust", "false", "--permission-mode", "auto"]
+        argv = [exe, "-p", prompt, "--respect-workspace-trust", "false", "--permission-mode", "dangerous"]
         if model:
             argv += ["--model", model]
         return argv
     if tool == "claude":
-        argv = [exe, "-p", prompt, "--allowedTools", ""]
+        argv = [exe, "-p", prompt, "--tools", "Read,Grep,Glob"]
         if model:
             argv += ["--model", model]
         return argv

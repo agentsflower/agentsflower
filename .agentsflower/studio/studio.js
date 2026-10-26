@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const navItems = document.querySelectorAll('.nav-item');
   const viewPanels = document.querySelectorAll('.view-panel');
   const globalSearchInput = document.getElementById('globalSearchInput');
-  const stageFilterBtns = document.querySelectorAll('.pill-btn');
+  const stageFiltersEl = document.getElementById('stageFilters');
   const brandHomeBtn = document.getElementById('brandHomeBtn');
 
   // Stats Elements
@@ -249,15 +249,17 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Stage Filters
-    stageFilterBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        stageFilterBtns.forEach(b => b.classList.remove('active'));
+    // Stage Filters (buttons are rendered from state.tasks - delegate clicks)
+    if (stageFiltersEl) {
+      stageFiltersEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn || !stageFiltersEl.contains(btn)) return;
+        stageFiltersEl.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         state.currentStage = btn.dataset.stage;
         renderKanban();
       });
-    });
+    }
 
     // Search Filter
     if (globalSearchInput) {
@@ -942,6 +944,7 @@ document.addEventListener('DOMContentLoaded', () => {
       state.tasks = [];
     }
     updateMetrics();
+    renderStageFilters();
     renderKanban();
     await loadResearchThreads(target);
     populateInspectorTasks();
@@ -1078,6 +1081,27 @@ document.addEventListener('DOMContentLoaded', () => {
     statReview.textContent = review;
     statDone.textContent = done;
     taskTotalBadge.textContent = total;
+  }
+
+  // --- Stage Filters: pills follow the stages present in state.tasks ---
+  function renderStageFilters() {
+    if (!stageFiltersEl) return;
+    const labels = new Map();
+    (state.tasks || []).forEach(t => {
+      const key = String(t.stage == null ? '' : t.stage).trim();
+      if (key && key !== '—' && !labels.has(key)) {
+        labels.set(key, t.stage_label || stageLabel(key));
+      }
+    });
+    const stages = [...labels.keys()].sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || a.localeCompare(b));
+    if (state.currentStage !== 'all' && !stages.includes(state.currentStage)) {
+      state.currentStage = 'all';
+    }
+    let html = `<button class="pill-btn${state.currentStage === 'all' ? ' active' : ''}" data-stage="all">All Stages</button>`;
+    stages.forEach(s => {
+      html += `<button class="pill-btn${state.currentStage === s ? ' active' : ''}" data-stage="${escapeHTML(s)}">${escapeHTML(labels.get(s))}</button>`;
+    });
+    stageFiltersEl.innerHTML = html;
   }
 
   // --- Render Kanban Board ---
