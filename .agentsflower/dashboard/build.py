@@ -211,6 +211,14 @@ def terminal_end(tl):
     return tl[i][0]
 
 
+def _iso_dt(value):
+    """ISO date/datetime string -> datetime, or None when missing or malformed."""
+    try:
+        return datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
 OWN_RE = re.compile(
     r"(замечани\w+|баги|просьб\w+|ревью)\s+(от\s+)?владельц\w+"
     r"|владелец\s+(\d{4}-\d\d-\d\d\s+)?(хочет|просит|попросил|выбрал|отметил|увидел|видел|сообщил|заметил|потребовал|назвал|указал|написал)"
@@ -926,22 +934,33 @@ def runtime_source(missing):
 
 
 def real_graph():
-    text = LEDGER.read_text(encoding="utf-8-sig")
-    head = next(i for i, l in enumerate(text.split("\n")) if l.startswith("| ID "))
+    problems = []
+    try:
+        text = LEDGER.read_text(encoding="utf-8-sig")
+        ledger_note = None
+    except FileNotFoundError:
+        text, ledger_note = "", f"{LEDGER_REL} is missing"
+    except (OSError, ValueError) as e:
+        text, ledger_note = "", f"{LEDGER_REL} is unreadable ({e})"
     lines = text.split("\n")
-    cols = split_row(lines[head])
+    head = next((i for i, l in enumerate(lines) if l.startswith("| ID ")), None)
+    if ledger_note is None and head is None:
+        ledger_note = f"{LEDGER_REL} holds no '| ID |' table header"
+    if ledger_note:
+        problems.append(f"{ledger_note} - the ledger contributes no task rows")
     rows = []
-    for l in lines[head + 2:]:
-        if not l.startswith("| T-"):
-            break
-        rows.append(dict(zip(cols, split_row(l))))
+    if head is not None:
+        cols = split_row(lines[head])
+        for l in lines[head + 2:]:
+            if not l.startswith("| T-"):
+                break
+            rows.append(dict(zip(cols, split_row(l))))
 
     files = {p.name.split("-")[0] + "-" + p.name.split("-")[1]: p for p in TASKS.glob("T-*.md")}
     first, last = git_dates()
     tasks, goal_text = build_tasks(rows, files, first, last)
     link_checks(tasks)
 
-    problems = []
     for tid in sorted(set(r["ID"] for r in rows) - set(files)):
         problems.append(f"{tid}: ledger row has no Task File under {TASKS_REL} - ledger data only")
     plan_text = read_plan(problems)
@@ -957,7 +976,8 @@ def real_graph():
 
     timeline, dep_edges, commits = history()
     for t in tasks.values():
-        tl = timeline.get(t["id"]) or [[datetime.fromisoformat(t["created"] or datetime.now().strftime("%Y-%m-%d")).astimezone().isoformat(), t["status"]]]
+        created = _iso_dt(t["created"]) or _iso_dt(t["updated"]) or datetime.now()
+        tl = timeline.get(t["id"]) or [[created.astimezone().isoformat(), t["status"]]]
         t["timeline"] = tl
         t["createdAt"] = min([tl[0][0]] + ([first[t["file"]]] if t["file"] in first else []), key=lambda x: datetime.fromisoformat(x))
         t["endAt"] = terminal_end(tl)
@@ -992,6 +1012,8 @@ def real_graph():
     gaps = []
     if plan_text is None:
         gaps.append(f"project plan ({PLAN_REL}) unavailable - stage data absent")
+    if ledger_note:
+        gaps.append(f"task ledger ({LEDGER_REL}) unavailable - task data absent")
     if rt_missing:
         gaps.append(f"no attempt records ({RUNTIME_REL}/ absent) - attempts, routing and gate evidence are 'not recorded'")
     elif not any(t["attempts"] is not None for t in tasks.values()):
@@ -1011,7 +1033,7 @@ def real_graph():
                   "payload": f"schemaVersion {SCHEMA_VERSION} - dashboard/README.md data contract",
                   "synthetic": False}
     graph = finish_graph(tasks, goal_text, dep_edges, commits, pings, succ,
-                         metrics=route_report.metrics(),
+                         metrics=route_report.metrics(rows=None if ledger_note is None else {}),
                          stages=stages, diagnostics=diagnostics, provenance=provenance)
     return graph, len(dep_edges), len(succ)
 

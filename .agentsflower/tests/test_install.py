@@ -64,7 +64,9 @@ class InstallTests(unittest.TestCase):
         for rel in ("docs/ai-handoff-protocol.md", "tools/gate.py", "tools/run-task.ps1", "VERSION",
                     "state/handoff.md", "docs/project-rules.md"):
             self.assertTrue((self.repo / ".agentsflower" / rel).exists(), rel)
-        self.assertFalse((self.repo / ".agentsflower" / "state" / "tasks.md").exists(), "ledger is created by ledger.py")
+        ledger = (self.repo / ".agentsflower" / "state" / "tasks.md").read_text(encoding="utf-8")
+        self.assertIn("| ID | Title | Stage | Role | Tool | Status |", ledger,
+                      "install creates the task ledger stub with the standard table header")
         self.assertFalse(any(p.name == "__pycache__" for p in (self.repo / ".agentsflower").rglob("*")))
         self.assertEqual((self.repo / ".claude" / "commands" / "start-role.md").read_text(encoding="utf-8"),
                          install.command_pointer("start-role"))
@@ -86,8 +88,9 @@ class InstallTests(unittest.TestCase):
 
     def test_install_delivers_dashboard_assets_and_builds_every_page(self):
         """T-048: the roadmap assets are installed, the repository-only mockups are
-        not, and the installed build.py produces the full page set offline once the
-        ledger exists (`ledger.py show` - the documented setup step)."""
+        not, and the installed build.py produces the full page set offline on a fresh
+        install (0 tasks) - including when the ledger file is absent, as in projects
+        installed before the tasks.md stub existed (T-183)."""
         self.run_install()
         flow = self.repo / ".agentsflower"
         for rel in ("dashboard/roadmap_template.html", "dashboard/roadmap.css", "dashboard/roadmap.js"):
@@ -107,6 +110,13 @@ class InstallTests(unittest.TestCase):
         roadmap = (flow / "dashboard" / "out" / "roadmap.html").read_text(encoding="utf-8")
         self.assertIn('"schemaVersion": 1', roadmap)
         self.assertIn('"id": "1"', roadmap)  # the stub plan's stage parsed without migration
+
+        (flow / "state" / "tasks.md").unlink()
+        build = subprocess.run([sys.executable, str(flow / "dashboard" / "build.py")],
+                               cwd=self.repo, env=env, capture_output=True, text=True)
+        self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+        self.assertFalse((flow / "state" / "tasks.md").exists(),
+                         "the read-only dashboard build does not recreate the ledger")
 
     def test_update_refuses_uncommitted_template_file_and_keeps_project_additions(self):
         self.run_install()
