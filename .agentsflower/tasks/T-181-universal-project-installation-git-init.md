@@ -77,5 +77,24 @@ The user explicitly requested:
 - python -m unittest discover -s .agentsflower/tests -p "test_studio.py"
 
 ## Result
-
-<!-- Worker writes outcome below -->
+Outcome: completed
+Change: 3de6a60 on t-181-universal-project-installation-git-init
+Files:
+- .agentsflower/tools/install.py - `--git-init` without `--workspace` runs `git init -q -b main` whenever the target is not the root of a repository of its own (no work tree, or a subfolder of an unrelated repo); after the files are written an initial `chore: initialize AgentsFlower` commit is created when the repo has no HEAD (fallback `-c` identity only when user.name/user.email are unset); docstring and `--git-init` help updated.
+- .agentsflower/tools/studio.py - `/api/project/create` appends `--git-init` to the install.py command (create only, not update, so a refused update leaves no stray `.git`).
+- .agentsflower/studio/studio.js - `fetchJSON` returns the parsed JSON error body on `!res.ok` (`.catch(() => null)` fallback), so `res.error` reaches UI alerts; the authorization modal names `install.py --git-init` and adds "If this folder is not a Git repository yet, Git will be initialized automatically." on the install path.
+- .agentsflower/tests/test_install.py - new tests: `--git-init` install into a plain folder (repo, files, initial commit, HEAD on main), dry-run writes nothing, existing repo untouched; `test_install_and_update` drops its now-redundant manual commit (the installer's initial commit covers it).
+- .agentsflower/tests/test_studio.py - `_unattach` helper; new tests: authorized create on a non-git dir yields ok + `.git` + valid HEAD; authorized update on a non-git dir is refused without creating `.git`.
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_install.py"` -> pass (19 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests -p "test_studio.py"` -> pass (120 passed / 0 failed)
+Criteria:
+- C-01: pass - .agentsflower/tools/install.py (git-init branch at the rev-parse check, HEAD-commit block before `return plan`); covered by test_git_init_installs_into_a_plain_folder in .agentsflower/tests/test_install.py
+- C-02: pass - .agentsflower/tools/studio.py do_POST create/update block; covered by test_create_with_authorization_initializes_git in .agentsflower/tests/test_studio.py
+- C-03: pass - .agentsflower/studio/studio.js fetchJSON
+- C-04: pass - test_install.py ran 19/19 OK including all pre-existing tests; full suite 627 tests OK (4 skipped) run before the commit
+- C-05: pass - both commands above exit 0 in the worktree
+Found, not fixed:
+- `install.py <non-repo> --update --git-init` still runs git init before the "no AgentsFlower to update" refusal, leaving a `.git` (pre-existing shape shared with `--workspace --git-init`; Studio avoids it by sending `--git-init` only on create).
+Proposed memory updates:
+- known-issues.md: `C:/Users/Win10Pro` is itself a git work tree on this machine, so tempfile-based "non-git" fixtures actually exercise the inside-another-repository path; `--git-init` handles it by creating the target's own repo, which is why C-01 also covers that case.
