@@ -16,6 +16,11 @@ A folder that holds several repositories (a workspace):
   child folders with their own `.git`). `--git-init` runs `git init` in the workspace root when it is not a
   repository yet; without it the installer refuses and says so.
 
+`--git-init` also works for a standalone project: when the target is not the root of a git repository of its own
+yet - no work tree at all, or a subfolder of an unrelated repository - `git init -b main` creates one there.
+After the files are written the installer creates the initial commit when the repository still has none
+(worktrees and the verify gates need a HEAD commit).
+
 What it writes (protocol section "Installing or updating AgentFlow"):
 - `<project>/.agentflow/`: the template-owned files (protocol, roles, commands, Task File template, tools, dashboard,
   tests, README, VERSION). Project-owned memory files are created only when missing and never overwritten;
@@ -257,7 +262,12 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
         if not dry:
             subprocess.run(["git", "init", "-q", "-b", "main", str(target)], check=True)
         code, top = 0, str(target)
-    if code and dry and git_init and workspace:
+    elif git_init and (code or Path(top).resolve() != target):
+        plan.actions.append(f"git init: {target}")
+        if not dry:
+            subprocess.run(["git", "init", "-q", "-b", "main", str(target)], check=True)
+        code, top = 0, str(target)
+    if code and dry and git_init:
         code, top = 0, str(target)
     if code:
         nested = nested_repos(target)
@@ -377,6 +387,18 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
         if mcp_client not in MCP_CONFIGS:
             raise SystemExit(f"STOP: unknown MCP client '{mcp_client}' (one of: {', '.join(MCP_CONFIGS)})")
         plan_mcp_config(plan, target, mcp_client)
+
+    head_rc, _ = git(target, "rev-parse", "--verify", "HEAD")
+    if head_rc:
+        plan.actions.append(f"git commit (initial AgentsFlower commit): {target}")
+        if not dry:
+            subprocess.run(["git", "-C", str(target), "add", "."], check=True)
+            ident = []
+            for key, val in (("user.name", "AgentsFlower"), ("user.email", "agentsflower@localhost")):
+                if not git(target, "config", key)[1]:
+                    ident += ["-c", f"{key}={val}"]
+            subprocess.run(["git", "-C", str(target), *ident, "commit", "-q", "-m",
+                            "chore: initialize AgentsFlower"], check=True)
     return plan
 
 
@@ -388,7 +410,8 @@ def main():
     ap.add_argument("--inside-repo", action="store_true")
     ap.add_argument("--workspace", action="store_true", help="the target holds several git repositories")
     ap.add_argument("--repos", help="workspace repositories, comma-separated (default: child folders with .git)")
-    ap.add_argument("--git-init", action="store_true", help="create the workspace memory repository")
+    ap.add_argument("--git-init", action="store_true",
+                    help="git init the target when it is not a repository yet (workspace: the memory repository)")
     ap.add_argument("--mcp", action="store_true",
                     help="merge the AgentFlow MCP server into the client's project config (opt-in)")
     ap.add_argument("--mcp-client", choices=sorted(MCP_CONFIGS), default="claude",

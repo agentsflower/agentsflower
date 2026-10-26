@@ -3840,6 +3840,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             cmd = [sys.executable, str(TOOLS_DIR / "install.py"), str(p_dir), "--inside-repo"]
             if is_update:
                 cmd.append("--update")
+            else:
+                cmd.append("--git-init")
             try:
                 proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True, check=True)
                 save_attached_project(str(p_dir))

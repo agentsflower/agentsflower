@@ -170,6 +170,18 @@ class TestAuthorizationGate(StudioApiCase):
             check=True, capture_output=True,
         )
 
+    def _unattach(self, path):
+        try:
+            attached = json.loads(
+                studio.ATTACHED_FILE.read_text(encoding="utf-8")
+            )
+            attached = [p for p in attached if str(path) not in p]
+            studio.ATTACHED_FILE.write_text(
+                json.dumps(attached, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+        except Exception:
+            pass
+
     def test_create_refused_without_authorization(self):
         with tempfile.TemporaryDirectory() as td:
             target = Path(td) / "proj"
@@ -205,16 +217,42 @@ class TestAuthorizationGate(StudioApiCase):
             )
             self.assertTrue(res.get("ok"), res)
             self.assertTrue((target / ".agentsflower" / "VERSION").is_file())
-            try:
-                attached = json.loads(
-                    studio.ATTACHED_FILE.read_text(encoding="utf-8")
-                )
-                attached = [p for p in attached if str(target) not in p]
-                studio.ATTACHED_FILE.write_text(
-                    json.dumps(attached, indent=2, ensure_ascii=False), encoding="utf-8"
-                )
-            except Exception:
-                pass
+            self._unattach(target)
+
+    def test_create_with_authorization_initializes_git(self):
+        """A plain folder (not a git work tree) is installed in one click:
+        Studio passes --git-init and the installer creates repo + initial commit."""
+        with tempfile.TemporaryDirectory() as td:
+            target = Path(td) / "proj"
+            target.mkdir()
+            code, res = self.api(
+                "/api/project/create",
+                method="POST",
+                body={"path": str(target), "authorized": True},
+            )
+            self.assertTrue(res.get("ok"), res)
+            self.assertTrue((target / ".agentsflower" / "VERSION").is_file())
+            self.assertTrue((target / ".git").is_dir(), "non-git target must be initialized")
+            head = subprocess.run(
+                ["git", "-C", str(target), "rev-parse", "--verify", "HEAD"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(head.returncode, 0, head.stderr)
+            self._unattach(target)
+
+    def test_update_never_initializes_git(self):
+        """--git-init belongs to create; a refused update must not leave a .git behind."""
+        with tempfile.TemporaryDirectory() as td:
+            target = Path(td) / "proj"
+            target.mkdir()
+            code, res = self.api(
+                "/api/project/update",
+                method="POST",
+                body={"path": str(target), "authorized": True},
+            )
+            self.assertFalse(res.get("ok", True), res)
+            self.assertFalse((target / ".git").exists(),
+                             "update on a plain folder must not run git init")
 
 
 class TestTasksPayload(StudioApiCase):
