@@ -553,3 +553,12 @@ Ended: ledger fully clean, tick.json no needs/waits, main@0b2cad3.
 - T-180 exited `completed`, `Verdict: pass` on V-01..V-06 (test_studio 118/118, full suite 622/0+4skip), evidence in .runtime/T-180.evidence. Accepted T-180, then accept.py T-179: verify PASS, trial merge clean, merged at abbc306, worktree and branch removed.
 
 Ended: ledger fully clean, tick.json no needs/waits, main@abbc306.
+
+2026-10-26 background orchestrator (devin-background), ~09:57-10:30Z: closed the open tick need - T-183/T-184.
+
+- tick.json named one need: T-183 developer completed, "write its tester task". T-184's Task File and ledger row already existed but it sat `blocked` and `Verifies:` lacked the SHA (same Studio-scaffold pattern as T-180/T-178). Added `Verifies: T-183 @ f06988fea1262dcbee3c4137e12ea8435f08452e`, set T-183 `review`, set T-184 `ready`.
+- route.py assessment for T-184 came back ok (devin-swe-2, option confidence 0.93, overall 0.71 medium, matching the file's Tool/Model) - no Routing exception needed. Launched attempt 1 via run_task.py (devin, pid 109356).
+- T-184 exited `completed`, `Verdict: pass` on V-01..V-05 with direct evidence (argv invocation, real install.py --git-init into a clean dir, build.py on fresh project with and without the ledger). Only negative: the documented Windows temp-fixture flake recurred in the full suite - recorded in known-issues.md per the tester's proposal.
+- tick run mechanically accepted T-184 (tester, nothing to merge) then T-183 (verify PASS, trial merge clean, merged at 434aed6, worktree and branch removed).
+
+Ended: ledger fully clean, tick.json no needs/waits, main@434aed6.

@@ -188,3 +188,10 @@ Errors, dead ends, and constraints of the AgentFlow template. Each entry: date, 
   test_probe_single_platform_codex_catalog_fallback, test_probe_single_platform_serves_own_cache,
   test_codex_models_come_from_live_cli); clean checkouts pass. File now gitignored as local state
   (same class as attached_projects.json). Candidate fix: isolate the project-state read in tests.
+- 2026-10-26 - T-184's full-suite verification at f06988f hit the Windows temp-fixture
+  flake class 4 times across 3 verbatim runs (3x PermissionError WinError 5 on os.replace
+  of a %TEMP% tasks.md in ledger._write_atomic tests; 1x fake-codex fixture process left
+  'running'). Different test each run, all pass isolated, none in the T-183 diff.
+  Frequency on this host is higher than the single prior observations - if it keeps
+  rising, schedule the documented remedies (bounded os.replace retry on ledger writes,
+  fixture teardown hardening in test_run_task.py).

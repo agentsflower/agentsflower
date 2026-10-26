@@ -71,4 +71,28 @@ In Studio Conductor chat (`/api/chat`):
 
 ## Result
 
-<!-- Worker writes outcome below -->
+Outcome: completed
+Change: f06988f on t-183-conductor-chat-unblock-tools-fresh-project
+Files:
+- .agentsflower/tools/studio.py - `_build_chat_argv`: devin `-p` now runs with `--permission-mode dangerous` (tool calls execute instead of being rejected non-interactively); claude gets `--tools Read,Grep,Glob` instead of `--allowedTools ""`
+- .agentsflower/tools/install.py - new `state/tasks.md` STUBS entry with the standard ledger table header (created once, never overwritten; also heals `--update` on pre-stub installs)
+- .agentsflower/dashboard/build.py - `real_graph` treats a missing, unreadable or headerless ledger as zero rows with a diagnostics warning and a gap note; `_iso_dt` validates `t["created"]` before `fromisoformat` (fallback `t["updated"]`, then now); `route_report.metrics` gets `rows={}` when the ledger is unusable so `ledger.load` cannot `sys.exit` or recreate the file
+- .agentsflower/studio/index.html - removed hardcoded Stage 5/6/7 pill buttons from `#stageFilters`
+- .agentsflower/studio/studio.js - `renderStageFilters()` renders pills from distinct `state.tasks` stages (only "All Stages" when empty, resets a vanished selection); click handling switched to delegation on `#stageFilters`; called from `loadTasks`
+- .agentsflower/tests/test_studio.py - new `test_build_chat_argv_unblocks_cli_tools`; dispatch test now asserts the permission/tools flags end-to-end
+- .agentsflower/tests/test_install.py - install test now asserts the ledger stub and its `| ID |` header; dashboard test builds on a fresh 0-task install and again with the ledger deleted
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_studio.py"` -> pass (121 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests -p "test_install.py"` -> pass (19 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> pass (628 passed / 0 failed, 4 skipped)
+Criteria:
+- AC-01: pass - `.agentsflower/tools/studio.py` `_build_chat_argv` emits `--permission-mode dangerous` for devin and `--tools Read,Grep,Glob` for claude; evidence: `.agentsflower/tests/test_studio.py` `test_build_chat_argv_unblocks_cli_tools`, `test_chat_dispatches_to_cli_platforms`
+- AC-02: pass - `.agentsflower/tools/install.py` `STUBS["state/tasks.md"]` carries the standard `| ID | Title | Stage | ...` header; evidence: `.agentsflower/tests/test_install.py` `test_install_keeps_project_files_and_adds_blocks`
+- AC-03: pass - `.agentsflower/dashboard/build.py` runs on a fresh install (0 tasks, ledger present or absent, repo without prior ledger commits) with exit 0; evidence: `.agentsflower/tests/test_install.py` `test_install_delivers_dashboard_assets_and_builds_every_page`
+- AC-04: pass - `.agentsflower/studio/index.html` `#stageFilters` holds only the "All Stages" button; `.agentsflower/studio/studio.js` `renderStageFilters` builds pills from stages present in `state.tasks`
+- AC-05: pass - `python -m unittest discover -s .agentsflower/tests` -> 628 passed / 0 failed, 4 skipped
+Found, not fixed:
+- `#newTaskStage` in `index.html` (task-creator form) still offers hardcoded Stage 6/7/8 options - outside AC-04, which covers `#stageFilters` only.
+- `--permission-mode dangerous` auto-approves every devin tool call in Conductor chat; that is the flag the CLI itself demanded for non-interactive `-p` runs and is scoped to the Studio chat invocation only.
+Proposed memory updates:
+- Protocol section "Installing or updating AgentFlow" still says `ledger.py show` creates the ledger; install.py now creates it via STUBS - Orchestrator may align the sentence plus CHANGELOG.md/VERSION/decisions.md per the template-change rule.

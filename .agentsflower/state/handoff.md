@@ -1,6 +1,26 @@
 # Session Handoff
 
-As of: 2026-10-26 ~00:20Z, main@abbc306 (T-179 merge; ledger fully clean).
+As of: 2026-10-26 ~10:30Z, main@434aed6 (T-183 merge; ledger fully clean).
+
+Background session devin-background, ~09:57-10:30Z: resolved the tick need
+(T-183 developer completed, "write its tester task"). T-184 existed but sat
+`blocked` with `Verifies:` missing the SHA (4th recurrence of the pattern) -
+added `Verifies: T-183 @ f06988fea1262dcbee3c4137e12ea8435f08452e`, set T-183
+`review`, set T-184 `ready`. Jev assessment ok this time (devin-swe-2 option
+0.93, overall 0.71 medium, matches the file's Tool/Model) - no Routing
+exception needed. Launched T-184 directly via run_task.py; attempt 1 exited
+`completed`, `Verdict: pass` on V-01..V-05 with direct evidence (real
+install.py --git-init, build.py on fresh project +/- ledger, argv invoked).
+tick run then mechanically accepted T-184 and accepted+merged T-183 at
+434aed6; worktree and branch cleaned by accept.py.
+
+What waits: nothing mechanical - tick clean (needs/waits empty), ledger fully
+clean. For the human: T-184's tester flagged `#newTaskStage` in index.html
+still hardcoding Stage 6/7/8 (candidate follow-up; T-183's own "Found, not
+fixed" confirmed it), the WinError-5 temp-fixture flake recurred 4x across 3
+suite runs (noted in known-issues.md; documented remedies deserve a task if it
+keeps rising), and install.py requires the target folder to pre-exist. New
+scope (Stage 8 remainder) still needs the human.
 
 Background session devin-background, ~00:04-00:19Z: resolved the tick need
 (T-179 developer completed, "write its tester task"). T-180 already existed
