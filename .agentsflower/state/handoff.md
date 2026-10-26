@@ -220,3 +220,21 @@ collapse). On its completion the next Orchestrator decides the Result;
 Independent check is `tester` - T-180 (blocked, Depends on T-179) is the
 prepared tester. For the human: unchanged - T-139/T-144 worktree cleanup,
 T-140 metadata.source spelling nit, Stage 8 remainder needs plan approval.
+
+Background session devin-background, 2026-10-26 ~09:40Z: the tick need
+"T-182 accept stopped (gate verify exit 1)" was already resolved before this
+session acted - the human accepted T-182 and T-181 by hand, merged the
+universal-install work (main 4778dfa), registered T-183/T-184 (f39bc4b) and
+launched T-183 attempt 1 on devin (pid 45760, deadline 10:18:47Z). tick
+dry-run now: needs empty, T-183 waiting on its running worker. Root cause of
+the verify stop: tester's evidence file `.runtime/T-182.evidence/live-verification.md`
+lacked the `T-182.` basename prefix (the T-182 Task File carried no
+evidence-format hint; the failure class is documented in known-issues).
+Added the same hint line to T-184's Task File so its tester attempt does not
+repeat it.
+
+What waits: T-183 attempt 1 running (conductor chat tools, tasks.md stub,
+build.py resilience, dynamic stages). On its completion: decide the Result,
+then T-184 (blocked, Depends on T-183) is the prepared tester - set it ready
+and launch. For the human: unchanged - T-139/T-144 worktree cleanup, T-140
+metadata.source spelling nit, Stage 8 remainder needs plan approval.

@@ -15,6 +15,8 @@ Verifies: T-183
 
 Independent verification of T-183: Conductor chat tool unblocking in `studio.py`, `install.py` ledger stub creation, `build.py` fresh project resilience, and dynamic stage filters in Studio.
 
+When recording the Result: put prose first and keep `evidence:` followed only by real repo-relative paths; every file under .agentsflower/tasks/.runtime/<this task>.evidence/ must be named <task id>.<name> (e.g. T-184.checks.txt), never bare filenames, selectors or fragments.
+
 ## Goal
 
 Verify that all acceptance criteria of T-183 pass with rigorous checks and unit tests.

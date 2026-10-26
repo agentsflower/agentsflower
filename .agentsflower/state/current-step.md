@@ -1,6 +1,8 @@
 # Current Step
 
-2026-10-26 (T-179/T-180 done on main@abbc306 - thread dropdown inside-click fix merged; ledger fully clean - new scope waits for the human):
+2026-10-26 (T-181/T-182 done on main@4778dfa - universal install auto-git-init merged; T-183 developer attempt running on devin; T-184 tester waits on it):
+
+Earlier entry (2026-10-26, T-179/T-180 done on main@abbc306 - thread dropdown inside-click fix merged; ledger fully clean - new scope waits for the human):
 
 Earlier entry (2026-10-25, T-173/T-174 done on main@6a059a4 - Model Quota Hub UI polish merged; ledger fully clean - new scope waits for the human):
 
