@@ -101,15 +101,17 @@ class LayoutTests(unittest.TestCase):
         with patch.object(dashboard, "git", side_effect=[f"{commit}\t2026-10-06T00:00:00+03:00\tlayout", "", old_ledger]) as git_mock:
             timeline, _, _ = dashboard.history()
         self.assertEqual(timeline["T-900"][0][1], "Ready")
-        self.assertEqual(git_mock.call_args_list[-1].args, ("show", f"{commit}:state/tasks.md"))
+        self.assertEqual(git_mock.call_args_list[-1].args, ("show", f"{commit}:.agentflow/state/tasks.md"))
 
     def test_task_history_does_not_double_prefix_new_paths(self):
-        output = "@2026-10-06T00:00:00+03:00\n.agentflow/tasks/T-900-probe.md\ntasks/T-901-old.md\n"
+        output = ("@2026-10-06T00:00:00+03:00\n.agentflow/tasks/T-900-probe.md\ntasks/T-901-old.md\n"
+                  ".agentsflower/tasks/T-902-current.md\n")
         with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout=output)):
             first, _ = dashboard.git_dates()
-        self.assertIn(".agentflow/tasks/T-900-probe.md", first)
-        self.assertIn(".agentflow/tasks/T-901-old.md", first)
-        self.assertFalse(any(".agentflow/.agentflow" in k for k in first))
+        self.assertIn(".agentsflower/tasks/T-900-probe.md", first)
+        self.assertIn(".agentsflower/tasks/T-901-old.md", first)
+        self.assertIn(".agentsflower/tasks/T-902-current.md", first)
+        self.assertFalse(any(".agentsflower/.agentsflower" in k or ".agentflow/" in k for k in first))
 
     def test_dashboard_links_resolve_to_the_actual_task_file(self):
         cells = ["T-900", "Layout probe", "1", "developer", "codex", "ready", "none", "", "", "2026-10-06 00:00"]

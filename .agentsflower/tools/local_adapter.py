@@ -81,7 +81,7 @@ def check_port(host: str, port: int, timeout: float = 0.5) -> bool:
 
 def _safe_get_json(url: str, timeout: float = 1.0) -> dict | None:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "AgentsFlower/2.17.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "AgentsFlower/2.18.0"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status == 200:
                 return json.loads(resp.read().decode("utf-8"))
@@ -218,7 +218,7 @@ def chat_completion(
     req = urllib.request.Request(
         url,
         data=body,
-        headers={"Content-Type": "application/json", "User-Agent": "AgentsFlower/2.17.0"},
+        headers={"Content-Type": "application/json", "User-Agent": "AgentsFlower/2.18.0"},
     )
 
     try:

@@ -1,10 +1,10 @@
-# Release notes — AgentFlow 2.15.10
+# Release notes — AgentsFlower 2.18.0
 
-Prepared locally on 2026-10-21. **Not yet published.** Push, CI verification,
+Prepared locally on 2026-10-29. **Not yet published.** Push, CI verification,
 tagging and the GitHub Release are human steps; see *Publish (human steps)*.
-These notes supersede the never-published 2.12.0 preparation record: no tag or
-GitHub Release has ever been created, so the first published release carries
-everything that landed through 2.15.10 — details per version in
+These notes supersede the earlier preparation records: no tag or GitHub
+Release has ever been created, so the first published release carries
+everything that landed through 2.18.0 — details per version in
 [CHANGELOG.md](CHANGELOG.md).
 
 ## What is in this release
@@ -13,17 +13,18 @@ Highlights of the accumulated release; every item is summarized from the
 changelog entry of the version that shipped it:
 
 - Project memory and four roles (2.x line): Orchestrator, Developer, Tester,
-  Deployer over `.agentflow/`, with Task Files, one branch/worktree per task,
-  ledger-driven acceptance and an evidence-bound `## Result`.
+  Deployer over `.agentsflower/` (renamed from `.agentflow/` in 2.16.0), with
+  Task Files, one branch/worktree per task, ledger-driven acceptance and an
+  evidence-bound `## Result`.
 - Shared machine scheduling (2.11.x): `machine_capacity.py` registry for tool
   slots and PORT leases across projects on one machine, machine-wide observed
   limits, `AGENTFLOW_SHARED_DISPATCHER` `shadow`/`active` modes, and
   `upstream.py` template-drift reports (the conductor runs `--check` daily).
 - Cross-platform surface (2.12.0): `run_task.py` Python launcher
   (`run-task.ps1` is the Windows compatibility wrapper; managed workers run as
-  detached background processes, no console windows), packaged `agentflow-sdlc`
-  CLI (source install, not on PyPI), optional MCP server with read-only tools
-  by default and `agentflow_accept_task` behind
+  detached background processes, no console windows), packaged
+  `agentsflower-sdlc` CLI (source install, not on PyPI), optional MCP server
+  with read-only tools by default and `agentflow_accept_task` behind
   `--enable-orchestrator-tools`, the English dashboard with evidence metrics
   and a marked `--demo` mode, the CI workflow, and the rewritten
   `README.md`/`GUIDE.md`.
@@ -44,12 +45,6 @@ changelog entry of the version that shipped it:
   `Routing exception:` override), declared quota-policy/sample files, an
   opt-in Codex Stop-hook adapter (`hooks.py`), and Jev-ranked model selection
   with `recommended` tie-breaks.
-- Documentation-alignment train (2.15.6): role Result examples match the
-  gate's outcome-line format; `GUIDE.md`, `README.md`, `.agentflow/README.md`
-  and `release-validation.md` describe the shipped 2.15.x behavior;
-  `GUIDE.ru.md` reaches section-by-section parity with `GUIDE.md` in Russian;
-  the `tool-routing.md` Antigravity CLI note matches the non-interactive
-  worker argv.
 - Roadmap dashboard (2.15.8–2.15.10): a third dashboard page
   (`out/roadmap.html`) renders every `### Stage` of `project-plan.md` in
   source order — declared status, local task counts and exit-criteria
@@ -59,12 +54,34 @@ changelog entry of the version that shipped it:
   `Recurring:`, `References:`) stays opt-in — existing plans need no
   migration. The packaged distribution and `install.py --update` carry the
   assets; `dashboard/mockups/` stays repository-only.
+- AgentsFlower rebrand (2.16.0): the template folder migrates from
+  `.agentflow/` to `.agentsflower/`, the Python distribution is
+  `agentsflower-sdlc` with the `agentsflower` CLI (plus the `agentflow`
+  alias), and entry points carry `<!-- agentsflower:begin -->` markers.
+  `install.py --update` detects and upgrades existing `.agentflow/`
+  installations automatically.
+- Studio Local Web UI, Graft and skills (2.17.0): a zero-dependency local
+  cockpit (`agentsflower studio`) with a Kanban board, task contract
+  inspector, live model-quota hub, the Graft AST knowledge-graph explorer,
+  multi-project switching and task synthesis; plus the packaged
+  `.agentsflower/skills/` nine-domain registry with the built-in
+  `geo-seo-audit` skill.
+- Migrated-history dashboard fix and usage analytics (2.18.0): the dashboard
+  graph replays ledger and Task File git history across `.agentflow/` and
+  `.agentsflower/` paths, so migrated projects keep their real timelines,
+  dependency dates and the "as of" slider; sparse or malformed payloads
+  degrade to deterministic empty/N/A states; the summary view adds model and
+  platform usage, aggregate time, dollar cost and plan-versus-fact with
+  explicit N/A when telemetry is missing; and `/api/analytics/costs` returns
+  `by_model`/`by_platform` aggregates and null-for-unknown values rather
+  than fabricated zeros.
 
 ## Evidence status and limits
 
 - Local evidence: Windows development machine and Linux (Docker,
   python:3.12-slim) full-suite runs; recorded in
-  `.agentflow/docs/release-validation.md` and `.agentflow/state/known-issues.md`.
+  `.agentsflower/docs/release-validation.md` and
+  `.agentsflower/state/known-issues.md`.
 - Remote CI: one run has executed (run `39026298541`, 2026-10-17, `main@50adf65`).
   The `ubuntu-latest` test jobs and both `package` jobs were green; the
   `windows-latest` and `macos-latest` test jobs failed (the unit-test command
@@ -81,15 +98,15 @@ changelog entry of the version that shipped it:
   "YouTube Transcript" and "AI Home Design" are not yet verified links —
   only https://aisidebar.app is linked. The maintainer should add the store
   URLs to the README production table before or after publication.
-- No package is published on PyPI; `agentflow-sdlc` is a local distribution
+- No package is published on PyPI; `agentsflower-sdlc` is a local distribution
   name only. No `v2.x` tag or GitHub Release exists yet.
 
 ## Verify locally
 
 ```bash
-python -m unittest discover -s .agentflow/tests      # full suite, stdlib-only, offline
-python .agentflow/tests/check_package.py             # wheel/sdist build + installed CLI (needs network for build tooling)
-python .agentflow/tests/check_mcp.py                 # optional: real stdio MCP session (provisions mcp SDK)
+python -m unittest discover -s .agentsflower/tests      # full suite, stdlib-only, offline
+python .agentsflower/tests/check_package.py             # wheel/sdist build + installed CLI (needs network for build tooling)
+python .agentsflower/tests/check_mcp.py                 # optional: real stdio MCP session (provisions mcp SDK)
 ```
 
 ## Publish (human steps)
@@ -100,12 +117,12 @@ After final review and acceptance of the release tasks:
    `git push origin main`
 2. Confirm the thirteen-job CI run is green: repository → Actions → "CI"
    (also runnable manually via "Run workflow"). Record results in
-   `.agentflow/docs/release-validation.md` — only a completed remote run
+   `.agentsflower/docs/release-validation.md` — only a completed remote run
    closes the macOS evidence gap.
 3. Tag (only after the remote run is verified — do not tag a state that
    still lacks CI evidence if the tag is meant to represent a verified
    release):
-   `git tag -a v2.15.10 -m "AgentFlow 2.15.10: project-memory template, cross-platform CLI, optional MCP, evidence and roadmap dashboard, trustworthy lifecycle and enforced routing"`
-   `git push origin v2.15.10`
-4. Create the GitHub Release for `v2.15.10`, using this file's *What is in
+   `git tag -a v2.18.0 -m "AgentsFlower 2.18.0: project-memory template, cross-platform CLI, optional MCP, evidence and roadmap dashboard, trustworthy lifecycle, enforced routing, Studio cockpit, Graft graph, migrated-history graphs and usage analytics"`
+   `git push origin v2.18.0`
+4. Create the GitHub Release for `v2.18.0`, using this file's *What is in
    this release* and *Evidence status and limits* sections as the notes.

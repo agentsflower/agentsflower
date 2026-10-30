@@ -2,6 +2,18 @@
 
 What changed in each AgentsFlower version. Why it changed: `.agentsflower/state/decisions.md`. The version of an installed project: `.agentsflower/VERSION` (2.1.x: `AgentsFlower version:` in its `AGENTS.md`).
 
+## 2.18.0 - 2026-10-29
+
+Migrated-history graph fix and usage/cost analytics (T-186):
+
+- **Dashboard graph replays pre-migration history.** `build.py` `history()` and `git_dates()` now scan every path the ledger and Task Files have occupied across layout eras (`.agentsflower/`, `.agentflow/`, 1.x `state/`/`tasks/`). A project migrated by `install.py --update` keeps its full status timeline, dependency-edge open/close dates, Task File created/updated dates and ledger-commit "as of" slider — previously all pre-migration history was dropped at the rename commit and every dependency edge was stamped at the migration. Ledger rows and timeline entries missing required fields degrade to defaults instead of aborting the build, and `sizes()` classifies `.agentsflower/` paths like `.agentflow/` (infrastructure, not product code).
+- **Graph page tolerates sparse/malformed payloads.** Empty task lists, absent `pings`/`commits`, malformed dates and timelines now render a deterministic empty state instead of `NaN` coordinates that blanked the page.
+- **Usage analytics in the dashboard summary.** The "Timing & metrics" view gains a Model & platform usage block: per-model and per-platform attempts, task counts, recorded time, tokens and cost aggregated at build time from `.runtime/T-NNN(.telemetry).json` and `T-*.plan.json`, plus a plan-versus-fact row. Unrecorded fields render as `N/A`, never as a fabricated `$0.00`/0 tokens. Payload key: `usage` (`schemaVersion 1`, additive).
+- **Honest Cost & ROI analytics.** `studio.py` `/api/analytics/costs` now reports `by_model` and `by_platform` usage aggregates, marks each task's `plan_source` (`plan file` / `task fields` / `estimate` / `none`) and `fact_source` (`explicit` / `computed` / `none`), and returns `null` (N/A) for actuals, deltas and totals that have no recorded coverage instead of fabricating zeros. Byte-size token heuristics are exposed as `estimated_tokens`, separate from measured `actual_tokens`.
+- Release metadata: `VERSION` 2.18.0; Studio and local-adapter version strings follow `VERSION`.
+
+Migration: run `agentsflower install --update` so migrated projects pick up the fixed `dashboard/build.py`. No state, Task File or ledger changes are required; dashboards rebuilt after the update show pre-migration history automatically.
+
 ## 2.17.0 - 2026-10-24
 
 Stage 7: AgentsFlower Studio Local Web UI, Graft AST Knowledge Graph and Specialized Skills Ecosystem (T-116, T-117, T-118, T-121, T-123, T-124):
