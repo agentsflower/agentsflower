@@ -63,7 +63,7 @@ ATTACHED_FILE = FLOW_ROOT / "state" / "attached_projects.json"
 def get_version(target_flow: Path = None) -> str:
     flow = target_flow or FLOW_ROOT
     v_file = flow / "VERSION"
-    return v_file.read_text(encoding="utf-8").strip() if v_file.is_file() else "2.17.0"
+    return v_file.read_text(encoding="utf-8").strip() if v_file.is_file() else "2.18.0"
 
 
 def get_attached_projects() -> list[str]:
@@ -1756,6 +1756,7 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
     out_tokens = 0
     total_tokens = 0
     explicit_tokens = False
+    estimated_tokens = 0  # byte-size output estimates: heuristics, never presented as measured
     explicit_cost_usd: float | None = None
     exec_seconds = 0.0
     model_calls = 0
@@ -1766,9 +1767,11 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
     if not runtime_dir.is_dir():
         return {
             "has_telemetry": False,
-            "actual_input_tokens": 0,
-            "actual_output_tokens": 0,
-            "actual_tokens": 0,
+            "explicit_tokens": False,
+            "estimated_tokens": 0,
+            "actual_input_tokens": None,
+            "actual_output_tokens": None,
+            "actual_tokens": None,
             "explicit_cost_usd": None,
             "execution_time_seconds": 0.0,
             "model_calls": 0,
@@ -1907,7 +1910,8 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
                             if not isinstance(entry, dict):
                                 continue
                             jev_u = (entry.get("jev") or {}).get("usage") if isinstance(entry.get("jev"), dict) else None
-                            if isinstance(jev_u, dict):
+                            if isinstance(jev_u, dict) and ("input_tokens" in jev_u or "output_tokens" in jev_u):
+                                explicit_tokens = True
                                 in_tokens += int(max(0, jev_u.get("input_tokens") or 0))
                                 out_tokens += int(max(0, jev_u.get("output_tokens") or 0))
                 except Exception:
@@ -1918,7 +1922,9 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
                 try:
                     sz = log_file.stat().st_size
                     if sz > 0:
-                        out_tokens += max(1, sz // 4)
+                        est = max(1, sz // 4)
+                        estimated_tokens += est
+                        out_tokens += est
                 except Exception:
                     pass
             total_tokens = in_tokens + out_tokens
@@ -1928,9 +1934,11 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
 
     return {
         "has_telemetry": has_telemetry,
-        "actual_input_tokens": in_tokens,
-        "actual_output_tokens": out_tokens,
-        "actual_tokens": total_tokens,
+        "explicit_tokens": explicit_tokens,
+        "estimated_tokens": estimated_tokens,
+        "actual_input_tokens": in_tokens if explicit_tokens else None,
+        "actual_output_tokens": out_tokens if explicit_tokens else None,
+        "actual_tokens": total_tokens if explicit_tokens else None,
         "explicit_cost_usd": round(explicit_cost_usd, 6) if explicit_cost_usd is not None else None,
         "execution_time_seconds": round(exec_seconds, 2),
         "model_calls": model_calls,
@@ -1979,6 +1987,10 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
     total_model_calls = 0
     count_with_plan = 0
     count_with_telemetry = 0
+    count_with_cost = 0
+    count_with_actual_tokens = 0
+    model_buckets: dict[str, dict] = {}
+    tool_buckets: dict[str, dict] = {}
 
     actual_free_tokens = 0
     planned_free_tokens = 0
@@ -2013,7 +2025,9 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
         status = str(base.get("status") or "ready").strip()
 
         has_plan = bool(plan_meta) or ("planned_tokens" in base) or ("planned_cost_usd" in base)
+        plan_source = "none"
         if plan_meta:
+            plan_source = "plan file"
             p_in = int(plan_meta.get("planned_input_tokens") or 0)
             p_out = int(plan_meta.get("planned_output_tokens") or 0)
             p_tok = (
@@ -2033,11 +2047,20 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
                     6,
                 )
         elif "planned_tokens" in base or "planned_cost_usd" in base:
+            plan_source = "task fields"
             p_in = int(base.get("planned_input_tokens") or 0)
             p_out = int(base.get("planned_output_tokens") or 0)
             p_tok = int(base.get("planned_tokens") or (p_in + p_out))
-            p_cost = round(float(base.get("planned_cost_usd") or 0.0), 6)
+            if base.get("planned_cost_usd") is not None:
+                p_cost = round(float(base["planned_cost_usd"]), 6)
+            else:
+                p_pricing = lookup_model_pricing(model=planned_model, tool=planned_tool, flow_root=flow_root)
+                p_cost = round(
+                    (p_in * p_pricing["input_per_1m"] + p_out * p_pricing["output_per_1m"]) / 1_000_000,
+                    6,
+                )
         elif tasks_dir.is_dir() and any(tasks_dir.glob(f"{tid}*.md")):
+            plan_source = "estimate"
             est = estimate_task_budget(
                 prompt_text=str(base.get("goal") or title),
                 blast_files=base.get("allowed_files") or [],
@@ -2053,10 +2076,10 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
             p_cost = est["planned_cost_usd"]
             has_plan = True
         else:
-            p_in = 0
-            p_out = 0
-            p_tok = 0
-            p_cost = 0.0
+            p_in = None
+            p_out = None
+            p_tok = None
+            p_cost = None
 
         if has_plan:
             count_with_plan += 1
@@ -2066,37 +2089,49 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
         if has_telemetry:
             count_with_telemetry += 1
 
-        actual_model = rt["actual_model"] or planned_model
-        actual_tool = rt["actual_tool"] or planned_tool
-        pricing = lookup_model_pricing(model=actual_model, tool=actual_tool, flow_root=flow_root)
+        actual_model = rt["actual_model"] or None
+        actual_tool = rt["actual_tool"] or None
+        disp_model = actual_model or planned_model
+        disp_tool = actual_tool or planned_tool
+        pricing = lookup_model_pricing(model=disp_model, tool=disp_tool, flow_root=flow_root)
         is_free = bool(
             pricing.get("free")
-            or actual_tool.lower() == "ollama"
-            or "ollama" in actual_model.lower()
-            or "local" in actual_model.lower()
+            or disp_tool.lower() == "ollama"
+            or "ollama" in disp_model.lower()
+            or "local" in disp_model.lower()
         )
 
         a_in = rt["actual_input_tokens"]
         a_out = rt["actual_output_tokens"]
         a_tok = rt["actual_tokens"]
 
+        # fact cost: recorded cost, or recorded tokens x list pricing; nothing else is invented
         if rt["explicit_cost_usd"] is not None:
             a_cost = rt["explicit_cost_usd"]
-        elif a_tok > 0:
-            if a_in > 0 or a_out > 0:
+            fact_source = "explicit"
+        elif rt["explicit_tokens"] and a_tok:
+            if a_in or a_out:
                 a_cost = round(
                     (a_in * pricing["input_per_1m"] + a_out * pricing["output_per_1m"]) / 1_000_000,
                     6,
                 )
             else:
                 a_cost = round((a_tok * pricing["rate_per_1m"]) / 1_000_000, 6)
+            fact_source = "computed"
         else:
-            a_cost = 0.0
+            a_cost = None
+            fact_source = "none"
+        if a_cost is not None:
+            count_with_cost += 1
+        if a_tok is not None:
+            count_with_actual_tokens += 1
 
-        delta_tokens = a_tok - p_tok
-        delta_usd = round(a_cost - p_cost, 6)
-        savings_usd = round(p_cost - a_cost, 6)
-        if p_cost > 0:
+        delta_tokens = (a_tok - p_tok) if (a_tok is not None and p_tok is not None) else None
+        delta_usd = round(a_cost - p_cost, 6) if (a_cost is not None and p_cost is not None) else None
+        savings_usd = round(p_cost - a_cost, 6) if delta_usd is not None else None
+        if delta_usd is None:
+            delta_pct = None
+        elif p_cost > 0:
             delta_pct = round(((a_cost - p_cost) / p_cost) * 100.0, 2)
         elif a_cost == 0.0:
             delta_pct = 0.0
@@ -2111,14 +2146,18 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
             "stage_num": stage_num,
             "stage_label": stage_label,
             "role": role,
-            "tool": actual_tool,
-            "model": actual_model,
+            "tool": disp_tool,
+            "model": disp_model,
             "planned_model": planned_model,
+            "planned_tool": planned_tool,
             "actual_model": actual_model,
+            "actual_tool": actual_tool,
             "effort": effort,
             "status": status,
             "has_plan": has_plan,
             "has_telemetry": has_telemetry,
+            "plan_source": plan_source,
+            "fact_source": fact_source,
             "planned_input_tokens": p_in,
             "planned_output_tokens": p_out,
             "planned_tokens": p_tok,
@@ -2127,37 +2166,61 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
             "actual_input_tokens": a_in,
             "actual_output_tokens": a_out,
             "actual_tokens": a_tok,
+            "estimated_tokens": rt["estimated_tokens"] if has_telemetry else None,
             "actual_cost_usd": a_cost,
             "fact_usd": a_cost,
             "delta_tokens": delta_tokens,
             "delta_usd": delta_usd,
             "delta_pct": delta_pct,
             "savings_usd": savings_usd,
-            "execution_time_seconds": rt["execution_time_seconds"],
-            "duration_seconds": rt["execution_time_seconds"],
-            "model_calls": rt["model_calls"],
+            "execution_time_seconds": rt["execution_time_seconds"] if has_telemetry else None,
+            "duration_seconds": rt["execution_time_seconds"] if has_telemetry else None,
+            "model_calls": rt["model_calls"] if has_telemetry else None,
             "attempts": rt["attempts"],
             "rate_per_1m": pricing["rate_per_1m"],
-            "free": is_free,
+            "free": is_free if has_telemetry else None,
         }
         tasks_out.append(task_row)
 
-        total_planned_in += p_in
-        total_planned_out += p_out
-        total_planned_tokens += p_tok
-        total_planned_usd = round(total_planned_usd + p_cost, 6)
+        if has_plan:
+            total_planned_in += p_in or 0
+            total_planned_out += p_out or 0
+            total_planned_tokens += p_tok or 0
+            total_planned_usd += p_cost or 0.0
 
-        total_actual_in += a_in
-        total_actual_out += a_out
-        total_actual_tokens += a_tok
-        total_actual_usd = round(total_actual_usd + a_cost, 6)
+        if a_in is not None:
+            total_actual_in += a_in
+        if a_out is not None:
+            total_actual_out += a_out
+        if a_tok is not None:
+            total_actual_tokens += a_tok
+        if a_cost is not None:
+            total_actual_usd += a_cost
 
-        total_exec_seconds = round(total_exec_seconds + rt["execution_time_seconds"], 2)
-        total_model_calls += rt["model_calls"]
+        if has_telemetry:
+            total_exec_seconds = round(total_exec_seconds + rt["execution_time_seconds"], 2)
+            total_model_calls += rt["model_calls"]
+            for pool, key in ((model_buckets, actual_model or "(not recorded)"),
+                              (tool_buckets, disp_tool or "(not recorded)")):
+                b = pool.setdefault(
+                    key,
+                    {"tasks": 0, "attempts": 0, "execution_seconds": 0.0,
+                     "actual_tokens": 0, "tasks_with_tokens": 0,
+                     "actual_cost_usd": 0.0, "tasks_with_cost": 0},
+                )
+                b["tasks"] += 1
+                b["attempts"] += rt["attempts"]
+                b["execution_seconds"] += rt["execution_time_seconds"]
+                if a_tok is not None:
+                    b["actual_tokens"] += a_tok
+                    b["tasks_with_tokens"] += 1
+                if a_cost is not None:
+                    b["actual_cost_usd"] += a_cost
+                    b["tasks_with_cost"] += 1
 
-        if is_free:
-            actual_free_tokens += a_tok
-            planned_free_tokens += p_tok
+        if is_free and has_telemetry:
+            actual_free_tokens += a_tok or 0
+            planned_free_tokens += p_tok or 0
 
         sb = stage_buckets.setdefault(
             stage_num,
@@ -2167,98 +2230,166 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
                 "label": stage_label,
                 "task_count": 0,
                 "task_ids": [],
+                "tasks_with_plan": 0,
+                "tasks_with_telemetry": 0,
                 "planned_tokens": 0,
                 "actual_tokens": 0,
+                "tasks_with_actual_tokens": 0,
                 "planned_cost_usd": 0.0,
                 "actual_cost_usd": 0.0,
+                "tasks_with_cost": 0,
                 "execution_time_seconds": 0.0,
                 "model_calls": 0,
             },
         )
         sb["task_count"] += 1
         sb["task_ids"].append(tid)
-        sb["planned_tokens"] += p_tok
-        sb["actual_tokens"] += a_tok
-        sb["planned_cost_usd"] = round(sb["planned_cost_usd"] + p_cost, 6)
-        sb["actual_cost_usd"] = round(sb["actual_cost_usd"] + a_cost, 6)
-        sb["execution_time_seconds"] = round(sb["execution_time_seconds"] + rt["execution_time_seconds"], 2)
-        sb["model_calls"] += rt["model_calls"]
+        if has_plan:
+            sb["tasks_with_plan"] += 1
+            sb["planned_tokens"] += p_tok or 0
+            sb["planned_cost_usd"] = round(sb["planned_cost_usd"] + (p_cost or 0.0), 6)
+        if a_tok is not None:
+            sb["actual_tokens"] += a_tok
+            sb["tasks_with_actual_tokens"] += 1
+        if a_cost is not None:
+            sb["actual_cost_usd"] = round(sb["actual_cost_usd"] + a_cost, 6)
+            sb["tasks_with_cost"] += 1
+        if has_telemetry:
+            sb["execution_time_seconds"] = round(sb["execution_time_seconds"] + rt["execution_time_seconds"], 2)
+            sb["model_calls"] += rt["model_calls"]
 
-    total_delta_usd = round(total_actual_usd - total_planned_usd, 6)
-    net_savings_usd = round(total_planned_usd - total_actual_usd, 6)
-    if total_planned_usd > 0:
-        total_delta_pct = round(((total_actual_usd - total_planned_usd) / total_planned_usd) * 100.0, 2)
-        savings_pct = round((net_savings_usd / total_planned_usd) * 100.0, 2)
-    elif total_actual_usd == 0.0:
+    # a total is only reported when at least one task actually contributes to it;
+    # zero recorded coverage is N/A (null), never an invented $0.00 / 0 tokens
+    sum_planned_usd = round(total_planned_usd, 6) if count_with_plan else None
+    sum_planned_tokens = total_planned_tokens if count_with_plan else None
+    sum_planned_in = total_planned_in if count_with_plan else None
+    sum_planned_out = total_planned_out if count_with_plan else None
+    sum_actual_usd = round(total_actual_usd, 6) if count_with_cost else None
+    sum_actual_tokens = total_actual_tokens if count_with_actual_tokens else None
+    sum_actual_in = total_actual_in if count_with_actual_tokens else None
+    sum_actual_out = total_actual_out if count_with_actual_tokens else None
+
+    total_delta_usd = (
+        round(sum_actual_usd - sum_planned_usd, 6)
+        if (sum_planned_usd is not None and sum_actual_usd is not None)
+        else None
+    )
+    net_savings_usd = (
+        round(sum_planned_usd - sum_actual_usd, 6)
+        if (sum_planned_usd is not None and sum_actual_usd is not None)
+        else None
+    )
+    if sum_planned_usd is None or sum_actual_usd is None:
+        total_delta_pct = None
+        savings_pct = None
+    elif sum_planned_usd > 0:
+        total_delta_pct = round((total_delta_usd / sum_planned_usd) * 100.0, 2)
+        savings_pct = round((net_savings_usd / sum_planned_usd) * 100.0, 2)
+    elif sum_actual_usd == 0.0:
         total_delta_pct = 0.0
         savings_pct = 0.0
     else:
         total_delta_pct = 100.0
         savings_pct = -100.0
 
-    if total_actual_tokens > 0:
+    if sum_actual_tokens:
         local_free_tokens = actual_free_tokens
-        local_free_tokens_pct = round((actual_free_tokens / total_actual_tokens) * 100.0, 1)
-    elif total_planned_tokens > 0:
+        local_free_tokens_pct = round((actual_free_tokens / sum_actual_tokens) * 100.0, 1)
+    elif sum_planned_tokens:
         local_free_tokens = planned_free_tokens
-        local_free_tokens_pct = round((planned_free_tokens / total_planned_tokens) * 100.0, 1)
+        local_free_tokens_pct = round((planned_free_tokens / sum_planned_tokens) * 100.0, 1)
     else:
-        local_free_tokens = 0
-        local_free_tokens_pct = 0.0
+        local_free_tokens = None
+        local_free_tokens_pct = None
 
     stages_out: list[dict] = []
     for s_num in sorted(stage_buckets.keys()):
         sb = stage_buckets[s_num]
-        s_plan = sb["planned_cost_usd"]
-        s_act = sb["actual_cost_usd"]
-        s_delta = round(s_act - s_plan, 6)
-        s_delta_pct = (
-            round(((s_act - s_plan) / s_plan) * 100.0, 2)
-            if s_plan > 0
-            else (0.0 if s_act == 0.0 else 100.0)
+        s_plan_tok = sb["planned_tokens"] if sb["tasks_with_plan"] else None
+        s_act_tok = sb["actual_tokens"] if sb["tasks_with_actual_tokens"] else None
+        s_plan = sb["planned_cost_usd"] if sb["tasks_with_plan"] else None
+        s_act = sb["actual_cost_usd"] if sb["tasks_with_cost"] else None
+        s_delta = (
+            round(s_act - s_plan, 6)
+            if (s_plan is not None and s_act is not None)
+            else None
         )
-        if total_planned_usd > 0:
-            share_planned = round((s_plan / total_planned_usd) * 100.0, 1)
-        elif total_planned_tokens > 0:
-            share_planned = round((sb["planned_tokens"] / total_planned_tokens) * 100.0, 1)
+        if s_delta is None:
+            s_delta_pct = None
+        elif s_plan > 0:
+            s_delta_pct = round(((s_act - s_plan) / s_plan) * 100.0, 2)
+        elif s_act == 0.0:
+            s_delta_pct = 0.0
         else:
-            share_planned = 0.0
+            s_delta_pct = 100.0
 
-        if total_actual_usd > 0:
-            share_actual = round((s_act / total_actual_usd) * 100.0, 1)
-        elif total_actual_tokens > 0:
-            share_actual = round((sb["actual_tokens"] / total_actual_tokens) * 100.0, 1)
+        if sum_planned_usd and s_plan is not None:
+            share_planned = round((s_plan / sum_planned_usd) * 100.0, 1)
+        elif sum_planned_tokens and s_plan_tok is not None:
+            share_planned = round((s_plan_tok / sum_planned_tokens) * 100.0, 1)
         else:
-            share_actual = 0.0
+            share_planned = None
+
+        if sum_actual_usd and s_act is not None:
+            share_actual = round((s_act / sum_actual_usd) * 100.0, 1)
+        elif sum_actual_tokens and s_act_tok is not None:
+            share_actual = round((s_act_tok / sum_actual_tokens) * 100.0, 1)
+        else:
+            share_actual = None
 
         stages_out.append({
             **sb,
+            "planned_tokens": s_plan_tok,
+            "actual_tokens": s_act_tok,
+            "planned_cost_usd": s_plan,
+            "actual_cost_usd": s_act,
             "plan_usd": s_plan,
             "fact_usd": s_act,
             "delta_usd": s_delta,
             "delta_pct": s_delta_pct,
-            "savings_usd": round(s_plan - s_act, 6),
+            "savings_usd": round(s_plan - s_act, 6) if s_delta is not None else None,
             "share_planned_pct": share_planned,
             "share_actual_pct": share_actual,
         })
+
+    def usage_rows(pool: dict, name_key: str) -> list[dict]:
+        rows = []
+        for key, b in sorted(pool.items(), key=lambda kv: (-kv[1]["execution_seconds"], kv[0])):
+            rows.append({
+                name_key: key,
+                "tasks": b["tasks"],
+                "attempts": b["attempts"],
+                "execution_seconds": round(b["execution_seconds"], 2),
+                "actual_tokens": b["actual_tokens"] if b["tasks_with_tokens"] else None,
+                "actual_cost_usd": round(b["actual_cost_usd"], 6) if b["tasks_with_cost"] else None,
+            })
+        return rows
+
+    by_model = usage_rows(model_buckets, "model")
+    by_platform = usage_rows(tool_buckets, "tool")
 
     summary = {
         "task_count": len(tasks_out),
         "tasks_with_plan": count_with_plan,
         "tasks_with_telemetry": count_with_telemetry,
-        "planned_input_tokens": total_planned_in,
-        "planned_output_tokens": total_planned_out,
-        "planned_tokens": total_planned_tokens,
-        "total_planned_tokens": total_planned_tokens,
-        "actual_input_tokens": total_actual_in,
-        "actual_output_tokens": total_actual_out,
-        "actual_tokens": total_actual_tokens,
-        "total_actual_tokens": total_actual_tokens,
-        "planned_cost_usd": total_planned_usd,
-        "total_planned_usd": total_planned_usd,
-        "actual_cost_usd": total_actual_usd,
-        "total_actual_usd": total_actual_usd,
-        "delta_tokens": total_actual_tokens - total_planned_tokens,
+        "tasks_with_cost": count_with_cost,
+        "planned_input_tokens": sum_planned_in,
+        "planned_output_tokens": sum_planned_out,
+        "planned_tokens": sum_planned_tokens,
+        "total_planned_tokens": sum_planned_tokens,
+        "actual_input_tokens": sum_actual_in,
+        "actual_output_tokens": sum_actual_out,
+        "actual_tokens": sum_actual_tokens,
+        "total_actual_tokens": sum_actual_tokens,
+        "planned_cost_usd": sum_planned_usd,
+        "total_planned_usd": sum_planned_usd,
+        "actual_cost_usd": sum_actual_usd,
+        "total_actual_usd": sum_actual_usd,
+        "delta_tokens": (
+            sum_actual_tokens - sum_planned_tokens
+            if (sum_actual_tokens is not None and sum_planned_tokens is not None)
+            else None
+        ),
         "delta_usd": total_delta_usd,
         "delta_pct": total_delta_pct,
         "net_savings_usd": net_savings_usd,
@@ -2267,6 +2398,8 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
         "local_free_tokens_pct": local_free_tokens_pct,
         "execution_time_seconds": total_exec_seconds,
         "model_calls": total_model_calls,
+        "by_model": by_model,
+        "by_platform": by_platform,
     }
 
     return {
@@ -2277,6 +2410,8 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
         "summary": summary,
         "stages": stages_out,
         "tasks": tasks_out,
+        "by_model": by_model,
+        "by_platform": by_platform,
     }
 
 

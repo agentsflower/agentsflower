@@ -75,18 +75,42 @@ def header(text):
     return text.split("\n## ", 1)[0]
 
 
+def ledger_paths():
+    """Ledger locations across layouts: the current one, then every path the file
+    could have occupied before a migration (.agentsflower, .agentflow, 1.x state/)."""
+    out = []
+    for p in (LEDGER_REL, ".agentsflower/state/tasks.md", ".agentflow/state/tasks.md",
+              "state/tasks.md"):
+        if p not in out:
+            out.append(p)
+    return out
+
+
+def tasks_paths():
+    """Task File directories across the same layout migrations."""
+    out = []
+    for p in (TASKS_REL, ".agentsflower/tasks", ".agentflow/tasks", "tasks"):
+        if p not in out:
+            out.append(p)
+    return out
+
+
 def git_dates():
-    """file -> (first commit, last commit) over .agentflow/tasks/*.md"""
-    out = subprocess.run(["git", "log", "--format=@%aI", "--name-only", "--", TASKS_REL, "tasks"],
+    """file -> (first commit, last commit) over the Task File dirs of every layout era;
+    a renamed file keeps the dates it earned under its old path."""
+    out = subprocess.run(["git", "log", "--format=@%aI", "--name-only", "--", *tasks_paths()],
                          cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout
+    prefixes = [p + "/" for p in tasks_paths()]
     first, last, cur = {}, {}, None
     for line in out.splitlines():
         if line.startswith("@"):
             cur = line[1:]
         elif line.strip() and cur:
             f = line.strip()
-            if f.startswith("tasks/"):
-                f = ".agentflow/" + f
+            for pre in prefixes:
+                if f.startswith(pre):
+                    f = TASKS_REL + "/" + f[len(pre):]
+                    break
             last.setdefault(f, cur)  # log runs newest to oldest
             first[f] = cur
     return first, last
@@ -121,19 +145,29 @@ def ledger_rows(text):
         if not l.startswith("| T-"):
             break
         r = dict(zip(cols, split_row(l)))
-        out[r["ID"]] = r
+        if r.get("ID"):
+            out[r["ID"]] = r
     return out
 
 
 def history():
-    """Replays the git history of .agentflow/state/tasks.md: statuses and dependencies over time."""
-    log = git("log", "--reverse", "--format=%H\t%aI\t%s", "--", LEDGER_REL, "state/tasks.md").strip().splitlines()
+    """Replays the git history of the task ledger under every path it has occupied
+    (.agentsflower, .agentflow, 1.x state/): statuses and dependencies over time."""
+    paths = ledger_paths()
+    log = git("log", "--reverse", "--format=%H\t%aI\t%s", "--", *paths).strip().splitlines()
     timeline, edges, open_edges, commits = {}, [], {}, []
     prev_status, prev_deps = {}, {}
     for l in log:
-        h, ts, subj = l.split("\t", 2)
+        parts = l.split("\t", 2)
+        if len(parts) < 3:
+            continue  # malformed log line: skip, never abort the whole replay
+        h, ts, subj = parts
         commits.append([ts, subj])
-        text = git("show", f"{h}:{LEDGER_REL}") or git("show", f"{h}:state/tasks.md")
+        text = ""
+        for p in paths:
+            text = git("show", f"{h}:{p}")
+            if text:
+                break
         cur = ledger_rows(text)
         for tid, r in cur.items():
             st = norm_status(r.get("Status", ""))
@@ -247,7 +281,7 @@ def origins(tasks, goal_text):
 
 
 SKIP_RE = re.compile(r"package-lock\.json|\.lock$|\.lockb$|\.(png|jpe?g|gif|webp|svg|ico|mp4|webm|pdf|woff2?|zip)$", re.I)  # lock files and binaries are not counted
-DOC_RE = re.compile(r"^\.agentflow/|^(docs|tasks|state|runbook|screenshots)/|\.md$", re.I)
+DOC_RE = re.compile(r"^(?:\.agentflow|\.agentsflower)/|^(docs|tasks|state|runbook|screenshots)/|\.md$", re.I)
 
 
 def sizes():
@@ -305,7 +339,9 @@ def report_commit(res):
 def build_tasks(rows, files, first, last):
     tasks, goal_text = {}, {}
     for r in rows:
-        tid = r["ID"]
+        tid = r.get("ID", "")
+        if not tid:
+            continue  # a ledger row without an ID is malformed input, not a task
         p = files.get(tid)
         body = p.read_text(encoding="utf-8-sig") if p else ""
         res = section(body, "Result")
@@ -313,22 +349,24 @@ def build_tasks(rows, files, first, last):
         res_key = next((k for k in RESULT_EN if res_raw.startswith(k)), "")
         ind_raw = field(body, "Independent check").lower()
         ind = "tester" if ind_raw.startswith("tester") else "none" if ind_raw.startswith("none") else ""
-        status = STATUS_EN.get(r["Status"].lower(), r["Status"])
+        status_raw = r.get("Status", "")
+        status = STATUS_EN.get(status_raw.lower(), status_raw)
         rel = p.relative_to(ROOT).as_posix() if p else ""
         file_href = os.path.relpath(p, OUT).replace(os.sep, "/") if p else ""
         upd = r.get("Updated", "")
         created = first.get(rel, "")[:10]
         t = {
-            "id": tid, "title": r["Title"], "stage": r["Stage"] or "—",
-            "role": ROLE_EN.get(r["Role"], r["Role"]), "roleKey": r["Role"], "tool": tool_family(r["Tool"]),
-            "toolRaw": r["Tool"],
-            "status": status, "statusKey": r["Status"].lower(), "final": status in FINAL,
+            "id": tid, "title": r.get("Title", ""), "stage": r.get("Stage", "") or "—",
+            "role": ROLE_EN.get(r.get("Role", ""), r.get("Role", "")), "roleKey": r.get("Role", ""),
+            "tool": tool_family(r.get("Tool", "")),
+            "toolRaw": r.get("Tool", ""),
+            "status": status, "statusKey": status_raw.lower(), "final": status in FINAL,
             "result": RESULT_EN.get(res_key, "No report"),
             "outcomeSrc": "Outcome" if field(res, "Outcome") else ("Status" if field(res, "Status") else ""),
             "outcomeRaw": (field(res, "Outcome") or field(res, "Status"))[:240],
             "reportCommit": report_commit(res),
             "ind": ind, "verdict": field(res, "Verdict").lower().split()[0] if field(res, "Verdict") else "",
-            "verifies": verifies_of(body) if r["Role"] == "tester" else None,
+            "verifies": verifies_of(body) if r.get("Role") == "tester" else None,
             "deps": parse_deps(r.get("Depends on", "")), "commit": r.get("Commit / artifact", ""),
             "notes": r.get("Notes", ""), "file": rel, "fileHref": file_href,
             "created": created or (upd[:10] if upd else ""),
@@ -386,7 +424,7 @@ def link_checks(tasks):
 
 
 def finish_graph(tasks, goal_text, dep_edges, commits, pings, succ, metrics=None, demo=False,
-                 stages=None, diagnostics=None, provenance=None):
+                 stages=None, diagnostics=None, provenance=None, usage=None):
     origins(tasks, goal_text)
     ch = chains(tasks, succ)
     for t in tasks.values():
@@ -403,7 +441,8 @@ def finish_graph(tasks, goal_text, dep_edges, commits, pings, succ, metrics=None
              "diagnostics": diagnostics or {"sources": [], "warnings": [], "gaps": [],
                                             "unmappedTaskIds": [], "freshnessNote": ""},
              "provenance": provenance or {},
-             "commits": commits, "pings": pings, "metrics": metrics, "demo": demo}
+             "commits": commits, "pings": pings, "metrics": metrics, "usage": usage,
+             "demo": demo}
     return graph
 
 
@@ -902,6 +941,171 @@ def attach_runtime(tasks, problems):
     return missing
 
 
+def _usage_num(obj, keys):
+    """first numeric field among keys, searching obj and its usage/telemetry/metrics
+    sub-dicts; None when the record does not carry it."""
+    if not isinstance(obj, dict):
+        return None
+    for k in keys:
+        v = obj.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+        if isinstance(v, str) and v.strip():
+            try:
+                return float(v.strip().lstrip("$"))
+            except ValueError:
+                pass
+    for sub in ("usage", "telemetry", "metrics"):
+        s = obj.get(sub)
+        if isinstance(s, dict):
+            r = _usage_num(s, keys)
+            if r is not None:
+                return r
+    return None
+
+
+def _usage_str(obj, keys):
+    if not isinstance(obj, dict):
+        return ""
+    for k in keys:
+        v = obj.get(k)
+        if isinstance(v, str) and v.strip() and v.strip().lower() != "unknown":
+            return v.strip()
+    return ""
+
+
+def _usage_seconds(att):
+    v = _usage_num(att, ("execution_time_seconds", "duration_seconds", "execution_time",
+                         "elapsed_seconds", "wall_seconds"))
+    if v is None:
+        ms = _usage_num(att, ("duration_ms", "elapsed_ms"))
+        if ms is not None:
+            v = ms / 1000.0
+    if v is None:
+        s = _iso_dt(str(att.get("startedAt", "")).replace("Z", "+00:00"))
+        e = _iso_dt(str(att.get("finishedAt", "")).replace("Z", "+00:00"))
+        if s and e:
+            v = max(0.0, (e - s).total_seconds())
+    return v
+
+
+def _usage_attempts(rec):
+    """attempt dicts out of a runtime record (T-NNN.json object or bare list)."""
+    if isinstance(rec, list):
+        return [a for a in rec if isinstance(a, dict)]
+    if isinstance(rec, dict) and isinstance(rec.get("attempts"), list):
+        return [a for a in rec["attempts"] if isinstance(a, dict)]
+    return []
+
+
+def usage_metrics(tasks, problems):
+    """Aggregate model/platform usage, attempt time and plan-versus-fact cost from
+    `.runtime/T-NNN(.telemetry).json` records and `T-*.plan.json` files.
+
+    Only aggregates leave this function - raw attempt fields never reach the page.
+    A missing record is reported as None/empty, never as a fabricated zero."""
+    plan_files = {}
+    if TASKS.is_dir():
+        for p in TASKS.glob("T-*.plan.json"):
+            plan_files[p.name[: -len(".plan.json")].upper()] = p
+    rt_ok = RUNTIME.is_dir()
+    if rt_ok:
+        for p in RUNTIME.glob("T-*.plan.json"):
+            plan_files.setdefault(p.name[: -len(".plan.json")].upper(), p)
+    if not rt_ok and not plan_files:
+        return None
+
+    by_model, by_tool = {}, {}
+    n_attempts, fact_tasks, plan_tasks = 0, 0, 0
+    tot_seconds = 0.0
+    plan_tokens = fact_tokens = None
+    plan_cost = fact_cost = None
+
+    def bucket(pool, key, tid, sec, tok, cost):
+        b = pool.setdefault(key, {"tasks": set(), "attempts": 0, "seconds": 0.0,
+                                  "tokens": None, "costUsd": None})
+        b["tasks"].add(tid)
+        b["attempts"] += 1
+        b["seconds"] += sec or 0.0
+        if tok is not None:
+            b["tokens"] = (b["tokens"] or 0) + tok
+        if cost is not None:
+            b["costUsd"] = (b["costUsd"] or 0.0) + cost
+
+    for tid in tasks:
+        pf = plan_files.get(tid.upper())
+        if pf is not None:
+            try:
+                meta = json.loads(pf.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                meta = None
+                problems.append(f"plan record {pf.name} is unreadable - ignored")
+            if isinstance(meta, dict):
+                plan_tasks += 1
+                p_in = _usage_num(meta, ("planned_input_tokens", "input_tokens"))
+                p_out = _usage_num(meta, ("planned_output_tokens", "output_tokens"))
+                p_tok = _usage_num(meta, ("planned_tokens", "total_tokens", "tokens"))
+                p_cost = _usage_num(meta, ("planned_cost_usd", "cost_usd", "cost"))
+                tok = p_tok if p_tok is not None else ((p_in or 0) + (p_out or 0) or None)
+                if tok is not None:
+                    plan_tokens = (plan_tokens or 0) + tok
+                if p_cost is not None:
+                    plan_cost = (plan_cost or 0.0) + p_cost
+        task_seen = False
+        for name in (f"{tid}.json", f"{tid}.telemetry.json"):
+            if not rt_ok:
+                break
+            rec = read_runtime_json(name, problems)
+            for a in _usage_attempts(rec):
+                task_seen = True
+                n_attempts += 1
+                sec = _usage_seconds(a)
+                tot_seconds += sec or 0.0
+                tool = _usage_str(a, ("actual_tool", "tool"))
+                model = _usage_str(a, ("effectiveModel", "actual_model", "requestedModel", "model"))
+                tin = _usage_num(a, ("actual_input_tokens", "input_tokens",
+                                     "prompt_tokens", "prompt_eval_count"))
+                tout = _usage_num(a, ("actual_output_tokens", "output_tokens",
+                                      "completion_tokens", "eval_count"))
+                ttot = _usage_num(a, ("actual_tokens", "total_tokens", "tokens"))
+                tok = ttot if ttot is not None else ((tin or 0) + (tout or 0) or None)
+                cost = _usage_num(a, ("actual_cost_usd", "cost_usd",
+                                      "total_cost_usd", "cost"))
+                if tok is not None:
+                    fact_tokens = (fact_tokens or 0) + tok
+                if cost is not None:
+                    fact_cost = (fact_cost or 0.0) + cost
+                bucket(by_tool, tool or "(not recorded)", tid, sec, tok, cost)
+                bucket(by_model, model or "(not recorded)", tid, sec, tok, cost)
+        if task_seen:
+            fact_tasks += 1
+
+    def rows(pool, name_key):
+        out = []
+        for key, b in sorted(pool.items(), key=lambda kv: (-kv[1]["seconds"], kv[0])):
+            out.append({name_key: key, "tasks": len(b["tasks"]), "attempts": b["attempts"],
+                        "seconds": round(b["seconds"], 2),
+                        "tokens": int(b["tokens"]) if b["tokens"] is not None else None,
+                        "costUsd": round(b["costUsd"], 6) if b["costUsd"] is not None else None})
+        return out
+
+    return {
+        "attempts": n_attempts,
+        "tasksWithTelemetry": fact_tasks,
+        "executionSeconds": round(tot_seconds, 2),
+        "models": rows(by_model, "model"),
+        "platforms": rows(by_tool, "tool"),
+        "plan": {"tasks": plan_tasks,
+                 "tokens": int(plan_tokens) if plan_tokens is not None else None,
+                 "costUsd": round(plan_cost, 6) if plan_cost is not None else None},
+        "fact": {"tasks": fact_tasks,
+                 "tokens": int(fact_tokens) if fact_tokens is not None else None,
+                 "costUsd": round(fact_cost, 6) if fact_cost is not None else None},
+        "note": "Aggregated at build time from .runtime attempt records and T-*.plan.json "
+                "plan files; a missing record is N/A, never a fabricated zero.",
+    }
+
+
 def file_source(path, rel):
     """diagnostics.sources entry: build-time mtime + content fingerprint."""
     if not path.exists():
@@ -979,7 +1183,10 @@ def real_graph():
         created = _iso_dt(t["created"]) or _iso_dt(t["updated"]) or datetime.now()
         tl = timeline.get(t["id"]) or [[created.astimezone().isoformat(), t["status"]]]
         t["timeline"] = tl
-        t["createdAt"] = min([tl[0][0]] + ([first[t["file"]]] if t["file"] in first else []), key=lambda x: datetime.fromisoformat(x))
+        cands = [x for x in [tl[0][0]] + ([first[t["file"]]] if t["file"] in first else [])
+                 if _iso_dt(x)]
+        t["createdAt"] = (min(cands, key=lambda x: _iso_dt(x)) if cands
+                          else created.astimezone().isoformat())
         t["endAt"] = terminal_end(tl)
     for t in tasks.values():
         t["c0"] = datetime.fromisoformat(t["createdAt"]).timestamp()
@@ -1034,7 +1241,8 @@ def real_graph():
                   "synthetic": False}
     graph = finish_graph(tasks, goal_text, dep_edges, commits, pings, succ,
                          metrics=route_report.metrics(rows=None if ledger_note is None else {}),
-                         stages=stages, diagnostics=diagnostics, provenance=provenance)
+                         stages=stages, diagnostics=diagnostics, provenance=provenance,
+                         usage=usage_metrics(tasks, problems))
     return graph, len(dep_edges), len(succ)
 
 
@@ -1225,8 +1433,19 @@ def demo_graph():
                "leadSeconds": [{"role": "developer", "tool": "codex", "tasks": 2, "median": 5400.0, "min": 3600.0, "max": 7200.0}],
                "testerVerdicts": {"pass": 1, "none-recorded": 1}, "cost": None,
                "note": "DEMO fixture; not real project evidence."}
+    usage = {"attempts": 3, "tasksWithTelemetry": 1, "executionSeconds": 2520.0,
+             "models": [{"model": "swe-2-high", "tasks": 1, "attempts": 2,
+                         "seconds": 2460.0, "tokens": 42000, "costUsd": 0.0},
+                        {"model": "(not recorded)", "tasks": 1, "attempts": 1,
+                         "seconds": 60.0, "tokens": None, "costUsd": None}],
+             "platforms": [{"tool": "devin", "tasks": 1, "attempts": 3,
+                            "seconds": 2520.0, "tokens": 42000, "costUsd": 0.0}],
+             "plan": {"tasks": 2, "tokens": 30000, "costUsd": 0.05},
+             "fact": {"tasks": 1, "tokens": 42000, "costUsd": 0.0},
+             "note": "DEMO fixture usage block - not real project telemetry; an unrecorded "
+                     "field is N/A, never a fabricated zero."}
     graph = finish_graph(tasks, goal_text, dep_edges, commits, pings, succ, metrics=metrics, demo=True,
-                         stages=stages, diagnostics=diagnostics, provenance=provenance)
+                         stages=stages, diagnostics=diagnostics, provenance=provenance, usage=usage)
     graph["project"] = "demo-project"
     graph["generated"] = "2026-10-17 12:00"
     graph["now"] = days(9)

@@ -2,18 +2,20 @@
 
 Local layout: `file` is the repository-relative Task File path;
 `fileHref` is the link relative to generated HTML in `out/`.
-Workflow storage lives in `.agentflow/`; Git history is read from the repository root.
+Workflow storage lives in `.agentsflower/`; Git history is read from the repository root.
 
-A read-only view of the project for the human (English interface): task table and filters (`out/index.html`), Gantt, timeline, links and evidence metrics (`out/graph.html`), and the roadmap (`out/roadmap.html`): every `### Stage` of `docs/project-plan.md` with declared status, local task counts and exit-criteria evidence as three separate facts, plus safe attempt/routing/gate records in the task drill-down. It never changes the project; it reads `.agentflow/state/tasks.md` (Task Ledger), `.agentflow/tasks/T-*.md` (Task Files), `.agentflow/tasks/.runtime/` (attempt and gate evidence, via `tools/route_report.py`), `.agentflow/docs/project-plan.md` and git history. Template-owned: see `.agentflow/docs/ai-handoff-protocol.md`, section "Dashboard".
+A read-only view of the project for the human (English interface): task table and filters (`out/index.html`), Gantt, timeline, links and evidence metrics (`out/graph.html`), and the roadmap (`out/roadmap.html`): every `### Stage` of `docs/project-plan.md` with declared status, local task counts and exit-criteria evidence as three separate facts, plus safe attempt/routing/gate records in the task drill-down. It never changes the project; it reads `.agentsflower/state/tasks.md` (Task Ledger), `.agentsflower/tasks/T-*.md` (Task Files), `.agentsflower/tasks/.runtime/` (attempt and gate evidence, via `tools/route_report.py`), `.agentsflower/docs/project-plan.md` and git history. Template-owned: see `.agentsflower/docs/ai-handoff-protocol.md`, section "Dashboard".
+
+Git history is replayed across every layout the workflow folder has occupied: a project migrated from `.agentflow/` keeps its pre-migration ledger commits, status timelines, dependency-edge dates and Task File dates; a never-migrated `.agentflow/` or 1.x (`state/`/`tasks/`) layout is covered the same way.
 
 ## Use
 
 ```
-python .agentflow/dashboard/build.py                          # build out/index.html, out/graph.html and out/roadmap.html, open any in a browser
-python .agentflow/dashboard/build.py --demo                   # same pages from a deterministic DEMO DATA fixture: no project reads or memory writes, clearly marked
-python .agentflow/dashboard/snapshot.py save "what changed"   # keep the current dashboard sources as version vN
-python .agentflow/dashboard/snapshot.py list
-python .agentflow/dashboard/snapshot.py restore vN            # roll the sources back (the current state is saved first)
+python .agentsflower/dashboard/build.py                          # build out/index.html, out/graph.html and out/roadmap.html, open any in a browser
+python .agentsflower/dashboard/build.py --demo                   # same pages from a deterministic DEMO DATA fixture: no project reads or memory writes, clearly marked
+python .agentsflower/dashboard/snapshot.py save "what changed"   # keep the current dashboard sources as version vN
+python .agentsflower/dashboard/snapshot.py list
+python .agentsflower/dashboard/snapshot.py restore vN            # roll the sources back (the current state is saved first)
 ```
 
 Needs Python 3 and git. Run it after the Orchestrator updates the ledger, or whenever you want a fresh view. `out/` and `versions/` are local and git-ignored; everything else here is part of the template.
@@ -49,11 +51,12 @@ The pages compare against these exact strings; change both sides together. Displ
 | `origin` | estimated from text | Owner, Orchestrator, Tester, Deployer (labeled as an estimate) |
 | `sizeCls` | commits `[T-NNN] ...` | docs, S, M, L, XL, `—` |
 | `metrics` | `tools/route_report.py metrics()` | first-pass gate rate (first `gate.py verify` record per task, denominator = tasks with that evidence), lead time from attempt timestamps, tester verdict counts; missing evidence is N/A, never zero; cost/tokens are N/A (not recorded) |
+| `usage` | build-time aggregation of `.runtime/T-NNN(.telemetry).json` and `T-*.plan.json` | `{attempts, tasksWithTelemetry, executionSeconds, models[]: {model, tasks, attempts, seconds, tokens, costUsd}, platforms[]: {tool, tasks, attempts, seconds, tokens, costUsd}, plan: {tasks, tokens, costUsd}, fact: {tasks, tokens, costUsd}, note}` — aggregate model/platform usage, recorded time, tokens, dollar cost and plan-versus-fact; `null` = not recorded (N/A, never a fabricated zero), `usage: null` when no runtime records or plan files exist. Only aggregates are exported: raw attempt fields never reach the page |
 | `demo` | `--demo` flag | `true` marks the deterministic fixture; the header shows a DEMO DATA badge |
 
 Three different questions, three different fields: ledger `status` (is it accepted), `result` (what the worker reported), `check` (what the independent review found). "Completed by worker" is not "Done", and a `fail` verdict is a completed negative report, not a worker failure.
 
-The page header shows the name of the repository folder containing `.agentflow/` (or `demo-project` in demo mode).
+The page header shows the name of the repository folder containing `.agentsflower/` (or `demo-project` in demo mode).
 
 ## Roadmap data (payload `schemaVersion: 1`)
 
@@ -91,7 +94,7 @@ Not required — a plan with plain `Status:`/`Exit criteria:` paragraphs parses 
 ```markdown
 Exit criteria:
 - S5-E1: scenario suite passes            # - <ID>: <text>; the ID needs a digit or -/_
-  evidence: state=pass; label="recorded pass"; provenance="gate verify"; recorded=2026-10-20; artifact=abc1234; ref=.agentflow/state/x.md
+  evidence: state=pass; label="recorded pass"; provenance="gate verify"; recorded=2026-10-20; artifact=abc1234; ref=.agentsflower/state/x.md
 - S5-E2: external CI green
   evidence: state=pending; external=true; ref=https://ci.example/run/1
 ```

@@ -3249,6 +3249,19 @@ class TestTelemetryFactAndCostDashboard(StudioApiCase):
             self.assertEqual(stages["7"]["task_count"], 2)
             self.assertEqual(stages["8"]["task_count"], 1)
 
+            # T-186: aggregate model and platform usage is reported alongside plan-vs-fact
+            models = {m["model"]: m for m in res.get("by_model", [])}
+            self.assertEqual(models["gemini-4-argon-high"]["tasks"], 1)
+            self.assertEqual(models["gemini-4-argon-high"]["actual_tokens"], 12000)
+            self.assertAlmostEqual(models["gemini-4-argon-high"]["actual_cost_usd"], 0.03, places=6)
+            self.assertAlmostEqual(models["claude-opus-5.5"]["actual_cost_usd"], 0.225, places=6)
+            self.assertEqual(models["qwen2.5-coder"]["actual_tokens"], 9000)
+            plats = {p["tool"]: p for p in res.get("by_platform", [])}
+            self.assertEqual(plats["devin"]["tasks"], 1)
+            self.assertEqual(plats["claude"]["tasks"], 1)
+            self.assertEqual(plats["ollama"]["tasks"], 1)
+            self.assertAlmostEqual(plats["devin"]["execution_seconds"], 150.0, places=1)
+
     def test_analytics_costs_empty_telemetry_fallbacks_and_unknown_project(self):
         with tempfile.TemporaryDirectory() as td:
             # 1. Unregistered project -> 403
@@ -3262,12 +3275,15 @@ class TestTelemetryFactAndCostDashboard(StudioApiCase):
             self.assertTrue(empty_res.get("ok"), empty_res)
             self.assertEqual(empty_res["tasks"], [])
             self.assertEqual(empty_res["stages"], [])
-            self.assertEqual(empty_res["summary"]["total_planned_usd"], 0.0)
-            self.assertEqual(empty_res["summary"]["total_actual_usd"], 0.0)
-            self.assertEqual(empty_res["summary"]["net_savings_usd"], 0.0)
-            self.assertEqual(empty_res["summary"]["local_free_tokens_pct"], 0.0)
+            self.assertEqual(empty_res["by_model"], [])
+            self.assertEqual(empty_res["by_platform"], [])
+            # T-186: nothing recorded -> explicit N/A (null), never a fabricated $0.00
+            self.assertIsNone(empty_res["summary"]["total_planned_usd"])
+            self.assertIsNone(empty_res["summary"]["total_actual_usd"])
+            self.assertIsNone(empty_res["summary"]["net_savings_usd"])
+            self.assertIsNone(empty_res["summary"]["local_free_tokens_pct"])
 
-            # 3. Planned task with no .runtime telemetry file -> actual=0, delta = -plan
+            # 3. Planned task with no .runtime telemetry file -> fact side is N/A, not zero
             self.api(
                 "/api/task/pool/register",
                 method="POST",
@@ -3300,11 +3316,25 @@ class TestTelemetryFactAndCostDashboard(StudioApiCase):
             self.assertFalse(t510["has_telemetry"])
             self.assertEqual(t510["planned_tokens"], 6000)
             self.assertAlmostEqual(t510["planned_cost_usd"], 0.015, places=6)
-            self.assertEqual(t510["actual_tokens"], 0)
-            self.assertEqual(t510["actual_cost_usd"], 0.0)
-            self.assertAlmostEqual(t510["delta_usd"], -0.015, places=6)
-            self.assertEqual(t510["execution_time_seconds"], 0.0)
-            self.assertEqual(t510["model_calls"], 0)
+            self.assertIsNone(t510["actual_tokens"])
+            self.assertIsNone(t510["actual_cost_usd"])
+            self.assertIsNone(t510["delta_usd"])
+            self.assertIsNone(t510["delta_pct"])
+            self.assertIsNone(t510["execution_time_seconds"])
+            self.assertIsNone(t510["model_calls"])
+            self.assertIsNone(t510["actual_model"])
+            self.assertIsNone(t510["actual_tool"])
+            self.assertEqual(t510["fact_source"], "none")
+            self.assertNotEqual(t510["plan_source"], "none")
+            # summary aggregates only what is recorded: plan known, fact unknown
+            s2 = res2.get("summary", {})
+            self.assertAlmostEqual(s2["total_planned_usd"], 0.015, places=6)
+            self.assertIsNone(s2["total_actual_usd"])
+            self.assertIsNone(s2["delta_usd"])
+            self.assertIsNone(s2["net_savings_usd"])
+            self.assertEqual(s2["tasks_with_plan"], 1)
+            self.assertEqual(s2["tasks_with_telemetry"], 0)
+            self.assertEqual(s2["tasks_with_cost"], 0)
 
     def test_cost_and_roi_dashboard_subtab_in_analytics_view(self):
         """T-175: the Cost & ROI subtab is restored as a fourth analytics tab."""

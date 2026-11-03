@@ -223,6 +223,7 @@ details.hint2 summary{cursor:pointer;color:var(--mut);font-size:12px}
         <div><h2>Where accepted-task time goes</h2><div id="shareBars"></div><div class="note" id="shareNote"></div></div>
         <div><h2>Active hours per day</h2><div id="dayBars"></div></div>
         <div><h2>Gate &amp; routing metrics (evidence)</h2><div style="overflow-x:auto"><table id="tGate"></table></div><div style="overflow-x:auto"><table id="tLead"></table></div><div id="mVerdicts" class="note" style="margin-top:6px"></div><div class="note" id="mNote"></div></div>
+        <div><h2>Model &amp; platform usage</h2><div style="overflow-x:auto"><table id="tUsage"></table></div><div style="overflow-x:auto"><table id="tPlatform"></table></div><div style="overflow-x:auto"><table id="tPvF"></table></div><div class="note" id="uNote" style="margin-top:6px"></div></div>
       </div></div>
     </div>
   </div>
@@ -254,16 +255,18 @@ function snippet(t,q){ if(!t.bl||!q) return ""; const w=q.toLowerCase().split(/\
 const fh2 = h => h<100 ? fh(h) : Math.round(h)+" h ("+dec(h/24)+" d)";
 
 // ---------- data ----------
-const tasks = DATA.tasks, byId = Object.fromEntries(tasks.map(t=>[t.id,t]));
-tasks.forEach(t=>{ t.c=Date.parse(t.createdAt); t.e=t.endAt?Date.parse(t.endAt):null; t.tl=t.timeline.map(([a,s])=>[Date.parse(a),s]); t.wk=(t.work||[]).map(Date.parse); t.bl=(t.body||"").toLowerCase(); });
+const tasks = DATA.tasks||[], byId = Object.fromEntries(tasks.map(t=>[t.id,t]));
+tasks.forEach(t=>{ t.c=Date.parse(t.createdAt); t.e=t.endAt?Date.parse(t.endAt):null; t.tl=(t.timeline||[]).map(([a,s])=>[Date.parse(a),s]).filter(e=>Number.isFinite(e[0])); t.wk=(t.work||[]).map(Date.parse).filter(Number.isFinite); t.bl=(t.body||"").toLowerCase();
+  if(!Number.isFinite(t.c)) t.c=t.tl.length?t.tl[0][0]:Date.parse(DATA.now);   // malformed date -> build time, never NaN
+  if(!Number.isFinite(t.c)) t.c=Date.now(); });
 C.prep(DATA); // service fields for the shared filters (links, dates)
-const edges = DATA.edges.map(e=>({...e,a:e.t0?Date.parse(e.t0):null,b:e.t1?Date.parse(e.t1):null})).filter(e=>byId[e.from]&&byId[e.to]);
-const pings = DATA.pings.map(Date.parse).sort((x,y)=>x-y);
-const commits = DATA.commits.map(([t,s])=>[Date.parse(t),s]);
-const NOW = Math.max(Date.parse(DATA.now), pings[pings.length-1]);
-const TC = Math.min(...tasks.map(t=>t.c));
-const T0 = Math.min(pings[0], ...tasks.map(t=>t.c));
-const statusAt = (t,ms)=>{ let s=null; for(const [a,st] of t.tl){ if(a<=ms) s=st; else break; } return s || t.tl[0][1]; };
+const edges = (DATA.edges||[]).map(e=>({...e,a:e.t0?Date.parse(e.t0):null,b:e.t1?Date.parse(e.t1):null})).filter(e=>byId[e.from]&&byId[e.to]);
+const pings = (DATA.pings||[]).map(Date.parse).filter(Number.isFinite).sort((x,y)=>x-y);
+const commits = (DATA.commits||[]).map(([t,s])=>[Date.parse(t),s]);
+const NOW = Math.max(...[Date.parse(DATA.now),pings[pings.length-1],Date.now()].filter(Number.isFinite));
+const TC = Math.min(...tasks.map(t=>t.c).filter(Number.isFinite), NOW);      // empty task list -> NOW, never Infinity
+const T0 = Math.min(...[pings[0],...tasks.map(t=>t.c)].filter(Number.isFinite), TC);
+const statusAt = (t,ms)=>{ let s=null; for(const [a,st] of t.tl){ if(a<=ms) s=st; else break; } return s || (t.tl[0]||[0,t.status||""])[1]; };
 
 // ---------- state ----------
 const S = {fOwner:false, fBlocked:false, qBody:false, bg:true, dim:true, bgOp:.4, dead:true, pred:true, size:new Set(), role:new Set(), mode:"cal", gap:60, zoom:1, unit:"auto", group:"stage", view:"gantt", origin:new Set(), all:true, ended:true, succ:true, check:false, q:"", st:new Set(), stage:new Set(), tool:new Set(), sel:null, asof:NOW};
@@ -271,13 +274,14 @@ let spans=[], total=0;
 function recompute(){
   spans=[]; let a=pings[0], b=a;
   for(const p of pings.slice(1)){ if(p-b<=S.gap*60000) b=p; else { spans.push({a,b}); a=p; b=p; } }
-  spans.push({a,b}); let c=0;
+  if(a!=null) spans.push({a,b}); // no commits yet: empty spans -> zero active time, no invented span
+  let c=0;
   spans.forEach((s,i)=>{ s.cum=c; s.len=(s.b-s.a)/H; s.base=c+i*BREAK; c+=s.len; });
   total=c; X0=0; X0=Xraw(TC);
 }
 function cum(t){
   for(const s of spans){ if(t<=s.a) return s.cum; if(t<=s.b) return s.cum+(t-s.a)/H; }
-  const l=spans[spans.length-1]; return total+Math.min((t-l.b)/H, S.gap/60);
+  const l=spans[spans.length-1]; return l?total+Math.min((t-l.b)/H, S.gap/60):0;
 }
 let X0=0;
 const X=t=>Xraw(t)-X0;
@@ -288,7 +292,7 @@ function Xraw(t){ // hours along the axis
     if(t<s.a){ if(k===0) return 0; const p=spans[k-1], pe=p.base+p.len; return pe+BREAK*(t-p.b)/(s.a-p.b); }
     if(t<=s.b) return s.base+(t-s.a)/H;
   }
-  const l=spans[spans.length-1]; return l.base+l.len+Math.min((t-l.b)/H, BREAK);
+  const l=spans[spans.length-1]; return l?l.base+l.len+Math.min((t-l.b)/H, BREAK):0;
 }
 const dur = (a,b)=> S.mode==="cal" ? (b-a)/H : cum(b)-cum(a);
 
@@ -339,6 +343,7 @@ function renderSummary(){
   const ks=Object.keys(byDay).sort(), mx=Math.max(1,...Object.values(byDay));
   $("dayBars").innerHTML=ks.map(k=>`<div class="hbar"><span>${k.split("|")[1]}</span><div class="t"><div style="width:${byDay[k]/mx*100}%;background:var(--s-work)"></div></div><span class="v">${fh(byDay[k])}</span></div>`).join("");
   renderMetrics();
+  renderUsage();
 }
 
 // evidence metrics from route_report (first-pass gate rate, lead time, tester verdicts)
@@ -355,6 +360,24 @@ function renderMetrics(){
   const vdTxt=Object.entries(m.testerVerdicts||{}).map(([k,v])=>`${k}: ${v}`).join(" · ");
   vd.textContent=`Tester verdicts (a fail verdict is a completed negative report, not a worker failure): ${vdTxt||"none"}. Tasks without gate evidence: ${m.tasksWithoutEvidence==null?"N/A":m.tasksWithoutEvidence}. Cost/tokens: N/A (not recorded).`;
   note.textContent=(m.note||"")+" "+((m.definitions||{}).firstPassGateRate||"");
+}
+
+// usage analytics from .runtime attempts + T-*.plan.json: model/platform usage and plan-vs-fact
+function renderUsage(){
+  const u=DATA.usage, mEl=$("tUsage"), pEl=$("tPlatform"), pfEl=$("tPvF"), note=$("uNote");
+  if(!mEl) return;
+  if(!u){ mEl.innerHTML=pEl.innerHTML=pfEl.innerHTML=""; note.textContent="Usage telemetry is not recorded in this project (.runtime attempt records and T-*.plan.json files are absent)."; return; }
+  const tok=v=>v==null?"N/A":(+v).toLocaleString("en-US");
+  const usd=v=>v==null?"N/A":v===0?"$0.00":"$"+(+v).toFixed(4).replace(/0+$/,"").replace(/\.$/,"");
+  const sec=v=>v==null?"N/A":fh(v/3600);
+  const rows=(list,k)=>list.length?list.map(g=>`<tr><td><b>${esc(g[k])}</b></td><td>${g.tasks}</td><td>${g.attempts}</td><td>${sec(g.seconds)}</td><td>${tok(g.tokens)}</td><td>${usd(g.costUsd)}</td></tr>`).join(""):`<tr><td colspan="6" class="mut">No attempts recorded</td></tr>`;
+  mEl.innerHTML=`<tr><th>Model</th><th>Tasks</th><th>Attempts</th><th>Time</th><th>Tokens</th><th>Cost</th></tr>`+rows(u.models||[],"model");
+  pEl.innerHTML=`<tr><th>Platform</th><th>Tasks</th><th>Attempts</th><th>Time</th><th>Tokens</th><th>Cost</th></tr>`+rows(u.platforms||[],"tool");
+  const p=u.plan||{}, f=u.fact||{};
+  pfEl.innerHTML=`<tr><th>Plan vs fact</th><th>Tasks</th><th>Tokens</th><th>Cost</th></tr>`
+    +`<tr><td><b>Planned</b></td><td>${p.tasks||0}</td><td>${tok(p.tokens)}</td><td>${usd(p.costUsd)}</td></tr>`
+    +`<tr><td><b>Actual</b></td><td>${f.tasks||0}</td><td>${tok(f.tokens)}</td><td>${usd(f.costUsd)}</td></tr>`;
+  note.textContent=(u.note||"")+` Recorded attempts: ${u.attempts||0} across ${u.tasksWithTelemetry||0} task(s), ${sec(u.executionSeconds)} total.`;
 }
 
 // ---------- filters ----------

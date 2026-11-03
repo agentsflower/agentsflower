@@ -3,7 +3,9 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -646,6 +648,206 @@ class TaskFieldRegressionTests(unittest.TestCase):
                 self.assertEqual(new.get(k), v, f"task {old['id']} field {k!r} changed")
         for name in ("edges", "commits", "pings", "metrics"):
             self.assertEqual(g[name], GOLDEN_DEMO[name], name)
+
+
+LEDGER_V1 = """# Task Ledger
+
+| ID | Title | Stage | Role | Tool | Status | Depends on | Commit / artifact | Notes | Updated |
+|---|---|---|---|---|---|---|---|---|---|
+| T-001 | Base task | 1 | developer | devin | ready |  |  |  | 2026-10-01 |
+| T-002 | Follow-up | 1 | developer | devin | ready | T-001 |  |  | 2026-10-01 |
+"""
+
+LEDGER_V2 = """# Task Ledger
+
+| ID | Title | Stage | Role | Tool | Status | Depends on | Commit / artifact | Notes | Updated |
+|---|---|---|---|---|---|---|---|---|---|
+| T-001 | Base task | 1 | developer | devin | in progress |  |  |  | 2026-10-20 |
+| T-002 | Follow-up | 1 | developer | devin | ready | T-001 |  |  | 2026-10-01 |
+"""
+
+TASKFILE = """# {tid}: demo
+Role: developer
+## Goal
+Demo goal.
+"""
+
+
+class MigratedHistoryTests(unittest.TestCase):
+    """T-186: ledger and Task File history that spans the .agentflow -> .agentsflower
+    rename must be replayed by the graph build, not dropped at the migration commit."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.temp.name) / "proj"
+        (self.repo / ".agentflow" / "state").mkdir(parents=True)
+        (self.repo / ".agentflow" / "tasks").mkdir(parents=True)
+        (self.repo / ".agentflow" / "state" / "tasks.md").write_text(LEDGER_V1, encoding="utf-8")
+        (self.repo / ".agentflow" / "tasks" / "T-001-a.md").write_text(TASKFILE.format(tid="T-001"), encoding="utf-8")
+        (self.repo / ".agentflow" / "tasks" / "T-002-b.md").write_text(TASKFILE.format(tid="T-002"), encoding="utf-8")
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "pre-migration ledger")
+        self.pre_ts = self.git("log", "-1", "--format=%aI").strip()
+        (self.repo / ".agentflow").rename(self.repo / ".agentsflower")  # the 2.16.0 rename
+        self.git("add", "-A")
+        self.git("commit", "-qm", "migrate to .agentsflower")
+        (self.repo / ".agentsflower" / "state" / "tasks.md").write_text(LEDGER_V2, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "post-migration status change")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def git(self, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        return subprocess.run(["git", "-C", str(self.repo), *args],
+                              env=env, capture_output=True, text=True).stdout
+
+    def test_history_replays_both_layouts(self):
+        """Dep edges and status timelines recorded under .agentflow/ survive the rename."""
+        with patch.object(dashboard, "ROOT", self.repo):
+            timeline, edges, commits = dashboard.history()
+        dep = [e for e in edges if e["kind"] == "dep"]
+        self.assertEqual([(e["from"], e["to"]) for e in dep], [("T-001", "T-002")])
+        self.assertEqual(dep[0]["t0"], self.pre_ts)      # edge opened before the rename
+        self.assertIsNone(dep[0]["t1"])                  # still open
+        self.assertGreaterEqual(len(timeline.get("T-001", [])), 2)  # ready -> in progress
+        self.assertTrue(any("pre-migration ledger" in s for _, s in commits))
+        self.assertTrue(any("post-migration status change" in s for _, s in commits))
+
+    def test_task_file_dates_cover_legacy_paths(self):
+        """git_dates maps .agentflow/tasks history onto the migrated .agentsflower path."""
+        with patch.object(dashboard, "ROOT", self.repo), \
+                patch.object(dashboard, "TASKS_REL", ".agentsflower/tasks"):
+            first, last = dashboard.git_dates()
+        rel = ".agentsflower/tasks/T-001-a.md"
+        self.assertEqual(first.get(rel), self.pre_ts)
+        self.assertIn(rel, last)
+
+    def test_empty_and_legacy_only_histories_degrade_deterministically(self):
+        """No ledger commits and a legacy-only ledger both yield empty, crash-free data."""
+        empty_repo = Path(self.temp.name) / "empty"
+        empty_repo.mkdir()
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        subprocess.run(["git", "-C", str(empty_repo), "init", "-q"], env=env, capture_output=True)
+        with patch.object(dashboard, "ROOT", empty_repo):
+            self.assertEqual(dashboard.history(), ({}, [], []))
+            self.assertEqual(dashboard.git_dates(), ({}, {}))
+        with patch.object(dashboard, "ROOT", self.repo), \
+                patch.object(dashboard, "LEDGER_REL", ".agentflow/state/tasks.md"):
+            timeline, edges, commits = dashboard.history()
+        self.assertIn("T-001", timeline)  # legacy-only layout still replays
+        self.assertEqual(len([e for e in edges if e["kind"] == "dep"]), 1)
+
+
+class SparseInputTests(unittest.TestCase):
+    """C-03: sparse/malformed task inputs degrade to empty/N-A states, never a crash."""
+
+    def test_build_tasks_tolerates_missing_ledger_columns(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        base = Path(temp.name)
+        rows = [{"ID": "T-9"},                                        # only an ID
+                {"ID": "T-10", "Title": "", "Status": "mystery"},     # unknown status word
+                {"Stage": "2", "Title": "no id at all"}]              # missing ID
+        with patch.object(dashboard, "ROOT", base), patch.object(dashboard, "OUT", base / "out"):
+            tasks, _ = dashboard.build_tasks(rows, {}, {}, {})
+            dashboard.link_checks(tasks)
+            graph = dashboard.finish_graph(tasks, {}, [], [], [], [])
+        self.assertIn("T-9", tasks)
+        self.assertEqual(tasks["T-9"]["status"], "")                  # unknown -> raw, not invented
+        self.assertEqual(tasks["T-10"]["status"], "mystery")
+        for t in graph["tasks"]:
+            self.assertIn("c0", t)
+            self.assertIn("chain", t)
+            self.assertIn("status", t)
+
+
+class UsageMetricsTests(unittest.TestCase):
+    """C-04/C-05: aggregate model/platform usage, time, cost and plan-vs-fact."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name)
+        self.rt = self.base / ".runtime"
+        self.td = self.base / "tasks"
+        self.rt.mkdir(parents=True)
+        self.td.mkdir()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def usage(self):
+        problems = []
+        with patch.object(dashboard, "RUNTIME", self.rt), \
+                patch.object(dashboard, "TASKS", self.td):
+            return dashboard.usage_metrics({"T-1": {}, "T-2": {}, "T-3": {}}, problems)
+
+    def test_aggregates_models_platforms_and_plan_vs_fact(self):
+        (self.rt / "T-1.json").write_text(json.dumps({"attempts": [
+            {"n": 1, "tool": "devin", "effectiveModel": "swe-2-high",
+             "startedAt": "2026-10-20T00:00:00Z", "finishedAt": "2026-10-20T00:10:00Z",
+             "input_tokens": 100, "output_tokens": 200, "cost_usd": 0.01}]}), encoding="utf-8")
+        (self.rt / "T-2.json").write_text(json.dumps({"attempts": [
+            {"n": 1, "tool": "ollama", "model": "qwen2.5-coder",
+             "startedAt": "2026-10-20T01:00:00Z", "finishedAt": "2026-10-20T01:05:00Z"}]}), encoding="utf-8")
+        (self.td / "T-1.plan.json").write_text(json.dumps(
+            {"planned_tokens": 5000, "planned_cost_usd": 0.02}), encoding="utf-8")
+        u = self.usage()
+        self.assertEqual(u["attempts"], 2)
+        self.assertEqual(u["tasksWithTelemetry"], 2)
+        self.assertEqual(u["executionSeconds"], 900.0)
+        models = {m["model"]: m for m in u["models"]}
+        self.assertEqual(models["swe-2-high"]["costUsd"], 0.01)
+        self.assertEqual(models["swe-2-high"]["tokens"], 300)
+        self.assertIsNone(models["qwen2.5-coder"]["costUsd"])   # unrecorded -> N/A, not $0
+        self.assertIsNone(models["qwen2.5-coder"]["tokens"])
+        plats = {p["tool"]: p for p in u["platforms"]}
+        self.assertEqual(plats["devin"]["attempts"], 1)
+        self.assertEqual(plats["devin"]["seconds"], 600.0)
+        self.assertEqual(u["plan"], {"tasks": 1, "tokens": 5000, "costUsd": 0.02})
+        self.assertEqual(u["fact"]["tasks"], 2)
+        self.assertEqual(u["fact"]["tokens"], 300)
+        self.assertEqual(u["fact"]["costUsd"], 0.01)
+
+    def test_absent_runtime_and_plans_is_not_recorded(self):
+        with patch.object(dashboard, "RUNTIME", self.base / "nope"), \
+                patch.object(dashboard, "TASKS", self.base / "alsonope"):
+            self.assertIsNone(dashboard.usage_metrics({"T-1": {}}, []))
+
+    def test_malformed_records_do_not_crash(self):
+        (self.rt / "T-1.json").write_text("{ not json", encoding="utf-8")
+        (self.rt / "T-2.json").write_text(json.dumps({"attempts": "not-a-list"}), encoding="utf-8")
+        u = self.usage()
+        self.assertEqual(u["attempts"], 0)
+        self.assertEqual(u["tasksWithTelemetry"], 0)
+        self.assertIsNone(u["fact"]["costUsd"])
+
+    def test_usage_block_present_in_demo_payload(self):
+        g, _, _ = dashboard.demo_graph()
+        self.assertIn("usage", g)
+        self.assertIn("models", g["usage"])
+
+
+class GraphPayloadInvariantTests(unittest.TestCase):
+    """C-02: every field the graph page dereferences exists and parses."""
+
+    def test_payload_invariants_hold_for_demo(self):
+        g, _, _ = dashboard.demo_graph()
+        ids = {t["id"] for t in g["tasks"]}
+        for t in g["tasks"]:
+            self.assertTrue(t["timeline"], t["id"])
+            for ts, _st in t["timeline"]:
+                self.assertIsNotNone(dashboard._iso_dt(ts), (t["id"], ts))
+            self.assertIsNotNone(dashboard._iso_dt(t["createdAt"]), t["id"])
+            if t["endAt"] is not None:
+                self.assertIsNotNone(dashboard._iso_dt(t["endAt"]), t["id"])
+        for e in g["edges"]:
+            self.assertIn(e["from"], ids)
+            self.assertIn(e["to"], ids)
 
 
 if __name__ == "__main__":
