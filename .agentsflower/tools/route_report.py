@@ -38,14 +38,45 @@ def attempt_seconds(attempts):
     return round(total, 1) if attempts else None
 
 
+def route_telemetry(history):
+    """Split a T-NNN.route.json history into real Jev evidence vs launch bookkeeping.
+    `jevCalls` counts only assessment records carrying the request id TypeSafe returned
+    (x-typesafe-request-id) - a real API response. An assessment that never reached the
+    API (blocked before the call, failed) has none, and admission/human-exception events
+    never mint one. `jevBypassed` marks a history where a human exception stands in for
+    missing Jev evidence - under strict admission such a launch is refused; in recorded
+    history it is an audit flag, never Jev evidence."""
+    assessments, ids, admissions, exceptions = 0, [], 0, 0
+    for entry in history:
+        if not isinstance(entry, dict):
+            continue
+        event = entry.get("event")
+        if event == "assessment" or (event is None and entry.get("jevChoice")):
+            assessments += 1
+            rid = entry.get("requestId")
+            if not rid and isinstance(entry.get("jev"), dict):
+                rid = entry["jev"].get("requestId")
+            if rid:
+                ids.append(rid)
+        elif event == "admission":
+            admissions += 1
+        elif event == "human-exception":
+            exceptions += 1
+    return {"assessments": assessments, "jevCalls": len(ids), "jevRequestIds": ids,
+            "admissions": admissions, "humanExceptions": exceptions,
+            "jevBypassed": bool(exceptions) and not ids}
+
+
 def summarize(tid, row, history, attempts, verdict=None):
     recommendations = [entry for entry in history if isinstance(entry, dict)
                        and (entry.get("jevChoice") or entry.get("event") == "assessment")]
-    if not recommendations:
-        return None
-    selected = next((entry for entry in reversed(recommendations) if entry.get("applied")), recommendations[-1])
     admitted = [entry for entry in history if isinstance(entry, dict)
                 and entry.get("event") in ("admission", "human-exception")]
+    if not recommendations and not admitted:
+        return None
+    telemetry = route_telemetry(history)
+    selected = (next((entry for entry in reversed(recommendations) if entry.get("applied")),
+                     recommendations[-1]) if recommendations else {})
     last_admission = admitted[-1] if admitted else None
     actual_tool = attempts[-1].get("tool") if attempts else None
     primary, backup = selected.get("tool"), selected.get("backupTool")
@@ -75,6 +106,8 @@ def summarize(tid, row, history, attempts, verdict=None):
             "excluded": selected.get("excluded"), "inadequate": selected.get("inadequate"),
             "adequateHeld": selected.get("adequateHeld"), "blocked": selected.get("blocked"),
             "admissions": len(admitted) - len(exceptions), "humanExceptions": len(exceptions),
+            "assessments": telemetry["assessments"], "jevCalls": telemetry["jevCalls"],
+            "jevRequestIds": telemetry["jevRequestIds"], "jevBypassed": telemetry["jevBypassed"],
             "admissionSource": last_admission.get("source") if last_admission else None,
             "admissionDeviation": last_admission.get("deviation") if last_admission else None,
             "humanExceptionReason": exceptions[-1].get("reason") if exceptions else None}
@@ -82,6 +115,7 @@ def summarize(tid, row, history, attempts, verdict=None):
 
 def aggregate(tasks):
     groups = defaultdict(lambda: {"tasks": 0, "acceptedPass": 0, "firstAttemptPass": 0, "backupUsed": 0})
+    totals = {"assessments": 0, "jevCalls": 0, "admissions": 0, "humanExceptions": 0, "jevBypassed": 0}
     for item in tasks:
         key = (item["role"] or "unknown", item["complexityBand"], item["primaryModel"] or "unknown")
         group = groups[key]
@@ -89,9 +123,18 @@ def aggregate(tasks):
         group["acceptedPass"] += int(item["acceptedPass"])
         group["firstAttemptPass"] += int(item["firstAttemptPass"])
         group["backupUsed"] += int(item["actualSource"] == "backup")
+        # .get(): report_all also consumes items produced by older installed versions.
+        totals["assessments"] += item.get("assessments") or 0
+        totals["jevCalls"] += item.get("jevCalls") or 0
+        totals["admissions"] += item.get("admissions") or 0
+        totals["humanExceptions"] += item.get("humanExceptions") or 0
+        totals["jevBypassed"] += int(bool(item.get("jevBypassed")))
     return {"tasks": tasks, "groups": [{"role": role, "complexityBand": band, "primaryModel": model, **counts}
                                       for (role, band, model), counts in sorted(groups.items())],
+            "totals": totals,
             "note": "Counts are descriptive; compare similar tasks and review failures before changing routing policy. "
+                    "jevCalls counts recorded TypeSafe request ids - real Jev API responses - separately from "
+                    "admissions and human exceptions; a provider dashboard counter is not evidence here. "
                     "Worker token use and cost are unavailable unless a CLI reports them separately."}
 
 
@@ -237,6 +280,11 @@ def main():
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
         print(f"Routed tasks: {len(result['tasks'])}")
+        totals = result.get("totals") or {}
+        print(f"Jev calls: {totals.get('jevCalls', 0)} real assessment responses in "
+              f"{totals.get('assessments', 0)} assessment records; "
+              f"{totals.get('admissions', 0)} admissions, {totals.get('humanExceptions', 0)} human exceptions "
+              f"({totals.get('jevBypassed', 0)} exception-only launches)")
         for group in result["groups"]:
             print(f"{group['role']} / {group['complexityBand']} / {group['primaryModel']}: "
                   f"{group['acceptedPass']}/{group['tasks']} accepted pass, "
