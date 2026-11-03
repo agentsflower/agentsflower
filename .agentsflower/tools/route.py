@@ -42,10 +42,11 @@ Enforcement (the routing policy): every call persists an assessment record - sch
   low-confidence  Jev answered below the low band - never admission evidence;
   failed          the assessment could not complete (no key, API error, no options file) - never evidence.
 Launch admission (run_task.py, and tick.py's automatic launches): the latest assessment must exist, match
-the current requirementsHash and be status ok, and the resolved identity after env/CLI overrides
-(AGENTFLOW_<TOOL>_ARGS filtered by the task's Model line) must still meet the recorded requirement - the
-same rule binds backups, retries and resumed attempts. Only a `Routing exception: <reason>` header line
-overrides a failed or missing assessment, and it is recorded as a human exception, never as Jev evidence.
+the current requirementsHash and be status ok with usable provenance, and the resolved identity after
+env/CLI overrides (AGENTFLOW_<TOOL>_ARGS filtered by the task's Model line) must still meet the recorded
+requirement - the same rule binds backups, retries and resumed attempts. A `Routing exception: <reason>`
+header line is an explanatory note recorded with the admission; it never substitutes for evidence and
+never admits a launch. Historical `human-exception` events stay in existing route records as audit data.
 
 Key: TYPESAFE_API_KEY, or a file named by AGENTFLOW_TYPESAFE_KEY_FILE (outside the repository); never printed or
 stored. Base URL: TYPESAFE_BASE_URL (default https://api.typesafe.ai). Exit: 0 high band, 4 medium band (printed, not
@@ -695,10 +696,37 @@ def identity_problems(required, tool, header_model, header_effort):
     return problems
 
 
+def _evidence_problems(rec, req_hash):
+    """Why the latest persisted assessment cannot bind a launch: missing, stale (checked only
+    when req_hash is given), non-ok, low-confidence, malformed (no usable requirement), or without
+    TypeSafe provenance. [] means the record is usable evidence; every problem is diagnosable."""
+    if rec is None:
+        return ["no recorded routing assessment: run route.py on the task"]
+    if req_hash is not None and rec.get("requirementsHash") != req_hash:
+        return ["the recorded assessment is stale: the task contract changed "
+                "(requirementsHash differs); route the task again"]
+    if rec.get("status") != "ok":
+        detail = rec.get("blocked") or rec.get("error") or ""
+        return [f"the recorded assessment is '{rec.get('status')}'"
+                + (f": {detail}" if detail else "")]
+    if rec.get("band") == "low":
+        return ["the recorded assessment is 'low-confidence': clarify the task or fix tool "
+                "access, then route it again"]
+    required = rec.get("required")
+    if not isinstance(required, dict) or not (required.get("effort")
+                                              or required.get("complexity") is not None):
+        return ["the recorded assessment is malformed: it carries no usable requirement; "
+                "route the task again"]
+    if not ((rec.get("jev") or {}).get("requestId") or rec.get("requestId")):
+        return ["the recorded assessment names no TypeSafe request: provenance is required; "
+                "route the task again"]
+    return []
+
+
 def assessment_problems(t, rt_dir=None):
-    """(problems, record): whether the task carries a usable assessment - the record-level gate tick.py
-    runs without resolving the launch's env overrides. A `Routing exception:` line admits and is
-    reported as a human exception, not as evidence."""
+    """(problems, evidence): whether the task carries usable Jev evidence - the record-level gate
+    tick.py runs without resolving the launch's env overrides. A `Routing exception:` header line
+    is an explanatory note recorded with the admission; it never substitutes for evidence."""
     try:
         text = Path(t["file"]).read_text(encoding="utf-8-sig")
         req_hash = gate.requirements_hash(text)
@@ -710,25 +738,20 @@ def assessment_problems(t, rt_dir=None):
     except ValueError as e:
         rec, problems = None, [f"the routing record is unreadable: {e}"]
     else:
-        problems = []
-        if rec is None:
-            problems.append("no recorded routing assessment: run route.py on the task, or write a "
-                            "'Routing exception: <reason>' line into its header")
-        elif rec.get("requirementsHash") != req_hash:
-            problems.append("the recorded assessment is stale: the task contract changed "
-                            "(requirementsHash differs); route the task again")
-        elif rec.get("status") != "ok":
-            detail = rec.get("blocked") or rec.get("error") or ""
-            problems.append(f"the recorded assessment is '{rec.get('status')}'"
-                            + (f": {detail}" if detail else ""))
-    if problems and exception:
-        return [], {"source": "human-exception", "reason": exception, "requirementsHash": req_hash,
-                    "overrode": problems}
+        problems = _evidence_problems(rec, req_hash)
     if problems:
+        if exception:
+            problems = problems + ["the 'Routing exception' line is an explanatory note only; "
+                                   "it does not replace the assessment"]
         return problems, None
-    return [], {"source": "jev", "requirementsHash": req_hash, "assessedAt": rec.get("at"),
-                "jevRequestId": (rec.get("jev") or {}).get("requestId"), "band": rec.get("band"),
-                "required": rec.get("required"), "floor": rec.get("floor"), "selected": rec.get("selected")}
+    evidence = {"source": "jev", "requirementsHash": req_hash, "assessedAt": rec.get("at"),
+                "jevRequestId": (rec.get("jev") or {}).get("requestId") or rec.get("requestId"),
+                "band": rec.get("band"),
+                "required": rec.get("required"), "floor": rec.get("floor"),
+                "selected": rec.get("selected")}
+    if exception:
+        evidence["exception"] = exception
+    return [], evidence
 
 
 def admission(t, tool, rt_dir=None):
@@ -740,9 +763,6 @@ def admission(t, tool, rt_dir=None):
     if tool and tool in CLI_TOOLS:
         problems = identity_problems(evidence.get("required"), tool, t.get("model"), t.get("effort"))
         if problems:
-            if text_exc := _routing_exception(t):
-                return [], {"source": "human-exception", "reason": text_exc,
-                            "requirementsHash": evidence["requirementsHash"], "overrode": problems}
             return problems, None
         env_model, env_effort = env_selected(tool)
         model, effort = t.get("model") or env_model, t.get("effort") or env_effort
@@ -757,36 +777,36 @@ def admission(t, tool, rt_dir=None):
     return [], evidence
 
 
-def _routing_exception(t):
-    try:
-        return gate.field(gate.header(Path(t["file"]).read_text(encoding="utf-8-sig")), "Routing exception")
-    except (KeyError, TypeError, OSError):
-        return None
-
-
 def log_admission(tid, evidence, rt_dir=None):
-    """Record one admitted launch: 'admission' for Jev evidence, 'human-exception' when a person
-    overrode the gate - the latter is always visible as a human decision, never as Jev evidence."""
-    ev = {"event": "admission" if evidence["source"] == "jev" else "human-exception",
-          "task": tid, "at": now_iso(), "requirementsHash": evidence.get("requirementsHash"),
-          "source": evidence["source"], "admitted": evidence.get("admitted"),
-          "deviation": evidence.get("deviation")}
-    if evidence["source"] == "human-exception":
-        ev["reason"] = evidence.get("reason")
-        ev["overrode"] = evidence.get("overrode")
+    """Record one admitted launch as an 'admission' event bound to the Jev evidence. A present
+    `Routing exception:` header note rides along as metadata, never as the admission's source;
+    historical 'human-exception' events stay in existing records as audit data."""
+    ev = {"event": "admission", "task": tid, "at": now_iso(),
+          "requirementsHash": evidence.get("requirementsHash"),
+          "source": evidence.get("source", "jev"), "admitted": evidence.get("admitted"),
+          "deviation": evidence.get("deviation"), "jevRequestId": evidence.get("jevRequestId")}
+    if evidence.get("exception"):
+        ev["routingException"] = evidence["exception"]
     _log(tid, ev, rt_dir)
 
 
-def backup_ok(tid, tool, model, effort, rt_dir=None):
-    """(ok, reason): may the recorded backup serve this task? Same requirement as the primary - a weaker
-    backup is ineligible - and the live machine-registry hold on the backup's quota group is consulted
-    at call time, so a group held after the assessment refuses it."""
+def backup_ok(tid, tool, model, effort, rt_dir=None, t=None):
+    """(ok, reason): may the recorded backup serve this task? Same evidence rule as the primary
+    launch: a usable requirements-bound assessment (stale when `t` is given), an adequate identity,
+    and the live machine-registry hold on the backup's quota group consulted at call time."""
     try:
         rec = latest_assessment(tid, rt_dir)
     except ValueError as e:
         return False, f"the routing record is unreadable: {e}"
-    if rec is None or rec.get("status") != "ok":
-        return False, "no ok assessment is recorded for the task"
+    req_hash = None
+    if t is not None:
+        try:
+            req_hash = gate.requirements_hash(Path(t["file"]).read_text(encoding="utf-8-sig"))
+        except (KeyError, TypeError, OSError) as e:
+            return False, f"the Task File cannot be read for admission: {e}"
+    problems = _evidence_problems(rec, req_hash)
+    if problems:
+        return False, "; ".join(problems)
     problems = identity_problems(rec.get("required"), tool, model, effort)
     if problems:
         return False, "; ".join(problems)

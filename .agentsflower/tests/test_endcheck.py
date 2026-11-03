@@ -1,5 +1,6 @@
 """The Task File header (everything above "## Result") ignores trailing blank lines. Regression: a worker that
 appended the missing "## Result" heading after an empty line failed the end check although nothing above changed."""
+import json
 import shutil
 import subprocess
 import sys
@@ -59,6 +60,35 @@ def git(cwd, *args):
     subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
 
 
+def route_ok(flow, tid, task_file, rt_dir=None):
+    """Persist valid local Jev evidence for a disposable fixture task: an ok assessment bound to the
+    file's current requirementsHash, with TypeSafe provenance - the record route.py would have left
+    after assessing the contract. Launch fixtures need this since a 'Routing exception:' header line
+    is a recorded note, never admission evidence (T-194)."""
+    rt = Path(rt_dir) if rt_dir else Path(flow) / "tasks" / ".runtime"
+    rt.mkdir(parents=True, exist_ok=True)
+    rec = {"event": "assessment", "schemaVersion": 1, "task": tid, "source": "jev",
+           "at": "2026-11-03T00:00:00Z", "band": "high", "status": "ok",
+           "requestId": "req_fixture",
+           "requirementsHash": gate.requirements_hash(
+               Path(task_file).read_text(encoding="utf-8-sig")),
+           "required": {"effort": "high", "complexity": 0.4},
+           "selected": {"option": "devin", "tool": "devin",
+                        "model": "swe-2-high", "effort": None}}
+    p = rt / f"{tid}.route.json"
+    hist = json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
+    p.write_text(json.dumps(hist + [rec]), encoding="utf-8")
+
+
+# The fixture model catalog launch identity is verified against: the option named after the tool
+# describes its own default model, the others cover the concrete Model: lines the tests write.
+# No quota_group: before admission existed the fixture had no options file and every hold was tool-wide.
+MODEL_OPTIONS = {"options": {
+    "devin": {"tool": "devin", "model": "swe-2-high", "tier": "high"},
+    "devin-9": {"tool": "devin", "model": "test-model-9", "tier": "high"},
+    "devin-x": {"tool": "devin", "model": "test-model-x", "tier": "high"}}}
+
+
 class WorktreeCopyTests(unittest.TestCase):
     """Regression: Devin wrote and committed its Result in the Task File copy inside its worktree."""
 
@@ -75,6 +105,11 @@ class WorktreeCopyTests(unittest.TestCase):
         git(self.root, "-c", "user.name=t", "-c", "user.email=t@t", "add", "-A")
         git(self.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init")
         git(self.root, "worktree", "add", "-q", str(self.wt), "-b", "t-001-probe")
+        # A routed disposable project: launches through the shared fixture stand on local
+        # assessment evidence, not on the fixture's 'Routing exception:' note (T-197).
+        (flow / "docs").mkdir(exist_ok=True)
+        (flow / "docs" / "model-options.json").write_text(json.dumps(MODEL_OPTIONS), encoding="utf-8")
+        route_ok(flow, "T-001", flow / "tasks" / "T-001-probe.md")
 
     def tearDown(self):
         subprocess.run(["git", "-C", str(self.root), "worktree", "remove", "--force", str(self.wt)], capture_output=True)

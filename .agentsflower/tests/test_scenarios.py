@@ -91,6 +91,9 @@ class ScenarioFixture(unittest.TestCase):
         shutil.copy(FLOW / "tasks/_template.md", self.flow / "tasks" / "_template.md")
         (self.root / ".gitignore").write_text("__pycache__/\n.agentflow/tasks/.runtime/\n",
                                               encoding="utf-8")
+        (self.flow / "docs").mkdir(exist_ok=True)
+        (self.flow / "docs" / "model-options.json").write_text(
+            json.dumps(test_endcheck.MODEL_OPTIONS), encoding="utf-8")
         test_endcheck.git(base, "init", "-q", "-b", "main", str(self.root))
         test_endcheck.git(self.root, "config", "user.name", "t")
         test_endcheck.git(self.root, "config", "user.email", "t@example.invalid")
@@ -148,6 +151,8 @@ class ScenarioFixture(unittest.TestCase):
         self.task_file().write_text(TASK.format(
             slug=slug, title=title, goal=goal, wt=self.wt, allowed=allowed,
             criteria=criteria, checks=checks), encoding="utf-8")
+        # local Jev evidence bound to this contract; the 'Routing exception' header stays a note (T-194)
+        test_endcheck.route_ok(self.flow, "T-001", self.task_file())
         test_endcheck.git(self.root, "add", "-A")
         test_endcheck.git(self.root, "commit", "-qm", "scenario base")
         self.tool("ledger.py", "add", "T-001", "--title", title, "--stage", "5",

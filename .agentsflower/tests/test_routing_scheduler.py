@@ -87,8 +87,8 @@ def task_file(folder, tid, tool="devin", model="swe-2-high", extra="", role="dev
 def assessment(path_text, tid, status="ok", tool="devin", model="swe-2-high",
                required=None, **kw):
     rec = {"event": "assessment", "schemaVersion": 1, "task": tid, "source": "jev",
-           "at": "2026-10-18T00:00:00Z", "status": status,
-           "requirementsHash": gate.requirements_hash(path_text),
+           "at": "2026-10-18T00:00:00Z", "status": status, "band": "high",
+           "requestId": "req_sched", "requirementsHash": gate.requirements_hash(path_text),
            "required": required or {"effort": "high", "complexity": 0.4},
            "selected": {"option": "devin-swe-2", "tool": tool, "model": model, "effort": None}}
     rec.update(kw)
@@ -158,10 +158,23 @@ class SchedulerAdmissionTests(unittest.TestCase):
         self.assertEqual(out["T-1"][0], "need")
         self.assertIn("stale", out["T-1"][1])
 
-    def test_human_exception_line_admits_the_automatic_launch(self):
+    def test_routing_exception_line_cannot_admit_without_evidence(self):
+        """T-194/C-01: the header note used to mint a human-exception admission for a task with no
+        assessment at all; now the automatic scheduler reports an actionable need, never a launch."""
         t = self.task("T-1", extra="Routing exception: human assigned this worker\n")
         out = self.decide({"T-1": t}, {"T-1": {"Status": "ready", "Tool": "devin"}})
-        self.assertEqual(out["T-1"], ("launch", "devin"))  # logged as human-exception by the launcher
+        self.assertEqual(out["T-1"][0], "need")
+        self.assertIn("routing admission", out["T-1"][1])
+        self.assertIn("no recorded routing assessment", out["T-1"][1])
+        self.assertIn("explanatory note", out["T-1"][1],
+                      "the need names why the exception line did not help")
+
+    def test_exception_line_does_not_block_a_valid_assessment(self):
+        """T-194: the note rides along on a launch the evidence itself admits."""
+        t = self.task("T-1", extra="Routing exception: human assigned this worker\n")
+        self.write_route("T-1", assessment(Path(t["file"]).read_text(encoding="utf-8"), "T-1"))
+        out = self.decide({"T-1": t}, {"T-1": {"Status": "ready", "Tool": "devin"}})
+        self.assertEqual(out["T-1"], ("launch", "devin"))
 
     def test_tester_on_devin_is_not_removed_because_the_developer_used_devin(self):
         """S-05: independence for a tester is the fresh session on an isolated checkout, not a
@@ -253,7 +266,7 @@ class SchedulerBackupTests(unittest.TestCase):
         path, text = self.backup_task("T-1")
         switched, why = self.run_backup("T-1", path)
         self.assertFalse(switched)
-        self.assertIn("no ok assessment", why)
+        self.assertIn("no recorded routing assessment", why)
         self.assertEqual(path.read_text(encoding="utf-8"), text)
 
     def test_devin_backup_serves_a_tester_of_a_devin_task(self):
