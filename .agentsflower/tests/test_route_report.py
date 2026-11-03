@@ -81,6 +81,76 @@ class RouteReportTests(unittest.TestCase):
         self.assertEqual(bare["humanExceptions"], 0)
         self.assertIsNone(bare["admissionSource"])
 
+    def test_real_assessment_request_ids_counted_separately_from_admissions(self):
+        """T-056 style: two persisted assessments carry the request ids TypeSafe
+        returned; admission and exception events never mint a Jev request."""
+        a1 = {"event": "assessment", "schemaVersion": 1, "status": "ok",
+              "requestId": "req_01a19c82cad47abd8ce0d6e301d73499",
+              "jevChoice": "devin-swe2", "tool": "devin", "model": "swe-2-high",
+              "complexity": 0.9, "confidence": 0.95}
+        a2 = {"event": "assessment", "schemaVersion": 1, "status": "ok",
+              "jev": {"requestId": "req_01a19c831bba7f7b93bcb5e4eb869043"},
+              "jevChoice": "devin-swe2", "tool": "devin", "model": "swe-2-high",
+              "complexity": 0.9, "confidence": 0.95}
+        adm = {"event": "admission", "source": "jev", "deviation": False}
+        item = route_report.summarize("T-56", {"Role": "developer", "Status": "done"},
+                                      [a1, a2, adm], [])
+        self.assertEqual(item["assessments"], 2)
+        self.assertEqual(item["jevCalls"], 2)
+        self.assertEqual(item["jevRequestIds"], ["req_01a19c82cad47abd8ce0d6e301d73499",
+                                                "req_01a19c831bba7f7b93bcb5e4eb869043"])
+        self.assertEqual(item["admissions"], 1)
+        self.assertEqual(item["humanExceptions"], 0)
+        self.assertFalse(item["jevBypassed"])
+
+    def test_exception_only_history_reports_zero_jev_calls_and_bypass(self):
+        """T-057 style: the only record is a human exception overriding missing
+        evidence - zero Jev calls, an explicit bypass flag, not silently dropped."""
+        exc = {"event": "human-exception", "source": "human-exception",
+               "reason": "human assigned", "overrode": ["no recorded routing assessment"]}
+        item = route_report.summarize("T-57", {"Role": "developer", "Status": "done"},
+                                      [exc], [{"tool": "devin", "status": "exited", "exitCode": 0}])
+        self.assertIsNotNone(item)
+        self.assertEqual(item["assessments"], 0)
+        self.assertEqual(item["jevCalls"], 0)
+        self.assertEqual(item["jevRequestIds"], [])
+        self.assertEqual(item["humanExceptions"], 1)
+        self.assertTrue(item["jevBypassed"])
+
+    def test_blocked_or_failed_assessment_never_counts_as_jev_call(self):
+        """A blocked-before-call or failed assessment reached no API response: it
+        counts as an assessment record, never as a Jev call."""
+        blocked = {"event": "assessment", "schemaVersion": 1, "status": "blocked",
+                   "blocked": "no option is eligible"}
+        failed = {"event": "assessment", "schemaVersion": 1, "status": "failed",
+                  "error": "TypeSafe call failed: URLError"}
+        item = route_report.summarize("T-58", {"Role": "developer", "Status": "blocked"},
+                                      [blocked, failed], [])
+        self.assertEqual(item["assessments"], 2)
+        self.assertEqual(item["jevCalls"], 0)
+        self.assertEqual(item["jevRequestIds"], [])
+        self.assertFalse(item["jevBypassed"])
+
+    def test_report_totals_separate_jev_calls_from_admissions_and_exceptions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            real = {"event": "assessment", "schemaVersion": 1, "status": "ok",
+                    "requestId": "req-real-1", "jevChoice": "devin-swe2",
+                    "tool": "devin", "model": "swe-2-high", "confidence": 0.9}
+            write(root, "T-1.route.json", [real, {"event": "admission", "source": "jev"}])
+            write(root, "T-2.route.json", [{"event": "human-exception", "source": "human-exception",
+                                          "reason": "human assigned"}])
+            rows = {"T-1": {"Role": "developer", "Status": "done"},
+                    "T-2": {"Role": "developer", "Status": "done"}}
+            with patch.object(route_report.gate, "parse", side_effect=route_report.gate.TaskError("fixture")):
+                result = route_report.report(rows, root)
+        self.assertEqual(len(result["tasks"]), 2)
+        self.assertEqual(result["totals"]["assessments"], 1)
+        self.assertEqual(result["totals"]["jevCalls"], 1)
+        self.assertEqual(result["totals"]["admissions"], 1)
+        self.assertEqual(result["totals"]["humanExceptions"], 1)
+        self.assertEqual(result["totals"]["jevBypassed"], 1)
+
     def test_all_projects_combines_installed_reports_and_names_missing_versions(self):
         with tempfile.TemporaryDirectory() as temp:
             installed = Path(temp) / "installed"

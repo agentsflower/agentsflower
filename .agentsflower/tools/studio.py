@@ -54,6 +54,8 @@ try:
 except ImportError:
     graft = None
 
+import route_report  # noqa: E402
+
 STUDIO_DIR = FLOW_ROOT / "studio"
 
 
@@ -1149,7 +1151,6 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             f"Worktree: {wt_path}",
             "Independent check: tester",
             "Resume: none",
-            "Routing exception: human authorized via AgentsFlower Studio (2026-10-24)",
             "",
             "## Goal",
             "",
@@ -1778,6 +1779,12 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
             "attempts": 0,
             "actual_model": "",
             "actual_tool": "",
+            "has_route_history": False,
+            "jev_calls": 0,
+            "jev_request_ids": [],
+            "routing_admissions": 0,
+            "routing_exceptions": 0,
+            "jev_bypassed": False,
         }
 
     for candidate in (runtime_dir / f"{tid}.json", runtime_dir / f"{tid}.telemetry.json"):
@@ -1871,6 +1878,20 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
             if not actual_tool:
                 actual_tool = _str_field(top_obj, ("actual_tool", "tool"))
 
+    # Routing evidence: real Jev API responses (recorded TypeSafe request ids) counted
+    # separately from admissions and human exceptions - exception-only launches show a
+    # bypass flag; a route history without attempts is still routing telemetry.
+    route_entries = []
+    route_file = runtime_dir / f"{tid}.route.json"
+    if route_file.is_file():
+        try:
+            raw_route = json.loads(route_file.read_text(encoding="utf-8-sig"))
+            if isinstance(raw_route, list):
+                route_entries = [e for e in raw_route if isinstance(e, dict)]
+        except Exception:
+            route_entries = []
+    rtel = route_report.route_telemetry(route_entries)
+
     # Fallback for completed CLI attempts without inline token fields in T-NNN.json:
     # check JSON usage events in attempt logs or Jev route telemetry when attempts exist.
     if has_telemetry and not explicit_tokens and attempts_count > 0:
@@ -1901,21 +1922,12 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
                     total_tokens += int(max(float((l_in or 0.0) + (l_out or 0.0)), l_tot or 0.0))
 
         if not explicit_tokens:
-            route_file = runtime_dir / f"{tid}.route.json"
-            if route_file.is_file():
-                try:
-                    r_entries = json.loads(route_file.read_text(encoding="utf-8-sig"))
-                    if isinstance(r_entries, list):
-                        for entry in r_entries:
-                            if not isinstance(entry, dict):
-                                continue
-                            jev_u = (entry.get("jev") or {}).get("usage") if isinstance(entry.get("jev"), dict) else None
-                            if isinstance(jev_u, dict) and ("input_tokens" in jev_u or "output_tokens" in jev_u):
-                                explicit_tokens = True
-                                in_tokens += int(max(0, jev_u.get("input_tokens") or 0))
-                                out_tokens += int(max(0, jev_u.get("output_tokens") or 0))
-                except Exception:
-                    pass
+            for entry in route_entries:
+                jev_u = (entry.get("jev") or {}).get("usage") if isinstance(entry.get("jev"), dict) else None
+                if isinstance(jev_u, dict) and ("input_tokens" in jev_u or "output_tokens" in jev_u):
+                    explicit_tokens = True
+                    in_tokens += int(max(0, jev_u.get("input_tokens") or 0))
+                    out_tokens += int(max(0, jev_u.get("output_tokens") or 0))
             for log_file in sorted(runtime_dir.glob(f"{tid}.*.log")):
                 if log_file.name.endswith((".accept.log", ".test_route.log")) or ".verify." in log_file.name:
                     continue
@@ -1945,6 +1957,12 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
         "attempts": attempts_count,
         "actual_model": actual_model,
         "actual_tool": actual_tool,
+        "has_route_history": bool(route_entries),
+        "jev_calls": rtel["jevCalls"],
+        "jev_request_ids": rtel["jevRequestIds"],
+        "routing_admissions": rtel["admissions"],
+        "routing_exceptions": rtel["humanExceptions"],
+        "jev_bypassed": rtel["jevBypassed"],
     }
 
 
@@ -1989,6 +2007,11 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
     count_with_telemetry = 0
     count_with_cost = 0
     count_with_actual_tokens = 0
+    count_with_route_history = 0
+    total_jev_calls = 0
+    total_routing_admissions = 0
+    total_routing_exceptions = 0
+    total_jev_bypassed = 0
     model_buckets: dict[str, dict] = {}
     tool_buckets: dict[str, dict] = {}
 
@@ -2177,6 +2200,11 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
             "duration_seconds": rt["execution_time_seconds"] if has_telemetry else None,
             "model_calls": rt["model_calls"] if has_telemetry else None,
             "attempts": rt["attempts"],
+            "jev_calls": rt["jev_calls"],
+            "jev_request_ids": rt["jev_request_ids"],
+            "routing_admissions": rt["routing_admissions"],
+            "routing_exceptions": rt["routing_exceptions"],
+            "jev_bypassed": rt["jev_bypassed"],
             "rate_per_1m": pricing["rate_per_1m"],
             "free": is_free if has_telemetry else None,
         }
@@ -2196,6 +2224,13 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
             total_actual_tokens += a_tok
         if a_cost is not None:
             total_actual_usd += a_cost
+
+        if rt["has_route_history"]:
+            count_with_route_history += 1
+        total_jev_calls += rt["jev_calls"]
+        total_routing_admissions += rt["routing_admissions"]
+        total_routing_exceptions += rt["routing_exceptions"]
+        total_jev_bypassed += int(rt["jev_bypassed"])
 
         if has_telemetry:
             total_exec_seconds = round(total_exec_seconds + rt["execution_time_seconds"], 2)
@@ -2396,6 +2431,12 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
         "savings_pct": savings_pct,
         "local_free_tokens": local_free_tokens,
         "local_free_tokens_pct": local_free_tokens_pct,
+        # Jev request telemetry follows the same evidence rule: totals only when
+        # at least one task has a route history; nothing recorded is N/A, not zero.
+        "jev_calls": total_jev_calls if count_with_route_history else None,
+        "routing_admissions": total_routing_admissions if count_with_route_history else None,
+        "routing_exceptions": total_routing_exceptions if count_with_route_history else None,
+        "jev_bypassed": total_jev_bypassed if count_with_route_history else None,
         "execution_time_seconds": total_exec_seconds,
         "model_calls": total_model_calls,
         "by_model": by_model,
@@ -4212,7 +4253,6 @@ Branch: {tid.lower()}-{slug}
 Worktree: {target_root.parent}\\worktrees\\{target_root.name}-{tid.lower()}-{slug}
 Independent check: tester
 Resume: none
-Routing exception: human authorized via AgentsFlower Studio (2026-10-24)
 
 ## Goal
 

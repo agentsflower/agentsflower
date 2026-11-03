@@ -17,8 +17,43 @@ sys.path.insert(0, str(TOOLS_DIR))
 import studio
 
 
+def _pin_repo_project_state(test):
+    """Deterministic project-model state for repo-root Studio calls.
+
+    `.agentsflower/state/project-models.json` in the working repo is local,
+    git-ignored state: ambient platform flags must not leak into tests.
+    Redirect the repo's state dir to a seeded temp dir for the test's
+    duration; other project roots keep using their real state dir.
+    """
+    from unittest.mock import patch
+    td = tempfile.TemporaryDirectory()
+    test.addCleanup(td.cleanup)
+    seeded = {
+        "version": 1,
+        "platforms": {key: {"enabled": True} for key in studio._PLATFORM_PROBES},
+        "models": {},
+        "providers": {},
+    }
+    (Path(td.name) / studio.PROJECT_MODELS_FILE).write_text(
+        json.dumps(seeded, indent=2), encoding="utf-8")
+    real_state_dir = studio._project_state_dir
+    repo_norm = studio._norm(studio.REPO_ROOT)
+
+    def pinned(project_root):
+        if studio._norm(Path(project_root)) == repo_norm:
+            return Path(td.name)
+        return real_state_dir(project_root)
+
+    patcher = patch.object(studio, "_project_state_dir", pinned)
+    patcher.start()
+    test.addCleanup(patcher.stop)
+
+
 class StudioApiCase(unittest.TestCase):
     """HTTP-level tests against a real StudioHandler instance on an ephemeral port."""
+
+    def setUp(self):
+        _pin_repo_project_state(self)
 
     @classmethod
     def setUpClass(cls):
@@ -874,6 +909,7 @@ class TestCapacityHub(StudioApiCase):
     """Live CLI probe and default worker model endpoints (/api/capacity/*)."""
 
     def setUp(self):
+        super().setUp()
         self._cache = dict(studio._capacity_probe_cache)
         self._pcache = dict(studio._platform_probe_cache)
         studio._capacity_probe_cache.update(at=0.0, data=None)
@@ -1206,6 +1242,7 @@ class TestProviderEngineAndProjectState(StudioApiCase):
     per-project platform/model activation state."""
 
     def setUp(self):
+        super().setUp()
         self._attached = (studio.ATTACHED_FILE.read_text(encoding="utf-8")
                           if studio.ATTACHED_FILE.is_file() else None)
         self._cache = dict(studio._capacity_probe_cache)
@@ -1539,6 +1576,7 @@ class TestModelQuotaHubIntegration(StudioApiCase):
     default worker model gets a warning pill plus a fallback offer."""
 
     def setUp(self):
+        super().setUp()
         self._attached = (studio.ATTACHED_FILE.read_text(encoding="utf-8")
                           if studio.ATTACHED_FILE.is_file() else None)
 
@@ -3336,6 +3374,121 @@ class TestTelemetryFactAndCostDashboard(StudioApiCase):
             self.assertEqual(s2["tasks_with_telemetry"], 0)
             self.assertEqual(s2["tasks_with_cost"], 0)
 
+    def test_jev_requests_counted_separately_from_admissions_and_exceptions(self):
+        """T-195: recorded TypeSafe request ids count as Jev calls; admissions and
+        human exceptions never mint one; an exception-only history shows the bypass."""
+        with tempfile.TemporaryDirectory() as td:
+            rt = Path(td)
+            (rt / "T-601.route.json").write_text(json.dumps([
+                {"event": "assessment", "schemaVersion": 1, "status": "ok",
+                 "requestId": "req_01a19c82cad47abd8ce0d6e301d73499"},
+                {"event": "assessment", "schemaVersion": 1, "status": "ok",
+                 "jev": {"requestId": "req_01a19c831bba7f7b93bcb5e4eb869043"}},
+                {"event": "admission", "source": "jev"},
+            ]), encoding="utf-8")
+            (rt / "T-601.json").write_text(json.dumps({"attempts": [
+                {"tool": "devin", "status": "exited", "exitCode": 0}]}), encoding="utf-8")
+            (rt / "T-602.route.json").write_text(json.dumps([
+                {"event": "human-exception", "source": "human-exception",
+                 "reason": "human assigned", "overrode": ["no recorded routing assessment"]},
+            ]), encoding="utf-8")
+            t601 = studio._extract_task_runtime_telemetry(rt, "T-601")
+            t602 = studio._extract_task_runtime_telemetry(rt, "T-602")
+        self.assertEqual(t601["jev_calls"], 2)
+        self.assertEqual(t601["jev_request_ids"], ["req_01a19c82cad47abd8ce0d6e301d73499",
+                                                  "req_01a19c831bba7f7b93bcb5e4eb869043"])
+        self.assertEqual(t601["routing_admissions"], 1)
+        self.assertEqual(t601["routing_exceptions"], 0)
+        self.assertFalse(t601["jev_bypassed"])
+        self.assertEqual(t602["jev_calls"], 0)
+        self.assertEqual(t602["jev_request_ids"], [])
+        self.assertEqual(t602["routing_admissions"], 0)
+        self.assertEqual(t602["routing_exceptions"], 1)
+        self.assertTrue(t602["jev_bypassed"])
+
+    def test_synthesized_task_files_carry_no_agent_routing_exception(self):
+        """T-195: a Studio-written Task File must not fabricate a human routing
+        override - strict admission needs a persisted assessment, not the line."""
+        with tempfile.TemporaryDirectory() as td:
+            proj, flow = self._make_cost_project(td)
+            code, res = self.api("/api/task/pool/register", method="POST", body={
+                "project": str(proj),
+                "tasks": [{
+                    "id": "T-701", "title": "Scoped fix", "stage": 7, "role": "developer",
+                    "tool": "devin", "model": "gemini-4-argon-high",
+                    "goal": "Apply a scoped fix.",
+                    "allowed_files": [".agentsflower/tools/studio.py"],
+                    "criteria": ["C-01: Fix applied."],
+                }],
+            })
+            self.assertEqual(code, 200, res)
+            self.assertTrue(res.get("ok"), res)
+            for rel in res.get("files", []):
+                self.assertNotIn("Routing exception", (proj / rel).read_text(encoding="utf-8"))
+
+            # an installed project carries its own tools/ledger.py; a stub keeps
+            # the endpoint's ledger handoff inside this fixture project.
+            (flow / "tools").mkdir(parents=True, exist_ok=True)
+            (flow / "tools" / "ledger.py").write_text("import sys; sys.exit(0)\n", encoding="utf-8")
+            code, res = self.api("/api/task/create", method="POST", body={
+                "project": str(proj), "synthesis_approved": True,
+                "id": "T-702", "title": "Single task", "stage": "7",
+            })
+            self.assertEqual(code, 200, res)
+            self.assertTrue(res.get("ok"), res)
+            t702 = next((flow / "tasks").glob("T-702-*.md"))
+            self.assertNotIn("Routing exception", t702.read_text(encoding="utf-8"))
+
+    def test_analytics_surfaces_jev_calls_separately_per_task_and_summary(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj, flow = self._make_cost_project(td)
+            code, res = self.api("/api/task/pool/register", method="POST", body={
+                "project": str(proj),
+                "tasks": [
+                    {"id": "T-601", "title": "Assessed task", "stage": 7,
+                     "role": "developer", "tool": "devin", "model": "gemini-4-argon-high",
+                     "goal": "Ran on real Jev evidence.",
+                     "allowed_files": [".agentsflower/tools/studio.py"],
+                     "criteria": ["C-01: Done."]},
+                    {"id": "T-602", "title": "Exception-only task", "stage": 7,
+                     "role": "developer", "tool": "devin", "model": "gemini-4-argon-high",
+                     "goal": "Admitted on a human exception.",
+                     "allowed_files": ["x.py"],
+                     "criteria": ["C-01: Done."]},
+                ],
+            })
+            self.assertEqual(code, 200, res)
+            self.assertTrue(res.get("ok"), res)
+            rt_dir = flow / "tasks" / ".runtime"
+            (rt_dir / "T-601.route.json").write_text(json.dumps([
+                {"event": "assessment", "schemaVersion": 1, "status": "ok",
+                 "requestId": "req_01a19c82cad47abd8ce0d6e301d73499"},
+                {"event": "admission", "source": "jev"},
+            ]), encoding="utf-8")
+            (rt_dir / "T-602.route.json").write_text(json.dumps([
+                {"event": "human-exception", "source": "human-exception",
+                 "reason": "human assigned", "overrode": ["no recorded routing assessment"]},
+            ]), encoding="utf-8")
+
+            code, res = self.api("/api/analytics/costs?" + self.q({"project": str(proj)}))
+            self.assertEqual(code, 200, res)
+            self.assertTrue(res.get("ok"), res)
+            tasks_map = {t["id"]: t for t in res.get("tasks", [])}
+            self.assertEqual(tasks_map["T-601"]["jev_calls"], 1)
+            self.assertEqual(tasks_map["T-601"]["jev_request_ids"],
+                             ["req_01a19c82cad47abd8ce0d6e301d73499"])
+            self.assertEqual(tasks_map["T-601"]["routing_admissions"], 1)
+            self.assertEqual(tasks_map["T-601"]["routing_exceptions"], 0)
+            self.assertFalse(tasks_map["T-601"]["jev_bypassed"])
+            self.assertEqual(tasks_map["T-602"]["jev_calls"], 0)
+            self.assertEqual(tasks_map["T-602"]["routing_exceptions"], 1)
+            self.assertTrue(tasks_map["T-602"]["jev_bypassed"])
+            summary = res.get("summary", {})
+            self.assertEqual(summary["jev_calls"], 1)
+            self.assertEqual(summary["routing_admissions"], 1)
+            self.assertEqual(summary["routing_exceptions"], 1)
+            self.assertEqual(summary["jev_bypassed"], 1)
+
     def test_cost_and_roi_dashboard_subtab_in_analytics_view(self):
         """T-175: the Cost & ROI subtab is restored as a fourth analytics tab."""
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/") as resp:
@@ -3388,6 +3541,7 @@ class TestProjectNamingAndDashboardPlaceholder(StudioApiCase):
     resolve to child flow roots, and unbuilt dashboards serve an HTML placeholder."""
 
     def setUp(self):
+        super().setUp()
         self._attached = (studio.ATTACHED_FILE.read_text(encoding="utf-8")
                           if studio.ATTACHED_FILE.is_file() else None)
 
