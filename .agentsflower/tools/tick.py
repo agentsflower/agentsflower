@@ -552,7 +552,7 @@ def use_backup(tid, current_tool):
     if not backup or backup not in LAUNCHABLE or backup == current_tool:
         return False, "no usable backup is recorded"
     model, effort = gate.parse_model(gate.field(head, "Backup Model"))
-    admissible, why = route.backup_ok(tid, backup, model, effort, rt_dir=RT)
+    admissible, why = route.backup_ok(tid, backup, model, effort, rt_dir=RT, t=task)
     if not admissible:
         return False, f"backup {backup} is not admissible: {why}"
     group = tool_group(backup, model)

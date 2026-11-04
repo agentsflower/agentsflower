@@ -11,6 +11,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_endcheck  # noqa: E402
+
 FLOW = Path(__file__).resolve().parents[1]
 
 TASK = """# T-001: Probe
@@ -58,6 +61,12 @@ class ApprovalTests(unittest.TestCase):
         shutil.copy(FLOW / "tasks" / "_template.md", (flow / "tasks").mkdir(parents=True) or flow / "tasks")
         (flow / "state").mkdir()
         (flow / "tasks" / "T-001-probe.md").write_text(TASK.format(wt=Path(self.tmp.name) / "wt" / "p-t-001-probe"), encoding="utf-8")
+        # A routed disposable project: tick's dry-run admission stands on local Jev evidence,
+        # not on the fixture's 'Routing exception:' note (T-194).
+        (flow / "docs").mkdir(exist_ok=True)
+        (flow / "docs" / "model-options.json").write_text(json.dumps({"options": {
+            "codex": {"tool": "codex", "model": "gpt-5-codex", "tier": "high"}}}), encoding="utf-8")
+        test_endcheck.route_ok(flow, "T-001", flow / "tasks" / "T-001-probe.md")
         subprocess.run(["git", "init", "-q", "-b", "main", str(self.root)], check=True)
         self.flow = flow
 

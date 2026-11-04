@@ -123,13 +123,17 @@ class RoutingCoreTests(unittest.TestCase):
     def record(self, **kw):
         rec = {"event": "assessment", "schemaVersion": 1, "task": "T-099", "source": "jev",
                "at": "2026-10-18T00:00:00Z", "band": "high", "status": "ok",
-               "requirementsHash": gate.requirements_hash(TASK),
+               "requestId": "req_core", "requirementsHash": gate.requirements_hash(TASK),
                "required": {"effort": "high", "complexity": 0.4},
                "selected": {"option": "devin-swe-2", "tool": "devin",
                             "model": "swe-2-high", "effort": None}}
         rec.update(kw)
         route._log("T-099", rec, self.rt)
         return rec
+
+    def with_exception(self, text="Routing exception: approved by the human"):
+        self.task_path.write_text(TASK.replace("Resume: none", f"Resume: none\n{text}"),
+                                  encoding="utf-8")
 
     # --- requirements binding -------------------------------------------------
     def test_requirements_hash_ignores_routing_fields_and_binds_the_contract(self):
@@ -227,6 +231,32 @@ class RoutingCoreTests(unittest.TestCase):
         self.assertIsNone(ev)
         self.assertIn("stale", problems[0])
 
+    def test_malformed_ok_record_is_refused_not_evidence(self):
+        """T-194: an 'ok' record that cannot bind anything - no usable requirement, or no TypeSafe
+        request id - is malformed evidence and refuses like any other missing record."""
+        self.record(required=None)
+        problems, ev = route.assessment_problems(self.t, self.rt)
+        self.assertIsNone(ev)
+        self.assertIn("malformed", problems[0])
+        self.record(required={})
+        problems, ev = route.assessment_problems(self.t, self.rt)
+        self.assertIsNone(ev)
+        self.assertIn("malformed", problems[0])
+        self.record(requestId=None)
+        problems, ev = route.assessment_problems(self.t, self.rt)
+        self.assertIsNone(ev)
+        self.assertIn("provenance", problems[0])
+        # the request id TypeSafe returned also lives under jev.requestId - either form proves it
+        self.record(requestId=None, jev={"requestId": "req_meta"})
+        problems, ev = route.assessment_problems(self.t, self.rt)
+        self.assertEqual(problems, [])
+
+    def test_status_ok_with_a_low_band_is_contradictory_and_refused(self):
+        self.record(band="low")
+        problems, ev = route.assessment_problems(self.t, self.rt)
+        self.assertIsNone(ev)
+        self.assertIn("low-confidence", problems[0])
+
     def test_ok_assessment_gives_jev_evidence(self):
         self.record()
         problems, ev = route.assessment_problems(self.t, self.rt)
@@ -235,20 +265,44 @@ class RoutingCoreTests(unittest.TestCase):
         self.assertEqual(ev["required"], {"effort": "high", "complexity": 0.4})
         self.assertEqual(ev["selected"]["model"], "swe-2-high")
 
-    def test_human_exception_is_distinguishable_not_jev_evidence(self):
-        exc = TASK.replace("Resume: none", "Resume: none\nRouting exception: approved by the human")
-        self.task_path.write_text(exc, encoding="utf-8")
+    def test_routing_exception_never_substitutes_for_evidence(self):
+        """T-194/C-01: the header line is an explanatory note - it cannot replace a missing,
+        malformed, failed, low-confidence or stale assessment, and refusal names it."""
+        self.with_exception()
+        cases = []
+        problems, ev = route.assessment_problems(self.t, self.rt)
+        cases.append(("missing", problems, ev))
         self.record(status="failed", error="no key")
         problems, ev = route.assessment_problems(self.t, self.rt)
+        cases.append(("failed", problems, ev))
+        self.record(status="low-confidence", band="low")
+        problems, ev = route.assessment_problems(self.t, self.rt)
+        cases.append(("low-confidence", problems, ev))
+        self.record(status="ok", requirementsHash="0" * 64)
+        problems, ev = route.assessment_problems(self.t, self.rt)
+        cases.append(("stale", problems, ev))
+        for name, problems, ev in cases:
+            with self.subTest(name=name):
+                self.assertIsNone(ev, f"{name}: the exception must not mint evidence")
+                self.assertTrue(problems, f"{name}: refused")
+                self.assertIn("explanatory note", problems[-1],
+                              "the refusal tells why the exception line did not help")
+
+    def test_exception_note_rides_a_valid_admission(self):
+        """T-194: with usable Jev evidence the launch is admitted on it, and the header note is
+        recorded alongside - visible audit, never the admission's source."""
+        self.with_exception()
+        self.record()
+        problems, ev = route.assessment_problems(self.t, self.rt)
         self.assertEqual(problems, [])
-        self.assertEqual(ev["source"], "human-exception")
-        self.assertEqual(ev["reason"], "approved by the human")
-        self.assertTrue(ev["overrode"], "the exception names what it overrode")
+        self.assertEqual(ev["source"], "jev")
+        self.assertEqual(ev["exception"], "approved by the human")
         route.log_admission("T-099", ev, self.rt)
         event = route.history("T-099", self.rt)[-1]
-        self.assertEqual(event["event"], "human-exception",
-                         "the override is recorded as a human decision, never as Jev evidence")
-        self.assertEqual(event["reason"], "approved by the human")
+        self.assertEqual(event["event"], "admission")
+        self.assertEqual(event["source"], "jev")
+        self.assertEqual(event["routingException"], "approved by the human")
+        self.assertNotIn("overrode", event, "nothing was overridden - the evidence admitted")
 
     # --- resolved-identity admission ---------------------------------------------------
     def test_admission_checks_the_resolved_identity_after_env(self):
@@ -282,6 +336,18 @@ class RoutingCoreTests(unittest.TestCase):
         self.assertIn("not in model-options.json", problems[0],
                       "an unconfigured model is unverifiable, so it refuses")
 
+    def test_downgrade_with_an_exception_line_is_still_refused(self):
+        """T-194/C-02: the header note cannot authorize a weaker resolved identity either -
+        env override to a weaker model + 'Routing exception' stays refused."""
+        self.record()
+        self.with_exception()
+        no_model = dict(self.t, model=None)
+        with patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": "--model swe-2-medium"}, clear=True):
+            problems, ev = route.admission(no_model, "devin", self.rt)
+        self.assertTrue(problems)
+        self.assertIsNone(ev)
+        self.assertIn("below the recorded requirement", problems[0])
+
     def test_backup_must_meet_the_same_requirement(self):
         self.record()
         env = {"AGENTFLOW_MACHINE_STATE_DIR": str(self.dir / "machine")}
@@ -293,10 +359,18 @@ class RoutingCoreTests(unittest.TestCase):
             self.assertIn("below the recorded requirement", reason)
             ok, _ = route.backup_ok("T-099", "agy", "gem-flash-medium", None, self.rt)
             self.assertFalse(ok, "another tool's weaker backup stays ineligible")
+            # T-194: a stale record cannot vouch for a changed contract even on an adequate backup
+            self.task_path.write_text(TASK.replace("Add a settings switch.",
+                                                   "Add a settings switch and a migration."),
+                                      encoding="utf-8")
+            ok, reason = route.backup_ok("T-099", "devin", "swe-2-high", None, self.rt, t=self.t)
+            self.assertFalse(ok)
+            self.assertIn("stale", reason)
+            self.task_path.write_text(TASK, encoding="utf-8")
             (self.rt / "T-099.route.json").unlink()
             ok, reason = route.backup_ok("T-099", "devin", "swe-2-high", None, self.rt)
             self.assertFalse(ok)
-            self.assertIn("no ok assessment", reason)
+            self.assertIn("no recorded routing assessment", reason)
 
     def test_backup_ok_consults_the_live_hold_at_call_time(self):
         """The T-075 V-03 gap: a hold appearing after the assessment must refuse the adequate backup."""

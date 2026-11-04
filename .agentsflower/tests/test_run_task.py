@@ -390,6 +390,7 @@ class RunTaskTests(unittest.TestCase):
 
         rt_dir = Path(self.tmp.name) / "rt"
         rt_dir.mkdir()
+        test_endcheck.route_ok(self.flow, "T-001", task["file"], rt_dir=rt_dir)
         # Inside a managed worker the inherited AGENTFLOW_ATTEMPT_ROOT names the real checkout, so the
         # fixture's launcher root is its disposable repo - production nested_check stays untouched.
         with patch.object(run_task, "RT_DIR", rt_dir), \
@@ -1083,6 +1084,7 @@ Routing exception: disposable test fixture
 ## Result
 """
         (self.flow / "tasks" / "T-002-check.md").write_text(tester, encoding="utf-8")
+        test_endcheck.route_ok(self.flow, "T-002", self.flow / "tasks" / "T-002-check.md")
         self.tool("ledger.py", "add", "T-002", "--title", "Check", "--stage", "1",
                   "--role", "tester", "--tool", "devin", "--status", "ready")
         checkout = Path(f"{self.wt}.t-002")
@@ -1255,6 +1257,7 @@ class RoutingAdmissionTests(unittest.TestCase):
         self.rt_dir = self.flow / "tasks" / ".runtime"
         self.rt_file = self.rt_dir / "T-001.json"
         self.route_file = self.rt_dir / "T-001.route.json"
+        self.route_file.unlink(missing_ok=True)  # this class writes every assessment explicitly
         self.task_file = self.flow / "tasks" / "T-001-probe.md"
         (self.flow / "docs").mkdir(exist_ok=True)
         (self.flow / "docs" / "model-options.json").write_text(json.dumps({"options": {
@@ -1311,6 +1314,7 @@ class RoutingAdmissionTests(unittest.TestCase):
         self.rt_dir.mkdir(exist_ok=True)
         rec = {"event": "assessment", "schemaVersion": 1, "task": "T-001", "source": "jev",
                "at": "2026-10-18T00:00:00Z", "band": "high", "status": "ok",
+               "requestId": "req_fixture",
                "requirementsHash": gate.requirements_hash(self.task_file.read_text(encoding="utf-8")),
                "required": {"effort": "high", "complexity": 0.4},
                "selected": {"option": "devin-swe-2", "tool": "devin",
@@ -1340,6 +1344,10 @@ class RoutingAdmissionTests(unittest.TestCase):
         r = self.launch("T-001", "--manual")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("stale", r.stdout + r.stderr)
+        self.record(requestId=None)  # 'ok' but without TypeSafe provenance: invalid evidence (T-194)
+        r = self.launch("T-001", "--manual")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("provenance", r.stdout + r.stderr)
         self.assertFalse(self.rt_file.exists())
 
     def test_env_override_downgrade_is_refused_on_launch_and_retry(self):
@@ -1489,15 +1497,23 @@ class RoutingAdmissionTests(unittest.TestCase):
         self.assertEqual(last["admitted"]["model"], "swe-2-high")   # the header, not a token value
         self.assertEqual(a["launch"]["argv"].count("<env arg>"), 4)  # all four tokens reached argv
 
-    def test_human_exception_admits_and_is_recorded_as_a_human_decision(self):
+    def test_exception_line_is_a_recorded_note_never_admission_evidence(self):
+        """T-194: 'Routing exception:' cannot mint evidence. The fixture's line alone refuses and is
+        named in the refusal; with usable Jev evidence the same launch is admitted on it and the
+        note is recorded alongside - auditable, never the admission's source."""
         # The fixture task carries 'Routing exception: disposable test fixture' and no assessment exists.
         r = self.launch("T-001", "--manual")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("routing admission refused", r.stdout + r.stderr)
+        self.assertIn("explanatory note", r.stdout + r.stderr)
+        self.assertFalse(self.rt_file.exists())
+        self.record()
+        r = self.launch("T-001", "--manual")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("human exception", r.stdout + r.stderr)
         last = self.route_events()[-1]
-        self.assertEqual((last["event"], last["source"]), ("human-exception", "human-exception"))
-        self.assertIn("disposable test fixture", last["reason"])
-        self.assertTrue(last["overrode"], "the record names what the exception overrode")
+        self.assertEqual((last["event"], last["source"]), ("admission", "jev"))
+        self.assertEqual(last["routingException"], "disposable test fixture")
+        self.assertNotIn("overrode", last)  # nothing was overridden - the evidence admitted
         self.assertEqual(self.launch("T-001", "--mark-finished").returncode, 0)
 
 
