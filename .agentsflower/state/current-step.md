@@ -1,19 +1,18 @@
 # Current Step
 
-2026-11-11 (late) - Stage 9 repair in verification under the Devin
-Orchestrator session solid-aardvark (heartbeat `devin`). Main is 2.18.2:
-T-227 (unlimited worker/task time default, bounded opt-in) was verified by
-T-228 and merged at 3fc9bba. T-225 attempt 4 - the SAME native session
-mewing-writer resumed with `AGENTFLOW_WORKER_TIMEOUT=0` launch-scoped after a
-stale inherited User-level 2400s bound was found and overridden - completed
-with Result `Outcome: completed` on d6b4e759c0e1b25e3310500b1374d09c43455051
-(60 files, +2272/-553; claimed: 696 tests 0 failed, check_package and
-check_mcp green, diff --check clean, C-01..C-07 pass). Ledger: review.
-T-229, the independent exact-SHA tester, is running attempt 1 on devin
-swe-2-max (human Stage 9 exception - Jev low 0.38; fresh session, detached
-checkout, unbounded). Next: on T-229 verdict, accept T-229 + T-225 (gate
-verify on d6b4e75), then `gate.py stage 9` and local release evidence. No
-push or external rollout authorized.
+2026-11-11 (final) - STAGE 9 COMPLETE on main@58f27ef, AgentsFlower 2.18.2,
+under the Devin Orchestrator session solid-aardvark. `gate.py stage 9` PASS
+(7 tasks; log .agentsflower/tasks/.runtime/stage-9.log). Landed: T-227
+unlimited task-time default (3fc9bba, verified by T-228); T-225 full
+runtime/distribution repair (d6b4e75, verified by independent T-229 pass
+V-01..V-07 with reproduced evidence) carried onto main by merge-only T-230
+(478ba0d, re-baselined attempt 2) after 4-file conflicts with T-227 - merged
+58f27ef, integrated checks all green (700 tests / 0 failed). T-225 done,
+worktree/branch cleaned. Release evidence is LOCAL only (stage-9.log,
+T-229.evidence/); no push/tag/deploy/rollout authorized or performed.
+Remaining human-known items: scan_checks.py at repo root (owner unknown,
+untouched); remote CI green evidence still absent (release-validation.md);
+new scope awaits the human.
 
 2026-10-26 (T-183/T-184 done on main@434aed6 - conductor chat tools unblock + fresh-project resilience merged; ledger fully clean - new scope waits for the human):
 

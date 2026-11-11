@@ -1,42 +1,26 @@
 # Session Handoff
 
-## Compact continuation checkpoint - 2026-11-11 ~14:55Z (Devin Orchestrator, solid-aardvark)
+## FINAL checkpoint - 2026-11-11 ~17:10Z: STAGE 9 COMPLETE (Devin Orchestrator, solid-aardvark)
 
-- Main is 2.18.2. T-227 (unlimited worker/task time default) verified by
-  T-228 `pass` and merged at 3fc9bba. T-212 done earlier at a9df6e9.
-- T-225 attempt 4 COMPLETED: `exited 0`, `stopReason: completed`, 14:44:58Z.
-  It was the SAME native session mewing-writer resumed launch-scoped
-  (`-r mewing-writer`) with `AGENTFLOW_WORKER_TIMEOUT=0` after a stale
-  User-level `AGENTFLOW_WORKER_TIMEOUT=2400` (inherited by this host
-  process; User var deleted but running processes keep old env) bounded
-  attempts 2 and 3 - both stopped honestly before their deadlines.
-  Attempts 2/3 records show `error`/`stopped`, not failures of the work.
-- T-225 Result: `Outcome: completed`, Change
-  d6b4e759c0e1b25e3310500b1374d09c43455051 on
-  t-225-complete-runtime-and-distribution-repair - one scoped commit,
-  60 files +2272/-553, worktree clean. Claimed: 696 tests / 0 failed /
-  6 opt-in skips; check_package.py and check_mcp.py green in disposable
-  venvs; diff --check clean; C-01..C-07 all pass. Branch base is a9df6e9
-  (pre-T-227) - merge will combine both run_task.py/watchdog edits.
-- T-225 ledger: `review`, commit d6b4e75. Its Result was written into the
-  canonical task file on main (worktree branch predates the task-file
-  commit) - committed by the Orchestrator as a task record.
-- T-229 = independent exact-SHA tester (fresh session, detached checkout at
-  d6b4e75, verdicts V-01..V-07, evidence folder .runtime/T-229.evidence/).
-  Launched attempt 1 pid 61880 on devin swe-2-max via
-  .runtime/stage9-human-launch.py - Jev rolled low (option 0.96 devin-swe-2,
-  overall 0.38), human Stage 9 exception recorded, `workerTimeout/deadline`
-  null (unbounded; launch env AGENTFLOW_WORKER_TIMEOUT=0 to beat the
-  inherited 2400).
-- Next: T-229 verdict -> accept T-229 then T-225 (gate verify on d6b4e75,
-  accept.py merges; expect run_task.py/watchdog/decisions/CHANGELOG touch
-  overlap with T-227 - resolve keeping both changes) -> `gate.py stage 9`
-  -> local release evidence only.
-- UNLIMITED TIME stands: unlimited default since T-227; positive env bound
-  is a documented opt-in. Never reintroduce default deadlines.
-- Unsandboxed execution via require_escalated works. scan_checks.py at repo
-  root: owner/purpose still unknown - do not touch. Do not reactivate
-  cancelled T-226. No push/tag/publication/deploy/other-project rollout.
+- `python .agentsflower/tools/gate.py stage 9` = PASS (7 tasks;
+  .agentsflower/tasks/.runtime/stage-9.log). Main @ 58f27ef, 2.18.2.
+- Landed chain: T-227 unlimited-time default (3fc9bba, T-228 pass) ->
+  T-225 repair artifact d6b4e75 (T-229 independent pass, all V-01..V-07
+  reproduced) -> T-230 merge-only carrier resolved 4 conflicts with T-227
+  keeping BOTH sides (478ba0d; attempt 2 re-baselined after Allowed-files
+  widening, union audit 0 dropped lines) -> merged 58f27ef, integrated
+  checks green (700/0/6sk + check_package + check_mcp + diff --check).
+- T-225 done; its worktree and branch removed by accept.py cleanup.
+  T-229/T-230 done. No open Stage 9 tasks.
+- Release evidence is LOCAL only: stage-9.log + .runtime/T-229.evidence/.
+  Nothing pushed/tagged/published/deployed - not authorized.
+- Unlimited time stands (T-227): unset/0/invalid env = unbounded; positive
+  values opt-in. This host still inherits AGENTFLOW_WORKER_TIMEOUT=2400 in
+  already-running processes - pass launch env =0 until host restart.
+- Remaining: scan_checks.py at repo root untouched (owner unknown);
+  remote CI green evidence absent (release-validation.md); T-224 worktree
+  t-223-complete-agentsflower-repair still holds the preserved rejected
+  draft; new scope awaits the human.
 
 ## 2026-11-11 - Stage 9 completion running on Devin max
 
