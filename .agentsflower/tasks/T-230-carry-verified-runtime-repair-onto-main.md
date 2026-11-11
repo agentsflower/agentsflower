@@ -9,7 +9,7 @@ Independent check: none - T-229 already verified the content at
 d6b4e759c0e1b25e3310500b1374d09c43455051 (Verdict: pass, V-01..V-07)
 Branch: t-230-carry-verified-runtime-repair-onto-main
 Worktree: E:/Projects/AgentFlow/worktrees/t-230-carry-verified-runtime-repair-onto-main
-Resume: none
+Resume: 478ba0d269db9836ccfecb361c544133d9065dc8
 
 ## Goal
 
@@ -31,9 +31,31 @@ new behaviour, no extra edits, no re-implementation.
 
 ## Allowed files
 
-- `.agentsflower/tools/run_task.py`
+The carrier's diff is exactly T-225's change set plus the conflict
+resolutions, so its scope is T-225's Allowed list:
+
+- `.agentsflower/tools/`
+- `.agentsflower/tests/`
 - `.agentsflower/docs/ai-handoff-protocol.md`
+- `.agentsflower/docs/typesafe.md`
+- `.agentsflower/docs/release-validation.md`
+- `.agentsflower/docs/stage-revalidation.md`
+- `.agentsflower/docs/project-rules.md`
+- `.agentsflower/roles/`
+- `.agentsflower/commands/`
+- `.agentsflower/tasks/_template.md`
+- `.agentsflower/studio/`
+- `.agentsflower/README.md`
 - `.agentsflower/state/decisions.md`
+- `.agentsflower/VERSION`
+- `README.md`
+- `GUIDE.md`
+- `GUIDE.ru.md`
+- `RELEASE_NOTES.md`
+- `MANIFEST.in`
+- `.github/workflows/ci.yml`
+- `AGENTS.md`
+- `CLAUDE.md`
 - `CHANGELOG.md`
 
 ## Do not touch
