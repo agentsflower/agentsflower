@@ -2,6 +2,40 @@
 
 What changed in each AgentsFlower version. Why it changed: `.agentsflower/state/decisions.md`. The version of an installed project: `.agentsflower/VERSION` (2.1.x: `AgentsFlower version:` in its `AGENTS.md`).
 
+## 2.18.2 - 2026-11-11
+
+Mandatory task time limits removed; bounded mode is now opt-in (T-227, explicit
+human directive): a managed worker attempt no longer carries an automatic
+deadline. `AGENTFLOW_WORKER_TIMEOUT` and `AGENTFLOW_TASK_TIMEOUT` resolve to
+unlimited by default (missing, invalid or `0`); a positive value keeps the
+former bound semantics end to end.
+
+- With no bound configured, a non-manual launch persists `workerTimeout`/
+  `deadline` as JSON null — the documented unlimited encoding, never a
+  fabricated bound — `cmd_worker` waits on the tool with no wall clock, and
+  `--watchdog` reports and skips a deadline-less attempt while still stopping
+  an attempt past a recorded deadline.
+- A positive `AGENTFLOW_WORKER_TIMEOUT` keeps the per-attempt bound (persisted
+  bound + deadline + in-process kill + watchdog enforcement). A positive
+  `AGENTFLOW_TASK_TIMEOUT` caps cumulative task duration from attempt 1's
+  start — a `budget_stop` refusal once exhausted, and a tighter remainder
+  still clamps the attempt.
+- Attempt records written before `workerTimeout`/`deadline` existed keep the
+  bounded `startedAt +` bound fallback — old records are never silently
+  unbounded; only records this version writes as null are skipped by the
+  watchdog.
+- Unchanged: the attempt/identical-failure/tool-switch budgets, the
+  machine-capacity claim and lease, the idle-sleep power guard, the leftover
+  and start-identity guards, nested-launch refusal, `--stop`/`--manual`
+  semantics, recovery capture, limit detection, and every probe/network/
+  version timeout.
+
+Migration: run `install.py --update`. A project that wants bounds must set
+`AGENTFLOW_WORKER_TIMEOUT=<seconds>` and/or `AGENTFLOW_TASK_TIMEOUT=<seconds>`
+in the conductor/launcher environment — the former implicit limits (1200s per
+attempt, 4h per task) no longer apply. `0` is the documented unlimited
+spelling for either knob.
+
 ## 2.18.1 - 2026-11-11
 
 Guarded install entry against ambiguous layouts (T-212): `install.py` now refuses two unsafe targets before Git initialization, project registration or any file write. A plain install on a project that holds only a legacy `.agentflow/` installation is refused with a pointer to `--update` (previously it created a parallel `.agentsflower/` next to the legacy layout). Any install or update on a target holding both `.agentsflower/` and `.agentflow/` installations is refused, naming both directories — including with `--git-init`. The legacy migration itself stays in T-210; until it lands, `--update` on a legacy-only project keeps updating `.agentflow/` in place.

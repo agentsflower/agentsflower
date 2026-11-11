@@ -1159,7 +1159,8 @@ Routing exception: disposable test fixture
         self.assertNotIn("launch", a)  # nothing was launched: no resolved argv exists to record
 
     def test_attempt_and_duration_budgets_refuse_new_attempts(self):
-        """B-03: attempts and overall task duration are bounded; a refused launch adds no attempt."""
+        """B-03: attempts are bounded and the task-duration cap is an opt-in; a refused launch
+        adds no attempt."""
         env = {"AGENTFLOW_MAX_ATTEMPTS": "2"}
         self.assertEqual(self.launch("T-001", "--manual", env=env).returncode, 0)
         self.assertEqual(self.launch("T-001", "--mark-finished").returncode, 0)
@@ -1177,6 +1178,15 @@ Routing exception: disposable test fixture
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("duration budget", r.stdout + r.stderr)
         self.assertEqual(len(json.loads(self.rt_file.read_text())["attempts"]), 2)
+        # no configured cap: the same old attempt 1 refuses nothing - unlimited is the default
+        r = self.launch("T-001", "--manual", env={"AGENTFLOW_MAX_ATTEMPTS": "9"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.launch("T-001", "--mark-finished").returncode, 0)
+        # `0` is the documented unlimited spelling and behaves like an unset cap
+        r = self.launch("T-001", "--manual",
+                        env={"AGENTFLOW_MAX_ATTEMPTS": "9", "AGENTFLOW_TASK_TIMEOUT": "0"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.launch("T-001", "--mark-finished").returncode, 0)
 
     def test_repeated_identical_failures_stop_relaunching(self):
         """B-03/B-06: the same failure signature repeated to the cap refuses another attempt."""

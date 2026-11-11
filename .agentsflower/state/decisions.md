@@ -717,3 +717,19 @@ directories. Previously a plain install on a legacy project silently created a
 parallel `.agentsflower/` next to `.agentflow/`, producing exactly the ambiguous
 dual layout. The legacy migration itself stays in T-210; until it lands,
 `--update` on a legacy-only project keeps updating `.agentflow/` in place.
+
+## 2026-11-11: T-227 (2.18.2) removes mandatory task time limits; bounded mode is opt-in
+
+Per the explicit human directive of 2026-11-11 ("remove task time limits
+entirely"), managed worker attempts no longer carry an automatic deadline.
+`AGENTFLOW_WORKER_TIMEOUT` (was 1200s) and `AGENTFLOW_TASK_TIMEOUT` (was 4h)
+both default to unlimited; `0` is the documented unlimited spelling for either
+knob and a positive value keeps the former bound semantics end to end.
+Unbounded attempts persist `workerTimeout`/`deadline` as JSON null, so a
+record written before the fields existed still resolves the bounded
+`startedAt +` bound fallback and is never silently unbounded; the watchdog
+reports and skips only records this version writes as null. Migration for
+installed projects: run `install.py --update`; to keep a bound, set
+`AGENTFLOW_WORKER_TIMEOUT=<seconds>` and/or `AGENTFLOW_TASK_TIMEOUT=<seconds>`
+in the conductor/launcher environment — the previous implicit limits no
+longer apply.

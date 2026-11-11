@@ -52,8 +52,10 @@ log (`effectiveModel`/`effectiveEffort`). Identity the tool never reported stays
 New attempts are bounded by configurable caps, each overridable per machine, each refusing the launch with a
 diagnosable reason and no new attempt (the preserved records and recovery checkpoints stay untouched):
   AGENTFLOW_MAX_ATTEMPTS            attempts per task (default 8)
-  AGENTFLOW_TASK_TIMEOUT            wall-clock seconds since attempt 1's start (default 14400 = 4h); a running
-                                    worker also stops when the remaining budget is tighter than its own timeout
+  AGENTFLOW_TASK_TIMEOUT            wall-clock seconds since attempt 1's start (unset = unlimited; a
+                                    positive value caps the cumulative duration, and its remainder also
+                                    clamps a running attempt tighter than its own bound; `0` is the
+                                    documented unlimited spelling)
   AGENTFLOW_MAX_IDENTICAL_FAILURES  consecutive identical failures - same stop reason, exit code and normalized
                                     note - before a new attempt is refused (default 3)
   AGENTFLOW_MAX_TOOL_SWITCHES       distinct worker platforms a task may touch; another one is refused
@@ -90,19 +92,21 @@ model, the outcome, and a hash of operator-supplied probe arguments); built-in p
 verbatim because they are constants of this file. User-supplied argv and probe output are never serialized
 into runtime files or diagnostics, and no remaining-quota percentage is ever claimed.
 Observed limits are records of what a tool reported, not an enforceable time or attempt budget: when a tool's
-remaining quota is unknown it stays unknown, and the bound on one worker is a wall clock the launcher enforces
-itself - AGENTFLOW_WORKER_TIMEOUT seconds (default 1200 = 20 minutes; an invalid, zero or missing value keeps
-the default - a managed worker is never unbounded). On expiry the launcher kills the managed process tree,
-records a timeout error and releases the machine lease. The resolved bound and its absolute deadline are
-persisted on the attempt record (`workerTimeout`/`deadline`), and an external pass - `--watchdog`, run by the
-conductor every round - stops an overdue non-manual attempt from the outside through the same guarded path as
---stop (classified `timeout`, initiator `watchdog`); an attempt recorded before the field existed gets the
-bounded fallback `startedAt + workerTimeout`. While that bounded worker runs on Windows it also holds a
-thread-scoped execution request against automatic idle system sleep (power_guard.py): the OS cannot idle-sleep
-mid-attempt, the request never keeps the display on, never asks for away mode, yields to an explicit user
-sleep/lid action, and dies with the worker; POSIX is a no-op and a failed request is recorded, not hidden.
-All tools above run non-interactively, so every worker obeys this bound; an interactive session is a --manual
-attempt and is never touched by the watchdog.
+remaining quota is unknown it stays unknown. A managed worker runs with no automatic deadline unless the
+operator opts into a bound: a positive AGENTFLOW_WORKER_TIMEOUT seconds value is a per-attempt wall clock the
+launcher enforces itself - missing, invalid or `0` (the documented unlimited spelling) means unbounded, which
+is the default. On expiry of a configured bound the launcher kills the managed process tree, records a
+timeout error and releases the machine lease. The resolved bound and its absolute deadline are persisted on
+the attempt record (`workerTimeout`/`deadline`, both null for an unbounded attempt), and an external pass -
+`--watchdog`, run by the conductor every round - stops an overdue non-manual attempt from the outside through
+the same guarded path as --stop (classified `timeout`, initiator `watchdog`) while an attempt recorded
+unbounded is reported and skipped. An attempt recorded before those fields existed gets the bounded fallback
+`startedAt + workerTimeout` - an old record is never silently unbounded. While a managed worker runs on
+Windows it also holds a thread-scoped execution request against automatic idle system sleep (power_guard.py):
+the OS cannot idle-sleep mid-attempt, the request never keeps the display on, never asks for away mode, yields
+to an explicit user sleep/lid action, and dies with the worker; POSIX is a no-op and a failed request is
+recorded, not hidden. All tools above run non-interactively; an interactive session is a --manual attempt and
+is never touched by the watchdog.
 
 Recovery (protocol: Recovery). Every attempt classifies its end in `stopReason` (completed, limit, timeout,
 stopped, dead, environment, implementation, verification) from launcher facts - never from free text alone.
@@ -225,9 +229,10 @@ def selected_model(tool, model):
             cfg = config_value(kv.split("=", 1)[1])
     return flag or cfg
 
-# Wall-clock limit for one worker, enforced by the launcher itself (see the docstring): the tool process tree is
-# killed, the attempt recorded as a timeout error and the lease released. AGENTFLOW_WORKER_TIMEOUT overrides it
-# in seconds; an invalid, zero or missing value keeps the default - a managed worker is never unbounded.
+# Bounded fallback for attempt records written before `workerTimeout`/`deadline` were persisted (see
+# attempt_deadline): such a record still resolves `startedAt` + this bound (or a configured
+# AGENTFLOW_WORKER_TIMEOUT), so an old attempt is never silently unbounded. New attempts are unbounded
+# by default - a positive AGENTFLOW_WORKER_TIMEOUT opts into a bound.
 WORKER_TIMEOUT = 1200
 
 KILL_TIMEOUT = 30       # taskkill itself is bounded: a hung kill must not wedge an external stop
@@ -947,7 +952,6 @@ def worker_env(t):
 MAX_ATTEMPTS = 8
 MAX_IDENTICAL_FAILURES = 3
 MAX_TOOL_SWITCHES = 3
-TASK_TIMEOUT = 4 * 3600  # wall-clock budget of the whole task, counted from attempt 1's start
 
 # stopReason classes that count as a repeated identical failure. "stopped" is the human's decision,
 # "limit" is a provider hold handled by the limits machinery, "completed" is not a failure at all.
@@ -1000,8 +1004,9 @@ def budget_stop(rt, tool):
                 .replace(tzinfo=timezone.utc)
         except ValueError:
             started = None
-        span = env_seconds("AGENTFLOW_TASK_TIMEOUT", TASK_TIMEOUT)
-        if started and datetime.now(timezone.utc) - started > timedelta(seconds=span):
+        span = env_seconds("AGENTFLOW_TASK_TIMEOUT", None)
+        if span is not None and started \
+                and datetime.now(timezone.utc) - started > timedelta(seconds=span):
             return (f"task duration budget exhausted: attempt 1 started {attempts[0]['startedAt']}, cap "
                     f"AGENTFLOW_TASK_TIMEOUT={span}s")
     chain, sig0 = 0, None
@@ -1028,42 +1033,56 @@ def budget_stop(rt, tool):
 
 
 def worker_bound(rt, att):
-    """(seconds, bound-name): the wall clock a managed worker obeys. AGENTFLOW_WORKER_TIMEOUT resolves
-    like every positive bound here - an invalid, zero or missing value keeps the default, so a managed
-    worker is never unbounded - and the task's own duration budget (from attempt 1's start) clamps it
-    further when tighter."""
-    timeout, bound = env_seconds("AGENTFLOW_WORKER_TIMEOUT", WORKER_TIMEOUT), "AGENTFLOW_WORKER_TIMEOUT"
+    """(seconds-or-None, bound-name): the wall clock a managed worker obeys. A positive
+    AGENTFLOW_WORKER_TIMEOUT bounds one attempt; missing, invalid or `0` (the documented unlimited
+    spelling) resolves None - the tool runs with no deadline, which is the default. A positive
+    AGENTFLOW_TASK_TIMEOUT caps the whole task's duration from attempt 1's start and clamps the
+    attempt to what remains of it."""
+    timeout, bound = env_seconds("AGENTFLOW_WORKER_TIMEOUT", None), "AGENTFLOW_WORKER_TIMEOUT"
     first = (rt.get("attempts") or [att])[0]
-    try:
-        started = parse_ts(first.get("startedAt") or "")
-        remaining = (started + timedelta(seconds=env_seconds("AGENTFLOW_TASK_TIMEOUT", TASK_TIMEOUT))
-                     - datetime.now(timezone.utc)).total_seconds()
-    except ValueError:
-        remaining = None
+    span = env_seconds("AGENTFLOW_TASK_TIMEOUT", None)
+    remaining = None
+    if span is not None:
+        try:
+            started = parse_ts(first.get("startedAt") or "")
+            remaining = (started + timedelta(seconds=span)
+                         - datetime.now(timezone.utc)).total_seconds()
+        except ValueError:
+            remaining = None
     if remaining is not None:
         if remaining <= 0:
             raise LaunchError("task duration budget exhausted before the tool started "
-                              f"(AGENTFLOW_TASK_TIMEOUT={env_seconds('AGENTFLOW_TASK_TIMEOUT', TASK_TIMEOUT)}s)")
-        if remaining < timeout:
+                              f"(AGENTFLOW_TASK_TIMEOUT={span}s)")
+        if timeout is None or remaining < timeout:
             timeout, bound = remaining, "AGENTFLOW_TASK_TIMEOUT"
     return timeout, bound
 
 
 def attempt_deadline(a):
-    """The attempt's wall-clock deadline (UTC): the launch-persisted value, else startedAt + the resolved
-    worker bound for records written before the field existed - a bounded fallback, never 'no deadline'.
-    None only when neither can be read: the attempt is left locked for diagnosis, never killed on an
-    unprovable deadline."""
+    """The attempt's wall-clock deadline (UTC): the launch-persisted value. This version always writes
+    the field, so a record that carries it never falls back - null is an intentional unbounded attempt
+    and an unreadable value proves nothing. Only a record without the fields (written before they
+    existed) resolves the bounded fallback `startedAt +` the configured-or-default worker bound - an
+    old attempt is never silently unbounded. None means either 'unbounded' or 'unprovable': the
+    watchdog tells them apart through attempt_unbounded and never kills on an unprovable deadline."""
     if a.get("deadline"):
         try:
             return parse_ts(a["deadline"])
         except (TypeError, ValueError):
-            pass  # an unreadable field falls back to the same bound a legacy record gets
+            return None
+    if "workerTimeout" in a or "deadline" in a:
+        return None  # a this-version record: null means unbounded, anything unreadable proves nothing
     try:
         return parse_ts(a.get("startedAt") or "") + timedelta(
             seconds=env_seconds("AGENTFLOW_WORKER_TIMEOUT", WORKER_TIMEOUT))
     except (TypeError, ValueError):
         return None
+
+
+def attempt_unbounded(a):
+    """True only for a record this version wrote as unlimited: `workerTimeout` and `deadline` were both
+    persisted as null. A legacy record lacks the fields entirely and is never read as unbounded."""
+    return a.get("workerTimeout", "absent") is None and a.get("deadline", "absent") is None
 
 
 # --- resource and permission checks before a worker start -----------------------------------------------------------
@@ -1430,8 +1449,9 @@ def cmd_watchdog(tid=None, expect=None):
     """Enforce persisted launch deadlines from outside the worker: every running non-manual attempt whose
     deadline passed is stopped through the same guarded path as --stop - classified 'timeout', initiator
     'watchdog' - under the expected-attempt guard. Manual attempts and attempts inside their bound are
-    left untouched, an attempt whose bound cannot be read stays locked and diagnosed, and the watchdog
-    only stops: it never relaunches. Quiet when nothing is overdue."""
+    left untouched, an attempt recorded unbounded (workerTimeout/deadline null) is reported and skipped,
+    an attempt whose bound cannot be proved stays locked and diagnosed, and the watchdog only stops: it
+    never relaunches. Quiet when nothing is overdue."""
     paths = [RT_DIR / f"{tid}.json"] if tid else sorted(RT_DIR.glob("T-*.json"))
     rc = 0
     for p in paths:
@@ -1448,6 +1468,10 @@ def cmd_watchdog(tid=None, expect=None):
             continue   # manual sessions and unstarted or finished attempts are never the watchdog's
         due = attempt_deadline(a)
         if due is None:
+            if attempt_unbounded(a):
+                print(f"{p.stem}  watchdog: attempt {a.get('n')} runs unbounded "
+                      "(workerTimeout/deadline null) - nothing to enforce")
+                continue
             print(f"{p.stem}  watchdog: attempt {a.get('n')} is running but has no readable deadline "
                   "or start - left locked for diagnosis", file=sys.stderr)
             rc = 1
@@ -1497,9 +1521,9 @@ def cmd_recheck(tid):
 def run_logged(argv, log, cwd, env, timeout=None, on_spawn=None):
     """Tee: the tool's output goes to the console and the attempt log as it is produced. With `timeout`
     (seconds) the launcher enforces the wall clock itself: on expiry the managed process tree is killed and
-    (exit code, True) is returned - a tool that ignores its own CLI timeout is still bounded. `on_spawn`
-    runs right after the tool process exists: the worker uses it to record the tool's session identity
-    for takeover checks."""
+    (exit code, True) is returned - a tool that ignores its own CLI timeout is still bounded. `timeout=None`
+    waits on the tool with no wall clock - the unbounded default. `on_spawn` runs right after the tool
+    process exists: the worker uses it to record the tool's session identity for takeover checks."""
     with open(log, "a", encoding="utf-8", errors="replace") as fh:
         # On POSIX the tool leads its own session/group: a wall-clock kill of its tree cannot SIGTERM
         # the worker itself (it would die before recording the error attempt). On Windows the tool gets
@@ -1564,8 +1588,8 @@ def cmd_worker(tid, tool):
         _attempt_log(log, f"power guard: {guard_detail}")
         t = invoke_gate("task", tid)
         env = {**os.environ, **worker_env(t)}
-        # the resolved bound is always positive: an invalid/zero AGENTFLOW_WORKER_TIMEOUT keeps the
-        # default, and the task's own duration budget (from attempt 1's start) clamps it when tighter
+        # the resolved bound is None when no wall clock is configured (unbounded by default): run_logged
+        # then waits on the tool without a timeout; a configured task-duration budget can still clamp it
         timeout, bound = worker_bound(rt, att)
         prompt = t["prompt"] + (f" {att['handover']}" if att.get("handover") else "")
         argv = [tool_exe(tool)] + tool_argv(tool, t["role"], prompt, t["model"], t["effort"])
@@ -1702,10 +1726,12 @@ def cmd_launch(tid, tool, manual, grant):
         if not manual:
             a["launch"] = {"exe": check["exe"],
                            "argv": tool_argv(tool, t["role"], None, t["model"], t["effort"], masked=True)}
-            # the bound the worker will enforce, and the absolute clock the watchdog enforces
+            # the bound the worker will enforce and the absolute clock the watchdog enforces; both
+            # persist null for an unbounded attempt (the documented unlimited encoding)
             a["workerTimeout"], _ = worker_bound(rt, a)
-            a["deadline"] = (parse_ts(a["startedAt"])
-                             + timedelta(seconds=a["workerTimeout"])).strftime("%Y-%m-%dT%H:%M:%SZ")
+            a["deadline"] = None if a["workerTimeout"] is None else (
+                parse_ts(a["startedAt"]) + timedelta(seconds=a["workerTimeout"])
+            ).strftime("%Y-%m-%dT%H:%M:%SZ")
         if check:
             a["resourceCheck"] = check
         if prev and (prev.get("recovery") or prev.get("stopReason")):
