@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_endcheck  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
 
 FLOW = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FLOW / "tools"))
@@ -74,6 +75,116 @@ class ModelProbeArgvTests(unittest.TestCase):
                             self.assertTrue(evidence["at"])
                             self.assertNotIn("never serialize", str(evidence))
                     self.assertEqual(len(calls), 2)
+
+    def test_model_probe_carries_the_worker_effort(self):
+        """The model probe asks the same concrete identity the worker would run: task effort rides the
+        tool's own flag (codex -c model_reasoning_effort=, claude/agy --effort; devin has no flag - its
+        model name is the tier)."""
+        tails = {"codex": ["-c", "model_reasoning_effort=xhigh"],
+                 "claude": ["--effort", "xhigh"],
+                 "agy": ["--effort", "xhigh"]}
+        for tool, tail in tails.items():
+            with self.subTest(tool=tool):
+                calls = []
+
+                def fake_capture(args, timeout, cwd=None):
+                    calls.append(args)
+                    return 0, "ok"
+
+                with patch.dict(os.environ, {f"AGENTFLOW_{tool.upper()}_MODEL_PROBE": "on"}, clear=True), \
+                        patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                        patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                        patch.object(run_task, "limit_until", return_value=None), \
+                        patch.object(run_task, "run_capture", side_effect=fake_capture):
+                    evidence = run_task.resource_check(tool, "test-model", "xhigh")["modelProbe"]
+                probe_argv = calls[1]
+                self.assertEqual(probe_argv[-len(tail):], tail)
+                self.assertEqual(evidence["argv"][-len(tail):], tail)
+                self.assertEqual((evidence["model"], evidence["effort"]), ("test-model", "xhigh"))
+
+    def test_model_probe_effort_comes_from_env_args_when_the_task_sets_none(self):
+        """AGENTFLOW_<TOOL>_ARGS is part of the worker identity: its effort flag feeds the probe the same
+        way the task's own effort= does."""
+        calls = []
+
+        def fake_capture(args, timeout, cwd=None):
+            calls.append(args)
+            return 0, "ok"
+
+        with patch.dict(os.environ, {"AGENTFLOW_CLAUDE_MODEL_PROBE": "on",
+                                     "AGENTFLOW_CLAUDE_ARGS": "--effort high --model m-env"}, clear=True), \
+                patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                patch.object(run_task, "limit_until", return_value=None), \
+                patch.object(run_task, "run_capture", side_effect=fake_capture):
+            evidence = run_task.resource_check("claude", None, None)["modelProbe"]
+        self.assertEqual(calls[1][-4:], ["--model", "m-env", "--effort", "high"])
+        self.assertEqual((evidence["model"], evidence["effort"]), ("m-env", "high"))
+
+    def test_an_error_payload_at_exit_zero_fails_both_probes(self):
+        """A CLI that exits 0 while reporting an error payload proves neither account access nor model
+        inference; the payload's contents stay out of diagnostics and evidence."""
+        shapes = ('{"error": {"message": "unauthorized", "token": "SECRET-VALUE"}}',
+                  '{"type": "result", "is_error": true, "secret": "SECRET-VALUE"}',
+                  'noise\n{"type": "error", "error": "SECRET-VALUE"}\nmore noise')
+        for payload in shapes:
+            for which in ("account", "model"):
+                with self.subTest(payload=payload[:30], which=which):
+                    calls = []
+
+                    def fake_capture(args, timeout, cwd=None):
+                        calls.append(args)
+                        if which == "model" and cwd is not None:
+                            return 0, payload
+                        if which == "account" and cwd is None:
+                            return 0, payload
+                        return 0, "ok"
+
+                    with patch.dict(os.environ, {"AGENTFLOW_DEVIN_MODEL_PROBE": "on"}, clear=True), \
+                            patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                            patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                            patch.object(run_task, "limit_until", return_value=None), \
+                            patch.object(run_task, "run_capture", side_effect=fake_capture):
+                        with self.assertRaises(run_task.LaunchError) as e:
+                            run_task.resource_check("devin", "test-model")
+                    self.assertEqual(e.exception.kind, "denied")
+                    self.assertIn("error payload", str(e.exception))
+                    self.assertIn("exit 0", str(e.exception))
+                    self.assertNotIn("SECRET-VALUE", str(e.exception))
+
+    def test_probe_payload_error_shapes(self):
+        self.assertEqual(run_task.probe_payload_error('{"error": "denied"}'), "error")
+        self.assertEqual(run_task.probe_payload_error('{"is_error": true}'), "is_error")
+        self.assertEqual(run_task.probe_payload_error('{"type": "error"}'), "type=error")
+        self.assertEqual(run_task.probe_payload_error('{"status": "error"}'), "status=error")
+        self.assertEqual(run_task.probe_payload_error('[{"ok": 1}, {"error": "x"}]'), "error")
+        self.assertIsNone(run_task.probe_payload_error("ok"))
+        self.assertIsNone(run_task.probe_payload_error('{"error": null, "loggedIn": true}'))
+        self.assertIsNone(run_task.probe_payload_error('{"type": "result", "is_error": false}'))
+
+    def test_resource_check_kinds(self):
+        """The scheduler's actionable classes: missing executable, hold, denial and unverifiable backend
+        are distinct kinds; capacity waits come from the lease claim, not this check."""
+        with patch.object(run_task, "tool_exe", return_value="definitely-missing-cli"), \
+                patch.object(run_task.shutil, "which", return_value=None), \
+                patch.object(run_task.Path, "exists", return_value=False):
+            with self.assertRaises(run_task.LaunchError) as e:
+                run_task.resource_check("devin", "m")
+            self.assertEqual(e.exception.kind, "unavailable")
+        later = datetime.now(timezone.utc) + timedelta(hours=2)
+        with patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                patch.object(run_task, "limit_until", return_value=later):
+            with self.assertRaises(run_task.LaunchError) as e:
+                run_task.resource_check("devin", "m")
+            self.assertEqual(e.exception.kind, "hold")
+        with patch.dict(os.environ, {"AGENTFLOW_DEVIN_PROBE": "off"}, clear=True), \
+                patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                patch.object(run_task, "limit_until", return_value=None):
+            with self.assertRaises(run_task.LaunchError) as e:
+                run_task.resource_check("devin", "m")
+            self.assertEqual(e.exception.kind, "unavailable")
 
     def test_builtin_probes_match_installed_cli_help_without_escalation(self):
         """Reviewed against installed --help (T-022): every built-in names the flag its CLI needs for

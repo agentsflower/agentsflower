@@ -1,49 +1,56 @@
-"""Install AgentFlow into a project, or update it, without touching anything outside its own files.
+"""Install AgentsFlower into a project, or update it, without touching anything outside its own files.
 
 Run from the template checkout:
 
-  python <template>/.agentflow/tools/install.py <project>             # install
-  python <template>/.agentflow/tools/install.py <project> --update    # replace template-owned files with this version
+  python <template>/.agentsflower/tools/install.py <project>             # install
+  python <template>/.agentsflower/tools/install.py <project> --update    # replace template-owned files with this version
   add --dry-run to print every action without writing anything
   add --inside-repo to install into a subfolder of a repository (a monorepo package) on purpose
 
 A folder that holds several repositories (a workspace):
 
-  python <template>/.agentflow/tools/install.py <workspace> --workspace [--repos a,b] [--git-init]
+  python <template>/.agentsflower/tools/install.py <workspace> --workspace [--repos a,b] [--git-init]
 
-  The workspace root becomes a small memory repository that tracks only AgentFlow files and the root entry points;
-  the product repositories stay independent and are listed in `.agentflow/workspace.json` (found automatically:
-  child folders with their own `.git`). `--git-init` runs `git init` in the workspace root when it is not a
-  repository yet; without it the installer refuses and says so.
+  The workspace root becomes a small memory repository that tracks only AgentsFlower files and the root entry
+  points; the product repositories stay independent and are listed in `.agentsflower/workspace.json` (found
+  automatically: child folders with their own `.git`). `--git-init` runs `git init` in the workspace root when
+  it is not a repository yet; without it the installer refuses and says so.
 
 `--git-init` also works for a standalone project: when the target is not the root of a git repository of its own
 yet - no work tree at all, or a subfolder of an unrelated repository - `git init -b main` creates one there.
 After the files are written the installer creates the initial commit when the repository still has none
-(worktrees and the verify gates need a HEAD commit).
+(worktrees and the verify gates need a HEAD commit). The commit contains the installed files only; unrelated
+files in the folder stay on disk, uncommitted.
 
-What it writes (protocol section "Installing or updating AgentFlow"):
-- `<project>/.agentflow/`: the template-owned files (protocol, roles, commands, Task File template, tools, dashboard,
-  tests, README, VERSION). Project-owned memory files are created only when missing and never overwritten;
-  `template-source.json` records where the install came from (for `upstream.py`).
-- `AGENTS.md`, `CLAUDE.md`, `.gitignore`: one block between `agentflow:begin` / `agentflow:end` markers; the rest of
-  an existing file is left exactly as it is. A missing file is created.
-- `.claude/commands/<name>.md`: one-line pointers to `.agentflow/commands/`; an existing file with other content is
-  kept and reported.
+What it writes (protocol section "Installing or updating AgentsFlower"):
+- `<project>/.agentsflower/`: the template-owned files (protocol, roles, commands, Task File template, tools,
+  dashboard, tests, README, VERSION). Project-owned memory files are created only when missing and never
+  overwritten; `template-source.json` records where the install came from (for `upstream.py`).
+- `AGENTS.md`, `CLAUDE.md`, `.gitignore`: one block between `agentsflower:begin` / `agentsflower:end` markers;
+  the rest of an existing file is left exactly as it is. A missing file is created.
+- `.claude/commands/<name>.md`: one-line pointers to `.agentsflower/commands/`; an existing file with other
+  content is kept and reported.
 
-Safety: it deletes nothing; it refuses a target that is not the root of a git work tree (the tools need git, and a
-folder that merely sits inside a larger repository, such as a home folder under git, is almost always a mistake);
-it refuses to
-install over an existing `.agentsflower/` or a legacy `.agentflow/` without --update, and it refuses a target
-that holds both layouts - all before Git initialization, project registration or any file write; --update refuses
-while a template-owned file it would replace has uncommitted changes. Files the project added inside
-`.agentsflower/` are kept and listed.
+Legacy migration: `--update` on a project that holds only a legacy `.agentflow/` installation moves the whole
+directory to `.agentsflower/` (project-owned state, task contracts and runtime records move with it), refreshes
+the template-owned files and entry points there, and re-points managed MCP entries that the installer wrote.
+The move is a same-directory rename and is recorded in the plan; a repeated update finds the canonical layout
+and is a no-op.
 
-Optional MCP client configuration (explicit `--mcp`, never implicit): merges an `agentflow` server entry into the
-client's project config - `.mcp.json` for Claude Code (`--mcp-client claude`, default) or `.cursor/mcp.json` for
-Cursor (`--mcp-client cursor`; project `.mcp.json` is Claude Code's location, not auto-discovered by Cursor).
-Unrelated keys and other servers are preserved byte-for-byte; a malformed file or an `agentflow` entry the
-installer did not write is refused and nothing is written. The entry points at the target's own installed
-`.agentflow/tools/mcp_server.py` without privileged tools or credentials; it needs the optional `mcp` extra.
+Safety: it deletes nothing; it refuses a target that is not the root of a git work tree (the tools need git, and
+a folder that merely sits inside a larger repository, such as a home folder under git, is almost always a
+mistake); it refuses to install over an existing `.agentsflower/` or a legacy `.agentflow/` without --update,
+and it refuses a target that holds both layouts - all before Git initialization, project registration or any
+file write; --update refuses while a template-owned file it would replace has uncommitted changes. Files the
+project added inside the layout directory are kept and listed.
+
+Optional MCP client configuration (explicit `--mcp`, never implicit): merges an `agentsflower` server entry
+into the client's project config - `.mcp.json` for Claude Code (`--mcp-client claude`, default) or
+`.cursor/mcp.json` for Cursor (`--mcp-client cursor`; project `.mcp.json` is Claude Code's location, not
+auto-discovered by Cursor). Unrelated keys and other servers are preserved byte-for-byte; a malformed file or
+an `agentsflower`/`agentflow` entry the installer did not write is refused and nothing is written. The entry
+points at the target's own installed `.agentsflower/tools/mcp_server.py` without privileged tools or
+credentials; it needs the optional `mcp` extra.
 """
 import argparse
 import filecmp
@@ -54,9 +61,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-TEMPLATE_FLOW = Path(__file__).resolve().parent.parent  # <template>/.agentflow
+TEMPLATE_FLOW = Path(__file__).resolve().parent.parent  # <template>/.agentsflower
 
-# template-owned paths inside .agentflow/ (directories are copied recursively, minus SKIP)
+# template-owned paths inside the flow dir (directories are copied recursively, minus SKIP)
 OWNED = ["README.md", "VERSION", "docs/ai-handoff-protocol.md", "docs/typesafe.md", "roles", "commands", "tasks/_template.md",
          "tools", "dashboard", "studio", "skills", "tests"]
 OWNED_DIRS = ("roles", "commands", "tools", "dashboard", "studio", "skills", "tests")
@@ -65,7 +72,7 @@ SKIP = {"__pycache__", "out", "versions", ".runtime", "mockups"}
 # project-owned files created once from a stub, never overwritten
 STUBS = {
     "state/handoff.md": "# Handoff\n\nAs of: <date>, <main>@<SHA>\n\n## Goal\n\n## Verified state\n\n## Read first\n",
-    "state/current-step.md": "# Current step\n\nInstall AgentFlow: fill Project rules, then the plan (protocol, \"Installing or updating AgentFlow\").\n",
+    "state/current-step.md": "# Current step\n\nInstall AgentsFlower: fill Project rules, then the plan (protocol, \"Installing or updating AgentsFlower\").\n",
     "state/decisions.md": "# Decisions\n",
     "state/known-issues.md": "# Known issues\n",
     "state/session-log.md": "# Session log\n",
@@ -145,7 +152,7 @@ WORKSPACE_ONLY = ["/*", "!/.agentsflower/", "!/AGENTS.md", "!/CLAUDE.md", "!/.cl
 
 
 def gitignore_block(repos=()):
-    """Workspace: the memory repository tracks only AgentFlow files and the root entry points (track more with a
+    """Workspace: the memory repository tracks only AgentsFlower files and the root entry points (track more with a
     `!/<path>` line outside the block) and names every product repository it holds as ignored."""
     ws = WORKSPACE_ONLY + [f"/{r}/" for r in repos] if repos else []
     return "\n".join([GBEGIN] + ws + GITIGNORE + [GEND])
@@ -158,19 +165,21 @@ def nested_repos(target: Path):
 
 class Plan:
     def __init__(self, dry):
-        self.dry, self.actions, self.notes = dry, [], []
+        self.dry, self.actions, self.notes, self.written = dry, [], [], []
 
     def write(self, path: Path, text: str, what: str):
         self.actions.append(f"{what}: {path}")
         if not self.dry:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8", newline="\n")
+            self.written.append(path)
 
     def copy(self, src: Path, dst: Path, what: str):
         self.actions.append(f"{what}: {dst}")
         if not self.dry:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+            self.written.append(dst)
 
 
 def git(target, *args):
@@ -179,7 +188,7 @@ def git(target, *args):
 
 
 def owned_files():
-    """(relative path inside .agentflow, source path) for every template-owned file."""
+    """(relative path inside the flow dir, source path) for every template-owned file."""
     out = []
     for rel in OWNED:
         src = TEMPLATE_FLOW / rel
@@ -207,11 +216,66 @@ def merge_block(existing: str | None, block: str, begin: str, end: str, new_file
     return existing.rstrip("\n") + "\n\n" + block + "\n"
 
 
-def mcp_entry(target: Path) -> dict:
+def mcp_entry(target: Path, flow_name: str = ".agentsflower") -> dict:
     """The MCP client config entry: run the target's own installed server, no credentials."""
-    flow = target / ".agentsflower" if (target / ".agentsflower").exists() else target / ".agentflow"
     return {"command": sys.executable,
-            "args": [str(flow / "tools" / "mcp_server.py")]}
+            "args": [str(target / flow_name / "tools" / "mcp_server.py")]}
+
+
+def _managed_mcp_path(target: Path, entry) -> str | None:
+    """The layout directory a recognized installer-written MCP entry points at ('.agentsflower' or
+    '.agentflow'), else None: an entry is managed when it is exactly one arg naming the mcp_server.py
+    inside one of the two layout directories of this target."""
+    if not isinstance(entry, dict):
+        return None
+    args = entry.get("args")
+    if not (isinstance(args, list) and len(args) == 1 and isinstance(args[0], str)):
+        return None
+    for name in (".agentsflower", ".agentflow"):
+        if str(target / name / "tools" / "mcp_server.py") == args[0]:
+            return name
+    return None
+
+
+def _migrate_mcp_file(plan: Plan, target: Path, cfg: Path):
+    """Re-point managed MCP entries from `.agentflow` to `.agentsflower` inside one client config:
+    the installer repairs only entries it can prove it wrote. A foreign 'agentsflower' entry, a
+    malformed file, or an unrepairable managed entry stops the migration before any write."""
+    if not cfg.exists():
+        return
+    try:
+        data = json.loads(cfg.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as e:
+        raise SystemExit(f"STOP: {cfg} is not valid JSON ({e}); the migration cannot tell whether it "
+                         "holds a managed AgentsFlower entry, so nothing was written. Fix or remove it.")
+    if not isinstance(data, dict) or not isinstance(data.get("mcpServers", {}), dict):
+        raise SystemExit(f"STOP: {cfg} must hold a JSON object with an 'mcpServers' object; refusing to change it")
+    servers = data["mcpServers"]
+    canonical, legacy = servers.get("agentsflower"), servers.get("agentflow")
+    managed = {}
+    for key, entry in (("agentsflower", canonical), ("agentflow", legacy)):
+        layout = _managed_mcp_path(target, entry)
+        if layout is not None:
+            managed[key] = layout
+    if canonical is not None and "agentsflower" not in managed:
+        raise SystemExit(f"STOP: {cfg} holds an 'agentsflower' MCP server this installer did not write "
+                         f"({canonical}); refusing to overwrite it")
+    if not managed:
+        return  # nothing this installer wrote lives here: foreign content stays untouched
+    want_entry = mcp_entry(target)
+    merged = dict(servers)
+    merged["agentsflower"] = want_entry
+    if "agentflow" in managed:
+        merged.pop("agentflow", None)
+    want = json.dumps({**data, "mcpServers": merged}, indent=2) + "\n"
+    if cfg.read_text(encoding="utf-8-sig") != want:
+        plan.write(cfg, want, f"re-point managed MCP entry to .agentsflower in {cfg.name}")
+
+
+def migrate_mcp_configs(plan: Plan, target: Path):
+    """Layout migration step: repair managed entries in every known client config."""
+    for rel in MCP_CONFIGS.values():
+        _migrate_mcp_file(plan, target, target / rel)
 
 
 def plan_mcp_config(plan: Plan, target: Path, client: str):
@@ -228,11 +292,21 @@ def plan_mcp_config(plan: Plan, target: Path, client: str):
             raise SystemExit(f"STOP: {cfg} is not valid JSON ({e}); fix or remove it, then run --mcp again")
         if not isinstance(data, dict) or not isinstance(data.get("mcpServers", {}), dict):
             raise SystemExit(f"STOP: {cfg} must hold a JSON object with an 'mcpServers' object; refusing to change it")
-        existing = data["mcpServers"].get("agentsflower") or data["mcpServers"].get("agentflow") if data.get("mcpServers") else None
-        if existing is not None and existing != entry:
-            raise SystemExit(f"STOP: {cfg} holds an 'agentsflower' MCP server this installer did not write "
-                             f"({existing}); refusing to overwrite it")
-    merged = {**data, "mcpServers": {**data.get("mcpServers", {}), "agentsflower": entry}}
+        servers = data.get("mcpServers") or {}
+        for key in ("agentsflower", "agentflow"):
+            existing = servers.get(key)
+            if existing is None:
+                continue
+            layout = _managed_mcp_path(target, existing)
+            if layout is not None and layout != ".agentsflower":
+                continue  # managed legacy entry: re-pointed below, never refused
+            if existing != entry:
+                raise SystemExit(f"STOP: {cfg} holds a '{key}' MCP server this installer did not write "
+                                 f"({existing}); refusing to overwrite it")
+    merged_servers = dict(data.get("mcpServers", {}))
+    if "agentflow" in merged_servers and _managed_mcp_path(target, merged_servers["agentflow"]) is not None:
+        merged_servers.pop("agentflow")
+    merged = {**data, "mcpServers": {**merged_servers, "agentsflower": entry}}
     want = json.dumps(merged, indent=2) + "\n"
     if not cfg.exists() or cfg.read_text(encoding="utf-8-sig") != want:
         plan.write(cfg, want, f"merge AgentsFlower MCP server into {client} config")
@@ -305,33 +379,63 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
         raise SystemExit("STOP: an AgentsFlower 2.1 root layout (tools/, docs/ at the project root) is installed. "
                          "Move it into .agentsflower/ first (GUIDE.md, \"Migration from the root layout\").")
 
-    flow = target / ".agentsflower"
-    if update and not (flow / "docs" / "ai-handoff-protocol.md").exists() and (target / ".agentflow" / "docs" / "ai-handoff-protocol.md").exists():
-        flow = target / ".agentflow"
-    installed = (flow / "docs" / "ai-handoff-protocol.md").exists()
+    canonical_flow = target / ".agentsflower"
+    legacy_flow = target / ".agentflow"
+    migrating = (update and not (canonical_flow / "docs" / "ai-handoff-protocol.md").exists()
+                 and (legacy_flow / "docs" / "ai-handoff-protocol.md").exists())
+    source_flow = legacy_flow if migrating else canonical_flow
+    installed = (source_flow / "docs" / "ai-handoff-protocol.md").exists()
     if installed and not update:
-        raise SystemExit(f"STOP: {flow} already holds AgentsFlower; run again with --update")
+        raise SystemExit(f"STOP: {source_flow} already holds AgentsFlower; run again with --update")
     if update and not installed:
-        raise SystemExit(f"STOP: {flow} has no AgentsFlower to update; run without --update")
+        raise SystemExit(f"STOP: {canonical_flow} has no AgentsFlower to update; run without --update")
 
     files = owned_files()
     if update:
         changed = []
         for rel, _ in files:
-            p = f"{flow.name}/{rel}"
-            if (flow / rel).exists():
+            p = f"{source_flow.name}/{rel}"
+            if (source_flow / rel).exists():
                 _, st = git(target, "status", "--porcelain", "--", p)
                 if st:
                     changed.append(p)
         if changed:
             raise SystemExit("STOP: template-owned files have uncommitted changes; commit or move them to Project "
                              "rules first:\n  " + "\n  ".join(changed))
+        if migrating:
+            # fail before any write when a client config cannot be migrated
+            check = Plan(dry=True)
+            migrate_mcp_configs(check, target)
         tpl = {rel for rel, _ in files}
         for d in OWNED_DIRS:
-            for f in sorted((flow / d).rglob("*")) if (flow / d).exists() else []:
-                rel = f.relative_to(flow).as_posix()
-                if f.is_file() and rel not in tpl and not (SKIP & set(f.relative_to(flow).parts)):
-                    plan.notes.append(f"kept (project-added, not in the template): .agentflow/{rel}")
+            for f in sorted((source_flow / d).rglob("*")) if (source_flow / d).exists() else []:
+                rel = f.relative_to(source_flow).as_posix()
+                if f.is_file() and rel not in tpl and not (SKIP & set(f.relative_to(source_flow).parts)):
+                    plan.notes.append(f"kept (project-added, not in the template): .agentsflower/{rel}")
+
+    flow = canonical_flow
+    if migrating:
+        plan.actions.append(f"migrate: {legacy_flow} -> {canonical_flow}")
+        if not dry:
+            if not canonical_flow.exists():
+                legacy_flow.rename(canonical_flow)  # same-directory rename: atomic, state and tasks move along
+            else:
+                # interrupted earlier migration left a partial .agentsflower: move what is missing,
+                # keep canonical content on conflicts, preserve leftovers instead of deleting them
+                for item in sorted(legacy_flow.iterdir()):
+                    if not (canonical_flow / item.name).exists():
+                        item.rename(canonical_flow / item.name)
+                try:
+                    legacy_flow.rmdir()
+                except OSError:
+                    leftover = target / ".agentflow-migrated-leftover"
+                    n = 0
+                    while leftover.exists():
+                        n += 1
+                        leftover = target / f".agentflow-migrated-leftover-{n}"
+                    legacy_flow.rename(leftover)
+                    plan.notes.append(f"note: unmigrated leftover kept at {leftover.name}/ (canonical files won)")
+        migrate_mcp_configs(plan, target)
 
     for rel, src in files:
         dst = flow / rel
@@ -409,7 +513,10 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
     if head_rc:
         plan.actions.append(f"git commit (initial AgentsFlower commit): {target}")
         if not dry:
-            subprocess.run(["git", "-C", str(target), "add", "."], check=True)
+            # commit the installed files only; unrelated files stay on disk, uncommitted
+            rels = sorted({p.resolve().relative_to(target).as_posix() for p in plan.written})
+            if rels:
+                subprocess.run(["git", "-C", str(target), "add", "-f", "--", *rels], check=True)
             ident = []
             for key, val in (("user.name", "AgentsFlower"), ("user.email", "agentsflower@localhost")):
                 if not git(target, "config", key)[1]:
@@ -430,7 +537,7 @@ def main():
     ap.add_argument("--git-init", action="store_true",
                     help="git init the target when it is not a repository yet (workspace: the memory repository)")
     ap.add_argument("--mcp", action="store_true",
-                    help="merge the AgentFlow MCP server into the client's project config (opt-in)")
+                    help="merge the AgentsFlower MCP server into the client's project config (opt-in)")
     ap.add_argument("--mcp-client", choices=sorted(MCP_CONFIGS), default="claude",
                     help="which client config --mcp edits: claude -> .mcp.json, cursor -> .cursor/mcp.json "
                          "(default: claude)")
@@ -438,15 +545,15 @@ def main():
     plan = install(a.target, a.update, a.dry_run, a.inside_repo, a.workspace,
                    a.repos.split(",") if a.repos else None, a.git_init, a.mcp, a.mcp_client)
     head = "Would do" if a.dry_run else "Done"
-    print(f"AgentFlow {version()} -> {a.target.resolve()}{' (dry run, nothing written)' if a.dry_run else ''}")
+    print(f"AgentsFlower {version()} -> {a.target.resolve()}{' (dry run, nothing written)' if a.dry_run else ''}")
     print(f"{head}: {len(plan.actions)} action(s)")
     for x in plan.actions:
         print("  " + x)
     for n in plan.notes:
         print("  " + n)
     if not a.dry_run and plan.actions:
-        print("Next: review `git status`, fill .agentflow/docs/project-rules.md and the plan, then commit "
-              "(protocol, \"Installing or updating AgentFlow\").")
+        print("Next: review `git status`, fill .agentsflower/docs/project-rules.md and the plan, then commit "
+              "(protocol, \"Installing or updating AgentsFlower\").")
 
 
 if __name__ == "__main__":

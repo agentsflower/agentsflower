@@ -1,6 +1,6 @@
 # T-NNN: <short title>
 
-<!-- Task File template. Only the Orchestrator copies and fills it: .agentflow/tasks/T-NNN-slug.md.
+<!-- Task File template. Only the Orchestrator copies and fills it: .agentsflower/tasks/T-NNN-slug.md.
      Fields, states, gates: ../docs/ai-handoff-protocol.md. Task state lives in ../state/tasks.md. -->
 
 Role: developer | tester | deployer
@@ -9,9 +9,9 @@ Model: <model>[, effort=<level>]               <!-- optional; from docs/model-op
 Backup Tool: claude | codex | agy | devin        <!-- optional; Jev's best eligible alternative on another CLI -->
 Backup Model: <model>[, effort=<level>]        <!-- optional; selected only before the first attempt -->
 Routing exception: <reason>                    <!-- optional; auditable human override of routing admission, recorded as a human decision -->
-Stage: <Stage number from .agentflow/docs/project-plan.md>
+Stage: <Stage number from .agentsflower/docs/project-plan.md>
 Depends on: T-xxx | none
-Repo: <repo>[, <repo>...]                      <!-- workspace only: repositories from .agentflow/workspace.json; delete the line in a single repository -->
+Repo: <repo>[, <repo>...]                      <!-- workspace only: repositories from .agentsflower/workspace.json; delete the line in a single repository -->
 Branch: t-NNN-slug                            <!-- developer -->
 Worktree: <worktrees>\<repo>-t-NNN-slug       <!-- developer; <worktrees> from Project rules -->
 Independent check: tester | none - <reason>   <!-- developer -->

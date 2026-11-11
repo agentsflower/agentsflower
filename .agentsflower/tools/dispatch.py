@@ -19,8 +19,9 @@ import machine_capacity  # noqa: E402
 
 
 def ready_tasks(project, runner=subprocess.run):
-    tick = project / ".agentflow" / "tools" / "tick.py"
-    if not tick.is_file():
+    flow = machine_capacity.project_flow_dir(project)
+    tick = (flow / "tools" / "tick.py") if flow else None
+    if tick is None or not tick.is_file():
         return [], "tick.py is missing"
     env = dict(os.environ, AGENTFLOW_SHARED_DISPATCHER="off")
     try:

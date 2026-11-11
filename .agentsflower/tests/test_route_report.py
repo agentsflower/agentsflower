@@ -167,6 +167,27 @@ class RouteReportTests(unittest.TestCase):
         self.assertEqual(result["tasks"][0]["project"], str(installed.resolve()))
         self.assertIn(str(missing.resolve()), result["errors"])
 
+    def test_all_projects_reads_the_canonical_install_layout(self):
+        """C-05: aggregate routing reports run route_report.py from canonical .agentsflower
+        installs too, not only the legacy .agentflow name."""
+        with tempfile.TemporaryDirectory() as temp:
+            canon = Path(temp) / "canon"
+            script = canon / ".agentsflower" / "tools" / "route_report.py"
+            script.parent.mkdir(parents=True)
+            script.write_text("# fixture\n", encoding="utf-8")
+            item = route_report.summarize("T-1", {"Role": "developer", "Status": "done"},
+                                          [recommendation()], [{"tool": "codex", "status": "exited", "exitCode": 0}])
+            seen = {}
+
+            def fake(*args, **kwargs):
+                seen["script"] = Path(args[0][1])
+                return SimpleNamespace(returncode=0, stdout=json.dumps({"tasks": [item]}))
+
+            result = route_report.report_all([canon], fake)
+        self.assertEqual(seen["script"], script)
+        self.assertEqual(result["tasks"][0]["project"], str(canon.resolve()))
+        self.assertEqual(result["errors"], {})
+
 
 def write(runtime, name, value):
     (runtime / name).write_text(json.dumps(value), encoding="utf-8")

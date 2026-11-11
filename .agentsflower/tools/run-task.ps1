@@ -1,18 +1,18 @@
-<#
+﻿<#
 .SYNOPSIS
-  Compatibility wrapper for .agentflow/tools/run_task.py: translates the old parameter names and delegates,
+  Compatibility wrapper for .agentsflower/tools/run_task.py: translates the old parameter names and delegates,
   preserving the exit code.
 
 .EXAMPLE
-  .agentflow\tools\run-task.ps1 T-007 codex          # launch a developer or tester task
-  .agentflow\tools\run-task.ps1 T-007 -Manual        # same gate and preparation, no process: a human starts the tool
-  .agentflow\tools\run-task.ps1 -Status              # process state of the last attempt of every task
-  .agentflow\tools\run-task.ps1 T-007 -Stop          # kill a hung worker (whole process tree), release the lock
-  .agentflow\tools\run-task.ps1 T-007 -MarkFinished  # a manual attempt has finished
-  .agentflow\tools\run-task.ps1 T-007 -Recheck       # run the end check again for an attempt that exited 0 but failed it
+  .agentsflower\tools\run-task.ps1 T-007 codex          # launch a developer or tester task
+  .agentsflower\tools\run-task.ps1 T-007 -Manual        # same gate and preparation, no process: a human starts the tool
+  .agentsflower\tools\run-task.ps1 -Status              # process state of the last attempt of every task
+  .agentsflower\tools\run-task.ps1 T-007 -Stop          # kill a hung worker (whole process tree), release the lock
+  .agentsflower\tools\run-task.ps1 T-007 -MarkFinished  # a manual attempt has finished
+  .agentsflower\tools\run-task.ps1 T-007 -Recheck       # run the end check again for an attempt that exited 0 but failed it
 
 .DESCRIPTION
-  Rules: .agentflow/docs/ai-handoff-protocol.md, sections "Runtime state" and "Launching workers".
+  Rules: .agentsflower/docs/ai-handoff-protocol.md, sections "Runtime state" and "Launching workers".
   The launcher itself is Python (run_task.py): the same gate, worktrees, environment, processes and
   tasks\.runtime\T-NNN.json attempt history on Windows, macOS and Linux. This script only maps
   -Status/-Stop/-MarkFinished/-Recheck/-Manual/-Worker/-DispatchGrant and the positional task/tool

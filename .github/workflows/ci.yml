@@ -29,7 +29,7 @@ jobs:
         env:
           AGENTFLOW_MACHINE_STATE_DIR: ${{ runner.temp }}/agentflow-machine
           PYTHONUTF8: "1"
-        run: python -m unittest discover -s .agentflow/tests
+        run: python -m unittest discover -s .agentsflower/tests
 
   package:
     name: package integration (${{ matrix.os }})
@@ -50,7 +50,7 @@ jobs:
         env:
           AGENTFLOW_MACHINE_STATE_DIR: ${{ runner.temp }}/agentflow-machine
           PYTHONUTF8: "1"
-        run: python .agentflow/tests/check_package.py
+        run: python .agentsflower/tests/check_package.py
 
   mcp:
     name: mcp integration (${{ matrix.os }})
@@ -72,4 +72,4 @@ jobs:
         env:
           AGENTFLOW_MACHINE_STATE_DIR: ${{ runner.temp }}/agentflow-machine
           PYTHONUTF8: "1"
-        run: python .agentflow/tests/check_mcp.py
+        run: python .agentsflower/tests/check_mcp.py

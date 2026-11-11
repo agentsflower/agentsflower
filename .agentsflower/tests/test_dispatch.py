@@ -81,6 +81,34 @@ class DispatchTests(unittest.TestCase):
             for lease in leases:
                 machine_capacity.release(lease)
 
+    def test_ready_tasks_uses_the_install_layout_actually_present(self):
+        """C-05: the dispatch snapshot runs tick.py from canonical .agentsflower and legacy
+        .agentflow installs alike; a project with neither reports the script missing."""
+        for name in (".agentsflower", ".agentflow"):
+            root = Path(self.tmp.name) / name[1:]
+            tick = root / name / "tools" / "tick.py"
+            tick.parent.mkdir(parents=True)
+            tick.write_text("# fixture\n", encoding="utf-8")
+            seen = {}
+
+            def fake_run(argv, **kwargs):
+                seen["script"] = Path(argv[1])
+                class Result:
+                    returncode = 0
+                    stdout = '{"would": [{"task": "T-9", "action": "launch", "detail": "codex"}]}'
+                    stderr = ""
+                return Result()
+
+            ready, err = dispatch.ready_tasks(root, runner=fake_run)
+            self.assertIsNone(err, name)
+            self.assertEqual(ready, [("T-9", "codex")], name)
+            self.assertEqual(seen["script"], tick, name)
+        bare = Path(self.tmp.name) / "bare"
+        bare.mkdir()
+        ready, err = dispatch.ready_tasks(bare, runner=lambda *a, **k: None)
+        self.assertEqual(ready, [])
+        self.assertIn("tick.py is missing", err)
+
     def test_grant_is_bound_to_task_and_expires(self):
         dispatch.register(self.a, [("T-1", "codex")])
         grant, reason = dispatch.request(self.a, "T-1", "codex")

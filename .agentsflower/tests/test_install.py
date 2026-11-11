@@ -204,6 +204,52 @@ class InstallTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.plan_mcp()
 
+    def test_update_repoints_managed_legacy_mcp_entry(self):
+        """T-218 A-01: a managed .agentflow MCP entry moves to the canonical .agentsflower
+        server - no duplicate, foreign servers and unrelated keys untouched; a second
+        migration pass is a no-op."""
+        cfg = self.repo / ".mcp.json"
+        cfg.write_text(json.dumps({
+            "note": "keep me",
+            "mcpServers": {
+                "agentflow": {"command": sys.executable,
+                              "args": [str(self.repo / ".agentflow" / "tools" / "mcp_server.py")]},
+                "other": {"command": "othertool", "args": ["--x"]},
+            }}), encoding="utf-8")
+        install.migrate_mcp_configs(install.Plan(False), self.repo)
+        data = json.loads(cfg.read_text(encoding="utf-8"))
+        self.assertEqual(data["note"], "keep me")
+        self.assertNotIn("agentflow", data["mcpServers"], "the legacy entry is moved, not duplicated")
+        self.assertEqual(data["mcpServers"]["other"], {"command": "othertool", "args": ["--x"]})
+        self.assertEqual(data["mcpServers"]["agentsflower"]["args"],
+                         [str(self.repo / ".agentsflower" / "tools" / "mcp_server.py")])
+        plan = install.Plan(False)
+        install.migrate_mcp_configs(plan, self.repo)
+        self.assertEqual(plan.actions, [], "re-running the migration is a no-op")
+
+    def test_update_mcp_migration_keeps_managed_canonical_and_refuses_conflicts(self):
+        """T-218 A-01: an already-canonical managed entry stays; an unmanaged 'agentsflower'
+        entry or malformed JSON stops before any write."""
+        cfg = self.repo / ".mcp.json"
+        canonical = {"command": sys.executable,
+                     "args": [str(self.repo / ".agentsflower" / "tools" / "mcp_server.py")]}
+        cfg.write_text(json.dumps({"mcpServers": {"agentsflower": canonical}}, indent=2) + "\n",
+                       encoding="utf-8")
+        plan = install.Plan(False)
+        install.migrate_mcp_configs(plan, self.repo)
+        self.assertEqual(plan.actions, [])
+        self.assertEqual(json.loads(cfg.read_text(encoding="utf-8"))["mcpServers"]["agentsflower"],
+                         canonical)
+        cfg.write_text(json.dumps({"mcpServers": {"agentsflower": {"command": "other", "args": []}}}),
+                       encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            install.migrate_mcp_configs(install.Plan(False), self.repo)
+        self.assertIn("other", json.loads(cfg.read_text(encoding="utf-8"))["mcpServers"]["agentsflower"]["command"])
+        cfg.write_text("{not json", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            install.migrate_mcp_configs(install.Plan(False), self.repo)
+        self.assertEqual(cfg.read_text(encoding="utf-8"), "{not json")
+
     def test_mcp_cursor_path_and_dry_run(self):
         self.assertEqual(self.plan_mcp(client="cursor", dry=True).actions, ["merge AgentsFlower MCP server into cursor config: " + str(self.repo / ".cursor" / "mcp.json")])
         self.assertFalse((self.repo / ".cursor").exists(), "dry-run creates nothing")
@@ -272,7 +318,8 @@ class InstallTests(unittest.TestCase):
 
     def test_git_init_installs_into_a_plain_folder(self):
         """--git-init without --workspace: a folder that is not a git work tree gets
-        its repository, the template files, and an initial commit with a valid HEAD."""
+        its repository, the template files, and an initial commit with a valid HEAD.
+        The initial commit contains the installed files; unrelated files stay uncommitted."""
         plain = Path(self.tmp.name) / "plain"
         plain.mkdir()
         (plain / "app.py").write_text("print('hi')\n", encoding="utf-8")
@@ -286,8 +333,10 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(sh(plain, "git", "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(), "main")
         self.assertIn("AgentsFlower", sh(plain, "git", "log", "-1", "--format=%s").stdout)
         tracked = sh(plain, "git", "ls-files").stdout
-        self.assertIn("app.py", tracked)
         self.assertIn("AGENTS.md", tracked)
+        self.assertIn(".agentsflower/VERSION", tracked)
+        self.assertNotIn("app.py", tracked, "unrelated files are preserved but not committed")
+        self.assertTrue((plain / "app.py").exists())
 
     def test_git_init_dry_run_creates_nothing(self):
         plain = Path(self.tmp.name) / "dry"

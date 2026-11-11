@@ -4,6 +4,7 @@ import ctypes
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -18,12 +19,13 @@ PWSH = shutil.which("pwsh")
 FAKE_TICK = r'''
 import json, os, sys
 from pathlib import Path
+root = Path(__file__).resolve().parents[2]
 rt = Path(__file__).resolve().parents[1] / "tasks" / ".runtime"
-rt.mkdir(parents=True, exist_ok=True)
-with open(rt / "calls.txt", "a", encoding="utf-8") as f:
+# the call log lives at the project root so a --dry-run never materializes .runtime itself
+with open(root / "tick-calls.txt", "a", encoding="utf-8") as f:
     f.write(" ".join(sys.argv[1:]).replace("\n", " ") + "\n")
 if sys.argv[1] == "run":
-    print((rt / "report.json").read_text(encoding="utf-8"))
+    print((rt / "report.json").read_text(encoding="utf-8") if (rt / "report.json").exists() else "{}")
 elif sys.argv[1] == "next-orchestrator":
     print(os.environ.get("FAKE_NEXT", ""))
 '''
@@ -34,6 +36,7 @@ FAKE_DISABLED_TOOL = ("@echo off\r\necho args: %*\r\n"
                       "Use an Anthropic API key instead, or ask your admin to enable access\r\nexit /b 1\r\n")
 
 NEED = {"task": "T-7", "action": "need", "detail": "tester Outcome completed, Verdict fail: decide on T-6"}
+FLOW_NAME = ".agentsflower"  # the canonical layout the installer writes
 
 
 @unittest.skipUnless(PWSH and os.name == "nt", "PowerShell 7 on Windows needed")
@@ -41,16 +44,20 @@ class ConductorTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        tools = self.root / ".agentflow" / "tools"
+        self.make_fixture(FLOW_NAME)
+
+    def make_fixture(self, flow_name):
+        self.flow = self.root / flow_name
+        tools = self.flow / "tools"
         tools.mkdir(parents=True)
-        (self.root / ".agentflow" / "state").mkdir()
+        (self.flow / "state").mkdir()
         shutil.copy(FLOW / "tools" / "conductor.ps1", tools)
         shutil.copy(FLOW / "tools" / "conductor-panel.ps1", tools)
         shutil.copy(FLOW / "tools" / "machine_capacity.py", tools)
         for helper in ("paths.py", "limit_detection.py", "quota_groups.py"):  # the conductor's shared tools
             shutil.copy(FLOW / "tools" / helper, tools)
         (tools / "tick.py").write_text(FAKE_TICK, encoding="utf-8")
-        self.rt = self.root / ".agentflow" / "tasks" / ".runtime"
+        self.rt = self.flow / "tasks" / ".runtime"
         self.rt.mkdir(parents=True)
         for tool in ("codex", "devin"):
             (self.root / f"fake-{tool}.cmd").write_text(FAKE_TOOL, encoding="ascii")
@@ -77,7 +84,7 @@ class ConductorTests(unittest.TestCase):
                     "AGENTFLOW_CODEX": str(self.root / "fake-codex.cmd"), "AGENTFLOW_DEVIN": str(self.root / "fake-devin.cmd")})
         env.update(env_extra or {})
         r = subprocess.run([PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                            str(self.root / ".agentflow" / "tools" / "conductor.ps1"), "-Once", "-NoNotify", *args],
+                            str(self.flow / "tools" / "conductor.ps1"), "-Once", "-NoNotify", *args],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("round failed", r.stdout + r.stderr)
@@ -96,7 +103,7 @@ class ConductorTests(unittest.TestCase):
         self.fail(f"session {n} did not finish: {self.state()}")
 
     def calls(self):
-        p = self.rt / "calls.txt"
+        p = self.root / "tick-calls.txt"
         return p.read_text(encoding="utf-8").splitlines() if p.exists() else []
 
     @staticmethod
@@ -148,7 +155,7 @@ class ConductorTests(unittest.TestCase):
         """A-01/A-03: -Start launches the conductor with no window (not a minimized one), the panel
         still reports it running, and -Stop still stops it."""
         self.report()
-        panel = self.root / ".agentflow" / "tools" / "conductor-panel.ps1"
+        panel = self.flow / "tools" / "conductor-panel.ps1"
         env = {k: v for k, v in os.environ.items() if not k.startswith("AGENTFLOW_")}
         env.update({"AGENTFLOW_PYTHON": sys.executable,
                     "AGENTFLOW_MACHINE_STATE_DIR": str(self.root / "machine")})
@@ -183,7 +190,7 @@ class ConductorTests(unittest.TestCase):
         """A-01/A-04: the registered Task Scheduler action must carry `-WindowStyle Hidden` (a
         minimized console still takes a taskbar slot); register/unregister roundtrip on the
         fixture's own task name."""
-        panel = self.root / ".agentflow" / "tools" / "conductor-panel.ps1"
+        panel = self.flow / "tools" / "conductor-panel.ps1"
         r = subprocess.run([PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(panel),
                             "-Register"], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=60)
@@ -223,6 +230,93 @@ class ConductorTests(unittest.TestCase):
         self.assertIn("would start a background Orchestrator on codex", out)
         self.assertEqual(self.state(), {})
         self.assertIn("run --json --dry-run", self.calls())
+
+    def test_dry_run_creates_no_runtime_and_keeps_the_completion_unreported(self):
+        """A-02: a look changes nothing on disk - no .runtime directory appears, and a finished
+        session's completion stays unreported so the next real tick sends the notice for real."""
+        shutil.rmtree(self.rt)
+        self.conduct("-DryRun")
+        self.assertFalse(self.rt.exists(), "a dry run materialized tasks/.runtime")
+        # an unreported finished session: the dry run prints the notice but must not consume it
+        self.rt.mkdir(parents=True)
+        st = {"sessions": 1,
+              "session": {"n": 1, "tool": "codex", "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                          "finishedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                          "limitHit": False, "exitCode": 0, "pid": None}}
+        state_file = self.rt / "conductor.json"
+        state_file.write_text(json.dumps(st), encoding="utf-8")
+        before = state_file.read_bytes()
+        out = self.conduct("-DryRun")
+        self.assertIn("Background Orchestrator (codex) finished", out)
+        self.assertEqual(state_file.read_bytes(), before, "a dry run wrote conductor.json")
+        self.assertNotIn("reportedFinish", self.state())
+        # the next real tick reports it and records the fact
+        out = self.conduct()
+        self.assertIn("Background Orchestrator (codex) finished", out)
+        self.assertEqual(self.state()["reportedFinish"], 1)
+
+    def test_background_prompt_names_the_actual_installed_paths(self):
+        """A-01: the session prompt points the Orchestrator at the layout actually installed here
+        (canonical .agentsflower), not a hardcoded legacy name."""
+        self.report(needs=[NEED])
+        self.conduct()
+        s = self.wait_finished(1)
+        log = Path(s["log"]).read_text(encoding="utf-8", errors="replace")
+        self.assertIn(f"{FLOW_NAME}/roles/orchestrator.md", log)
+        self.assertIn(f"{FLOW_NAME}/docs/ai-handoff-protocol.md", log)
+        self.assertIn(f"{FLOW_NAME}/tasks/.runtime/tick.json", log)
+        self.assertNotIn(".agentflow/", log)
+
+    def test_legacy_agentflow_install_prompts_its_own_paths(self):
+        """A legacy .agentflow installation is migrated in place, not renamed: its background session is
+        pointed at the .agentflow files it actually holds."""
+        shutil.rmtree(self.flow)
+        self.make_fixture(".agentflow")
+        self.report(needs=[NEED])
+        self.conduct()
+        s = self.wait_finished(1)
+        log = Path(s["log"]).read_text(encoding="utf-8", errors="replace")
+        self.assertIn(".agentflow/roles/orchestrator.md", log)
+        self.assertIn(".agentflow/docs/ai-handoff-protocol.md", log)
+        self.assertNotIn(".agentsflower/", log)
+
+    def test_logon_task_points_at_the_installed_script_and_disabled_shows(self):
+        """A-01: the registered action's -File target exists and is this fixture's conductor.ps1;
+        a disabled scheduled task is reported as disabled, never as enabled."""
+        panel = self.flow / "tools" / "conductor-panel.ps1"
+        r = subprocess.run([PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(panel),
+                            "-Register"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=60)
+        if r.returncode:
+            self.skipTest(f"Task Scheduler registration unavailable here: {(r.stdout + r.stderr).strip()}")
+        try:
+            q = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                "$t = Get-ScheduledTask -TaskPath '\\AgentFlow\\' | Where-Object "
+                                f"{{ $_.Actions[0].Arguments -like '*{self.root}*' }}; "
+                                "if (-not $t) { exit 3 }; $t = $t | Select-Object -First 1; "
+                                "$t.TaskName; $t.State; $t.Actions[0].Arguments"],
+                               capture_output=True, text=True, timeout=30)
+            self.assertEqual(q.returncode, 0, q.stdout + q.stderr)
+            lines = q.stdout.strip().splitlines()
+            self.assertEqual(len(lines), 3, q.stdout)
+            task_name, state, args = lines
+            m = re.search(r'-File\s+"([^"]+)"', args)
+            self.assertTrue(m, f"no -File target in the action: {args}")
+            self.assertTrue(Path(m.group(1)).is_file(), f"registered script missing: {m.group(1)}")
+            self.assertEqual(Path(m.group(1)).resolve(),
+                             (self.flow / "tools" / "conductor.ps1").resolve())
+            code, text = self.panel_status(PWSH)
+            self.assertIn("Автозапуск при входе: включён", text)
+            # disable the fixture's own task (never a pre-existing one) and check the row again
+            d = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                f"Disable-ScheduledTask -TaskPath '\\AgentFlow\\' -TaskName '{task_name}'"],
+                               capture_output=True, text=True, timeout=30)
+            self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+            code, text = self.panel_status(PWSH)
+            self.assertIn("Автозапуск при входе: выключен (Disabled)", text)
+        finally:
+            subprocess.run([PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(panel),
+                            "-Unregister"], capture_output=True, text=True, timeout=60)
 
     def test_a_live_orchestrator_is_left_alone(self):
         self.report(needs=[NEED], live={"holder": "claude", "at": "2026-10-08T12:00:00Z"})
@@ -307,7 +401,7 @@ class ConductorTests(unittest.TestCase):
 
     def panel_status(self, shell):
         r = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                            str(self.root / ".agentflow" / "tools" / "conductor-panel.ps1"), "-Status"],
+                            str(self.flow / "tools" / "conductor-panel.ps1"), "-Status"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         return r.returncode, r.stdout + r.stderr
 
@@ -317,7 +411,7 @@ class ConductorTests(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith("AGENTFLOW_")}
         env["AGENTFLOW_PYTHON"] = sys.executable
         first = subprocess.Popen([PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                  str(self.root / ".agentflow" / "tools" / "conductor.ps1"), "-NoNotify",
+                                  str(self.flow / "tools" / "conductor.ps1"), "-NoNotify",
                                   "-IntervalMinutes", "60"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
         try:
             for _ in range(60):

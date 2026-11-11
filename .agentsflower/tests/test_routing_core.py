@@ -304,6 +304,29 @@ class RoutingCoreTests(unittest.TestCase):
         self.assertEqual(event["routingException"], "approved by the human")
         self.assertNotIn("overrode", event, "nothing was overridden - the evidence admitted")
 
+    def test_validate_answers_rejects_missing_and_invalid_fields(self):
+        """T-214 A-02: missing answer objects, unknown choices, non-0..1 numbers and a missing
+        request id are each a named structural problem; a well-formed response passes."""
+        names = set(OPTS["options"])
+        ok = answers(choice="devin-swe-2")
+        self.assertEqual(route.validate_answers(ok, names, {"requestId": "r"}), [])
+        cases = [
+            ({"effort": {"choice": "high"}, "complexity": {"score": 0.4}},
+             "'option' answer is missing"),
+            (answers(choice="ghost"), "unknown option choice 'ghost'"),
+            (answers(confidence=2.0), "not a finite 0..1"),
+            (answers(probabilities={"devin-swe-2": float("nan")}), "not a finite 0..1"),
+            ({k: v for k, v in ok.items() if k != "effort"}, "'effort' answer is missing"),
+            ({k: v for k, v in ok.items() if k != "complexity"}, "'complexity' answer is missing"),
+        ]
+        for a, want in cases:
+            with self.subTest(want=want):
+                problems = route.validate_answers(a, names, {"requestId": "r"})
+                self.assertTrue(any(want in p for p in problems),
+                                f"expected a problem naming {want!r}, got {problems}")
+        self.assertTrue(any("request id" in p
+                            for p in route.validate_answers(ok, names, {})))
+
     # --- resolved-identity admission ---------------------------------------------------
     def test_admission_checks_the_resolved_identity_after_env(self):
         self.record()
@@ -527,11 +550,14 @@ class RoutingRecordTests(unittest.TestCase):
         Fake.answers = answers(choice="codex-ultra",
                                probabilities={"codex-ultra": 0.9, "devin-swe-2": 0.1})
         r = self.route("T-099")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         rec = self.rec()
         self.assertEqual(rec["choice"], "devin-swe-2")
         self.assertEqual(rec["jevChoice"], "codex-ultra")
         self.assertIn("policy order", rec["selectionReason"])
+        self.assertEqual(rec["band"], "medium",
+                         "the policy-preferred pick at 10% never borrows the top answer's confidence")
+        self.assertIn("not an automatic choice", rec["selectionReason"])
 
     def test_nothing_adequate_is_a_blocked_record_not_a_pick(self):
         self.write_options({"options": {"devin-swe-2": OPTS["options"]["devin-swe-2"],
@@ -561,8 +587,9 @@ class RoutingRecordTests(unittest.TestCase):
     def test_a_held_adequate_option_is_diagnosed_not_used(self):
         registry = Path(self.tmp.name) / "registry.json"
         registry.write_text(json.dumps({"limits": {"codex": time.time() + 3600}}), encoding="utf-8")
-        Fake.answers = answers(choice="codex-ultra",
-                               probabilities={"codex-ultra": 0.9, "devin-swe-2": 0.1})
+        # a held option is not offered to Jev at all: the answer names an offered one
+        Fake.answers = answers(choice="devin-swe-2",
+                               probabilities={"devin-swe-2": 0.9, "codex-ultra": 0.1})
         r = self.route("T-099")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         rec = self.rec()
@@ -580,12 +607,14 @@ class RoutingRecordTests(unittest.TestCase):
         Fake.answers = answers(choice="codex-ultra",
                                probabilities={"codex-ultra": 0.9, "devin-swe-2": 0.1})
         r = self.route("T-098")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         rec = self.rec("T-098")
         self.assertIn("devin-swe-2", rec["eligibleOptions"])
         self.assertNotIn("kept off devin", json.dumps(rec["excluded"]))
         self.assertEqual((rec["choice"], rec["tool"]), ("devin-swe-2", "devin"))
         self.assertEqual(rec["jevChoice"], "codex-ultra")
+        self.assertEqual(rec["band"], "medium",
+                         "the divergent preferred pick is confirmed-not-automatic, not high")
         self.assertIn("claude-plain", rec["inadequate"], "adequacy still rules for the tester")
 
     def test_a_live_hold_still_removes_the_preferred_option_for_a_tester(self):
@@ -652,11 +681,73 @@ class RoutingRecordTests(unittest.TestCase):
             "complexity": {"score": 1.0, "confidence": 0.9},
         }
         r = self.route("T-099")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         rec = self.rec("T-099")
         self.assertEqual(rec["status"], "ok")
         self.assertEqual(rec["choice"], "devin-fixed")
         self.assertIn("devin-swe-2 has low confidence", rec["selectionReason"])
+        self.assertEqual(rec["band"], "medium",
+                         "a rotated-to pick Jev priced at 40% is confirmed-not-automatic")
+        self.assertIn("not an automatic choice", rec["selectionReason"])
+
+    def test_an_invalid_response_is_a_persisted_failure_not_a_pick(self):
+        """T-214 A-02: a structurally invalid Jev response - here a choice that was never
+        offered - is recorded 'failed' with the named problems, selects nothing and can
+        never be admission evidence."""
+        Fake.answers = answers(choice="no-such-option")
+        r = self.route("T-099")
+        self.assertEqual(r.returncode, 3)
+        rec = self.rec()
+        self.assertEqual(rec["status"], "failed")
+        self.assertIn("unknown option choice 'no-such-option'", rec["error"])
+        self.assertNotIn("selected", rec)
+        self.assertIn("requirementsHash", rec, "even a failed assessment binds the contract")
+        t = {"id": "T-099",
+             "file": str(self.root / ".agentflow" / "tasks" / "T-099-probe.md"),
+             "model": "swe-2-high", "effort": None}
+        problems, ev = route.assessment_problems(
+            t, self.root / ".agentflow" / "tasks" / ".runtime")
+        self.assertIsNone(ev)
+        self.assertIn("'failed'", problems[0])
+
+    def test_a_dismissed_preferred_pick_is_confirmed_not_automatic(self):
+        """T-215 A-01: a policy-preferred candidate Jev priced at ~1% keeps its place in the
+        order, but the band is capped at medium - only an explicit --confirm applies it,
+        never the high-confidence automatic path."""
+        Fake.answers = answers(choice="codex-ultra",
+                               probabilities={"codex-ultra": 0.9, "devin-swe-2": 0.01})
+        r = self.route("T-099")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        rec = self.rec()
+        self.assertEqual((rec["choice"], rec["jevChoice"]), ("devin-swe-2", "codex-ultra"))
+        self.assertEqual(rec["band"], "medium")
+        self.assertEqual(rec["selectedProbability"], 0.01)
+        self.assertEqual(rec["status"], "ok")
+        self.assertIn("not an automatic choice", rec["selectionReason"])
+        r = self.route("T-099", "--confirm")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Tool: devin", (self.root / ".agentflow" / "tasks" / "T-099-probe.md")
+                      .read_text(encoding="utf-8"))
+
+    def test_a_divergent_pick_never_borrows_the_top_answers_confidence(self):
+        """T-225 C-07: at 1%, 2% or 4% alike - or any price whose own band is below high - a
+        policy-selected candidate that is not Jev's pick lands in the medium band: the explicit
+        --confirm stays the way in, the high-confidence automatic path never applies it."""
+        for top, sel, jev_conf in ((0.99, 0.01, 0.98), (0.98, 0.02, 0.96), (0.96, 0.04, 0.92)):
+            with self.subTest(selected_probability=sel):
+                Fake.answers = answers(choice="codex-ultra", confidence=jev_conf,
+                                       probabilities={"codex-ultra": top, "devin-swe-2": sel})
+                r = self.route("T-099")
+                self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+                rec = self.rec()
+                self.assertEqual((rec["choice"], rec["jevChoice"]),
+                                 ("devin-swe-2", "codex-ultra"))
+                self.assertEqual(rec["status"], "ok")
+                self.assertEqual(rec["band"], "medium")
+                self.assertAlmostEqual(rec["selectedProbability"], sel)
+                self.assertAlmostEqual(rec["confidence"], 0.5,
+                                       msg="the pick's own ~nothing price floors it at the medium band")
+                self.assertIn("not an automatic choice", rec["selectionReason"])
 
 
 if __name__ == "__main__":
