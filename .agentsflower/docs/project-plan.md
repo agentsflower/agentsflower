@@ -10,6 +10,53 @@ Tasks are not listed here: they live in `state/tasks.md` with a `Stage` column. 
 
 ## Roadmap
 
+### Stage 9. AgentsFlower migration and execution reliability
+
+Status: current.
+
+Human approved the repair pool on 2026-11-11. Starting point: local
+`main@68f1877` (2.18.0), with last available `origin/main@f2a0652` (2.17.0)
+from `agentsflower/agentsflower`. The remote ref must be checked again when
+network access is available. Existing Stage 8 work and records are preserved.
+
+T-212 installer guards were independently verified by T-222 and merged at
+`a9df6e9`. After the human requested a quicker repair, the remaining original
+contracts T-210, T-211, T-213 through T-221 were superseded by T-223, which
+retains their acceptance scope in 13 required criteria and one coherent patch
+release. T-223 timed out with its partial core patch preserved. T-224 now
+finished a core commit 7944218 which was rejected for incomplete confidence
+handling and a watchdog failure. T-225 carries it into the complete repair
+with explicit corrections and remaining runtime/distribution modules. The human explicitly
+allows a temporary Stage 9 routing exception on
+Devin swe-2-max when Jev effort selection is uncertain. The rest of the
+launcher's checks, independent Tester, exact-SHA gate and acceptance remain.
+No rollout to other projects is part of this stage.
+
+Exit criteria: independent Tester and gate evidence for each Developer SHA;
+passing GitHub Actions on the integrated revision; clean and legacy-upgrade
+fixtures; a real Jev assessment, Developer, independent Tester and acceptance
+cycle; verified Windows background start; migration notes for installed projects.
+
+### Stage 8. Cross-Project Graph Rendering and Usage Analytics (2.18.0)
+
+Status: closed.
+
+Human approved on 2026-10-28. Fix graph rendering for projects whose project
+metadata or task history contains legacy, sparse, or otherwise non-uniform
+values, specifically Gemini to Word, AntiBrowser, and Transcript Youtube. Add
+model/platform usage, aggregate time, dollar cost, and plan-versus-fact views.
+Record compatibility behavior, release migration notes, and version 2.18.0.
+
+Closed on 2026-11-04: integrated strict-routing, telemetry, and capacity
+isolation landed through T-208/T-209; the full suite passed with 649 tests,
+zero failures, and four skips.
+
+Exit criteria: all three named project shapes render the graph without a blank
+or broken view; model/platform usage, time, cost, and plan/fact views render
+from available telemetry; missing telemetry degrades to explicit N/A/empty
+states; focused regression tests and the full AgentFlow test suite pass; release
+metadata is consistent at 2.18.0.
+
 ### Stage 7. AgentsFlower Studio, Multi-Project Gateway and Specialized Skills Ecosystem (2.17.0)
 
 Status: closed.

@@ -1,5 +1,29 @@
 # Template repository parameters
 
+## Unlimited task time directive (human, 2026-11-11)
+
+The human explicitly instructed: "Remove task time limits entirely and resume
+T-225." Mandatory/default task wall-clock and cumulative-duration limits are
+removed - the continued T-225 attempt must run with no automatic deadline, and
+the unlimited behavior is made consistent through the launcher, watchdog,
+regression tests and docs (T-227). Ordinary network/operation timeouts are a
+separate mechanism and stay. This supersedes the earlier mandatory positive
+time caps (including the "task duration/attempt caps" wording below) for this
+project's managed workers; non-time bounds (attempt, identical-failure and
+tool-switch budgets, capacity, probes) are unchanged. A user-selected positive
+`AGENTFLOW_WORKER_TIMEOUT`/`AGENTFLOW_TASK_TIMEOUT` remains an honored opt-in.
+
+## Temporary Stage 9 repair admission (human, 2026-11-11)
+
+The human explicitly permits Developer and independent Tester launches on
+Devin `swe-2-max` during the approved AgentsFlower repair when Jev cannot
+confidently choose the effort. Record these launches as human exceptions,
+with the actual contract hash; do not fabricate Jev confidence or request IDs.
+The Conductor may use this exception at the routing admission boundary of the
+existing launcher. Keep its worktree preparation, access/model probes,
+limits, time bounds, exact-SHA independent review, gate and acceptance.
+This exception is confined to Stage 9 repair contracts and ends on completion.
+
 - Main branch: main.
 - Human language: Russian.
 - Team Mode is authorized; Single Mode is appropriate for a scoped maintenance task.

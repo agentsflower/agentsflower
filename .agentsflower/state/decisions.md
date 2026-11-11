@@ -1,5 +1,34 @@
 # Decision Log
 
+## 2026-11-11: Devin Orchestrator ownership of Stage 9 remainder and unlimited task time
+
+1. **Orchestrator ownership (human instruction, 2026-11-11):**
+   - The Devin native session `solid-aardvark` is the AgentsFlower Orchestrator
+     for all Stage 9 work that had not started; the releasing chat handed over
+     the timed-out T-225 as well. It claimed the tick heartbeat as `devin`.
+   - T-225 attempt 1 (session `mewing-writer`) timed out at the 3600s bound
+     after completing C-01..C-04 and starting C-05; its uncommitted draft is
+     preserved in its worktree and must be resumed in the same native session,
+     never discarded or re-surveyed.
+
+2. **Unlimited task time (human instruction, 2026-11-11):**
+   - "Remove task time limits entirely and resume T-225." Mandatory/default
+     per-attempt wall clock and cumulative task-duration caps are removed for
+     managed workers (implementation: T-227); a user-selected positive
+     `AGENTFLOW_WORKER_TIMEOUT`/`AGENTFLOW_TASK_TIMEOUT` stays an honored
+     opt-in. Ordinary operation/probe/network timeouts are unchanged.
+   - Rationale for sequencing: the old launcher always persists a bounded
+     `deadline` (watchdog fallback re-bounds records without one), so the
+     machinery lands first via T-227; T-225 then resumes under the updated
+     launcher with no deadline. Rejected alternatives: resuming under the old
+     launcher (bounded fallback would kill it), a bootstrap that fabricates a
+     far deadline ("merely increase the cap" is forbidden), folding the
+     machinery change into T-225's contract (unlimited would still be needed
+     before it landed).
+   - T-227 was assessed by Jev: devin swe-2-high (option confidence 1.00,
+     overall medium 0.57) - no human exception needed; the Stage 9 Devin-max
+     exception stays reserved for low-confidence assessments.
+
 ## 2026-10-24: Stage 7 Studio Local Web UI, Graft On-Demand Auto-Installation and Specialized Skills Ecosystem
 
 4. **Strict Conductor / Chat Boundary vs Autonomous Worker Execution:**

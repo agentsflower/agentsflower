@@ -1,5 +1,16 @@
 # Current Step
 
+2026-11-11 - Stage 9 repair in progress under the Devin Orchestrator session
+solid-aardvark (heartbeat `devin`). Main is 2.18.1 at a9df6e9. T-225 attempt 1
+timed out at the 3600s bound with its draft preserved (uncommitted, session
+mewing-writer); T-225 is `blocked` waiting on T-227. T-227 removes mandatory
+task time limits (unlimited default, bounded opt-in) per the human directive of
+2026-11-11 and is running on devin swe-2-high (Jev ok, no exception). Next:
+when T-227 is verified and accepted, resume T-225 attempt 2 in the SAME native
+session (`-r mewing-writer` via launch-scoped AGENTFLOW_DEVIN_ARGS) with no
+deadline; then independent exact-SHA Tester, gate, acceptance, Stage 9
+validation and release evidence. No push or external rollout authorized.
+
 2026-10-26 (T-183/T-184 done on main@434aed6 - conductor chat tools unblock + fresh-project resilience merged; ledger fully clean - new scope waits for the human):
 
 Earlier entry (2026-10-26, T-181/T-182 done on main@4778dfa - universal install auto-git-init merged):

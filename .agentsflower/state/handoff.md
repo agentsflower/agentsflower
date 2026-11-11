@@ -1,5 +1,103 @@
 # Session Handoff
 
+## Compact continuation checkpoint - 2026-11-11 (Devin Orchestrator, solid-aardvark)
+
+- Orchestrator ownership moved to this Devin native session per the human's
+  explicit instruction of 2026-11-11 ("Remove task time limits entirely and
+  resume T-225"). Heartbeat claimed as `devin`. The chat is out of the loop.
+- Main: a9df6e9, version 2.18.1. Only T-212 is accepted on Stage 9 so far.
+- T-225 attempt 1: `error`, `stopReason: timeout` at the 3600s bound
+  (11:04:32Z), exit 1, pid 20572 gone. Recovery record captured: worktree
+  E:/Projects/AgentFlow/worktrees/t-225-complete-runtime-and-distribution-repair
+  holds ~30 modified files uncommitted (C-01..C-04 done, mid C-05). Ledger:
+  `blocked` waiting on T-227. Its native session `mewing-writer` must be
+  resumed (launch-scoped `AGENTFLOW_DEVIN_ARGS="-r mewing-writer"`), work and
+  history preserved - never discarded, never a fresh survey.
+- UNLIMITED TIME: the human directive removes mandatory/default per-attempt
+  and cumulative task time limits (T-227 implements: unlimited default,
+  user-selected positive env bound stays an opt-in). The continued T-225
+  attempt must have NO deadline. project-rules.md carries the directive.
+- T-227 (developer, devin swe-2-high, Jev medium 0.57 - no exception needed):
+  attempt 1 running, pid 89488, worktree
+  E:/Projects/AgentFlow/worktrees/t-227-remove-task-time-limits.
+- Next sequence: T-227 completes -> new exact-SHA tester (T-228) -> accept
+  both -> resume T-225 attempt 2 under the updated launcher with no deadline
+  -> independent Tester on its final SHA -> gate + accept -> Stage 9
+  validation + release evidence. Do not reactivate cancelled T-226.
+- Unsandboxed execution via require_escalated works. The scoped human-exception
+  launcher stays available: .agentsflower/tasks/.runtime/stage9-human-launch.py
+  (Stage 9 devin swe-2-max only) for any low-confidence Jev assessment.
+- No push/tag/publication/deploy/other-project rollout is authorized.
+- scan_checks.py: unexpected untracked file at repo root - owner/purpose
+  unknown; do not touch.
+
+## 2026-11-11 - Stage 9 completion running on Devin max
+
+- Latest human instruction: appoint a Devin session as AgentsFlower
+  Orchestrator for unstarted work. This chat finishes the already-started
+  T-225 attempt. See docs/stage9-orchestration-handoff.md. Native Devin
+  Orchestrator session `solid-aardvark` acknowledged ownership and exited 0
+  in its assignment-only turn. Its receipt is
+  `.runtime/devin-stage9-assignment.json` (assigned_waiting_for_handoff).
+  Resume THIS Orchestrator session after T-225's terminal result. It owns all
+  unstarted reviews, successors and final validation; this chat launches no
+  further new repair tasks. T-225 stays under current chat control meanwhile.
+- Human explicitly authorized a temporary Stage 9 human routing exception on
+  Devin swe-2-max if Jev cannot confidently choose effort. The user also
+  clarified that repair need not wait for the background Orchestrator.
+  Use the existing launcher's other checks and record the real human source.
+- Human approved the repair pool. Local `main@68f1877` is 2.18.0. The human
+  confirmed `agentsflower/agentsflower` default `main@f2a0652` (2.17.0) from
+  ordinary PowerShell.
+- The real T-210 Jev assessment refused admission because effort confidence
+  was 0.34. T-212 is the narrow installer entry guard extracted from T-210.
+  It is approved and passed gate preflight. T-210 now depends on T-212 and
+  needs reassessment on its updated contract. T-211 still depends on T-210.
+- All 12 Developer contracts, T-210 through T-221, are approved and parse.
+  T-212 attempt 1 on Devin exited 0. Its Result says completed on
+  `f8ba5d6df87a28095c5e57aefd0a21b2ab834153`; the ledger is at review.
+  Developer reported 21 focused tests passed and a green whole suite.
+- T-222 is the independent Tester for that exact SHA. It is ready and passed
+  preflight. A live Orchestrator heartbeat was not present during the check.
+- T-222 independently passed and was accepted. T-212 passed done/verify and
+  integrated checks and merged at `a9df6e9` (2.18.1), with branch cleanup.
+- Unsandboxed tool execution is now available through approval review. It
+  successfully ran assessment, launch and acceptance without user shell work.
+- T-223 consolidates the rest of the pool; superseded contracts are cancelled
+  with explicit links and are preserved. A real Jev assessment recommended
+  swe-2-max but effort confidence was 0.44. Its managed launch used the human
+  exception at the admission boundary and recorded source human-exception.
+  Other launcher checks were unchanged. Attempt 1 timed out after 40 minutes.
+- T-223 is rejected with successors T-224 and T-225. Its eight modified files
+  are intact; a binary patch snapshot is in `.runtime/T-223.attempt-1-preserved.patch`.
+  The log shows repeated broad rediscovery before writing code. T-224 therefore
+  starts with focused tests and completes the preserved core edits; T-225 owns
+  the remaining runtime/distribution modules. Branch renamed to
+  `t-224-finish-preserved-core-repair`; worktree path remains the old T-223 path.
+- T-224 attempt 1 identified focused-test failures but then repeatedly read
+  files without changing the draft. It was stopped explicitly, preserving all
+  work. Attempt 2 resumes the SAME native session `accessible-persimmon` via
+  a launch-scoped --resume flag, after updating the contract with the exact
+  failure list and selected-option confidence regression. The recorded user
+  exception and all other launcher checks apply. No draft reset or cleanup.
+- Native Devin session for T-224 is `accessible-persimmon` (list in the
+  preserved worktree); the earlier T-223 session was `exultant-drink`.
+  Resume only the same task's native session after verified stop if required.
+- Reviewer focus: reproduce a VALID Jev response choosing option A at 0.99
+  while policy selects option B at 0.01. Checking incoherence of Jev's own
+  choice alone does not fix confidence of the different policy-selected option.
+- T-224 attempt 2 completed on 7944218324648739e95815dad477e4ad78735f9b.
+  It was NOT accepted: its full suite had a watchdog failure, and its 2%
+  selection cutoff misses valid 2%/4% policy-selected candidates (planning
+  remained uncorrected). The ledger records rejection with successor T-225.
+- T-225 attempt 1 is running on Devin max, with a launch-scoped 3600-second
+  deadline for the remaining implementation plus package/MCP/full checks.
+  Its native Devin session is `mewing-writer` in the T-225 worktree.
+  It starts by cherry-picking 7944218 without committing, preserves all core
+  work, and explicitly fixes watchdog and the general confidence case.
+- Next: independent fresh-session Tester on T-225's exact final SHA, then
+  gate and acceptance. No push, tags, external rollout or deployment authorized.
+
 As of: 2026-10-26 ~10:30Z, main@434aed6 (T-183 merge; ledger fully clean).
 
 Background session devin-background, ~09:57-10:30Z: resolved the tick need

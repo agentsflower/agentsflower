@@ -562,3 +562,5 @@ Ended: ledger fully clean, tick.json no needs/waits, main@abbc306.
 - tick run mechanically accepted T-184 (tester, nothing to merge) then T-183 (verify PASS, trial merge clean, merged at 434aed6, worktree and branch removed).
 
 Ended: ledger fully clean, tick.json no needs/waits, main@434aed6.
+
+2026-11-11 orchestrator (devin, solid-aardvark): took ownership of Stage 9 remainder per human directive 'remove task time limits entirely and resume T-225'. T-225 attempt 1 confirmed error/timeout at 3600s (draft preserved, ~30 files, C-01..C-04 done); ledger -> blocked pending T-227. Wrote T-227 (remove mandatory task time limits; unlimited default + bounded opt-in), Jev assessed devin swe-2-high (medium 0.57, no exception), launched attempt 1 pid 89488. Next: tester T-228 on its SHA, accept, resume T-225 in session mewing-writer with no deadline.
