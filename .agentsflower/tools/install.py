@@ -33,8 +33,10 @@ What it writes (protocol section "Installing or updating AgentFlow"):
 Safety: it deletes nothing; it refuses a target that is not the root of a git work tree (the tools need git, and a
 folder that merely sits inside a larger repository, such as a home folder under git, is almost always a mistake);
 it refuses to
-install over an existing `.agentflow/` without --update; --update refuses while a template-owned file it would
-replace has uncommitted changes. Files the project added inside `.agentflow/` are kept and listed.
+install over an existing `.agentsflower/` or a legacy `.agentflow/` without --update, and it refuses a target
+that holds both layouts - all before Git initialization, project registration or any file write; --update refuses
+while a template-owned file it would replace has uncommitted changes. Files the project added inside
+`.agentsflower/` are kept and listed.
 
 Optional MCP client configuration (explicit `--mcp`, never implicit): merges an `agentflow` server entry into the
 client's project config - `.mcp.json` for Claude Code (`--mcp-client claude`, default) or `.cursor/mcp.json` for
@@ -245,6 +247,15 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
         raise SystemExit(f"STOP: {target} is not a folder")
     if target == TEMPLATE_FLOW.parent:
         raise SystemExit("STOP: the target is the template itself")
+    canonical = (target / ".agentsflower" / "docs" / "ai-handoff-protocol.md").exists()
+    legacy = (target / ".agentflow" / "docs" / "ai-handoff-protocol.md").exists()
+    if canonical and legacy:
+        raise SystemExit(f"STOP: {target} holds both .agentsflower/ and .agentflow/ installations; the "
+                         "installer cannot tell which layout is authoritative, so it changed nothing. Remove "
+                         "one directory (or finish the migration by hand), then run again.")
+    if legacy and not update:
+        raise SystemExit(f"STOP: {target / '.agentflow'} already holds an AgentFlow installation; run again "
+                         "with --update")
     ws_file = target / ".agentsflower" / "workspace.json"
     if not ws_file.exists() and (target / ".agentflow" / "workspace.json").exists():
         ws_file = target / ".agentflow" / "workspace.json"

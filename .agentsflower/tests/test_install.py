@@ -230,6 +230,46 @@ class InstallTests(unittest.TestCase):
             self.run_install()
         self.assertIn("root layout", str(stop.exception))
 
+    def test_legacy_only_layout_refuses_plain_install(self):
+        """G-01: a valid legacy .agentflow installation without .agentsflower refuses a
+        plain install - an update is required - and nothing is written."""
+        legacy = self.repo / ".agentflow" / "docs"
+        legacy.mkdir(parents=True)
+        (legacy / "ai-handoff-protocol.md").write_text("legacy\n", encoding="utf-8")
+        before = sorted(p.relative_to(self.repo).as_posix() for p in self.repo.rglob("*") if ".git" not in p.parts)
+        with self.assertRaises(SystemExit) as stop:
+            self.run_install()
+        self.assertIn("--update", str(stop.exception))
+        after = sorted(p.relative_to(self.repo).as_posix() for p in self.repo.rglob("*") if ".git" not in p.parts)
+        self.assertEqual(before, after)
+
+    def test_both_layouts_refuse_update_before_git_init_and_registration(self):
+        """G-02: a target holding both .agentsflower/ and .agentflow/ installations refuses
+        --update, naming both directories, before Git initialization and project
+        registration - also with --git-init - and nothing is written."""
+        for d in (".agentsflower", ".agentflow"):
+            dd = self.repo / d / "docs"
+            dd.mkdir(parents=True)
+            (dd / "ai-handoff-protocol.md").write_text(f"{d}\n", encoding="utf-8")
+        before = sorted(p.relative_to(self.repo).as_posix() for p in self.repo.rglob("*") if ".git" not in p.parts)
+        with self.assertRaises(SystemExit) as stop:
+            self.run_install(update=True)
+        self.assertIn(".agentsflower", str(stop.exception))
+        self.assertIn(".agentflow", str(stop.exception))
+        after = sorted(p.relative_to(self.repo).as_posix() for p in self.repo.rglob("*") if ".git" not in p.parts)
+        self.assertEqual(before, after)
+        plain = Path(self.tmp.name) / "both"  # both layouts, not a repository at all
+        for d in (".agentsflower", ".agentflow"):
+            dd = plain / d / "docs"
+            dd.mkdir(parents=True)
+            (dd / "ai-handoff-protocol.md").write_text("x\n", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                install.install(plain, True, False, git_init=True)
+        self.assertFalse((plain / ".git").exists(), "the refusal precedes git init")
+        self.assertFalse((Path(self.tmp.name) / "registry.lock").exists(),
+                         "the refusal precedes project registration")
+
     def test_git_init_installs_into_a_plain_folder(self):
         """--git-init without --workspace: a folder that is not a git work tree gets
         its repository, the template files, and an initial commit with a valid HEAD."""

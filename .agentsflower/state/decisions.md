@@ -706,3 +706,14 @@ The wheel/sdist and install.py --update provably carry the roadmap dashboard ass
 - Backward compatibility preserved: existing `.agentflow/` project installations are detected and supported/upgraded transparently by `install.py`.
 - T-116 Graft codebase knowledge graph spike accepted on commit 9fcc34e. Full specification `.agentsflower/docs/graft-integration-spec.md` details Tree-sitter AST integration, measured 67–89% token savings, zero-runtime-dependency sidecar strategy, and worktree isolation via external directory graph placement.
 
+
+## 2026-11-11: T-212 (2.18.1) installer refuses ambiguous layouts before any write
+
+`install.py` gained two entry guards, placed before Git initialization, project
+registration and file writes: a plain install on a legacy-only `.agentflow/`
+installation is refused (an update is required) and any install/update on a
+target holding both `.agentsflower/` and `.agentflow/` is refused, naming both
+directories. Previously a plain install on a legacy project silently created a
+parallel `.agentsflower/` next to `.agentflow/`, producing exactly the ambiguous
+dual layout. The legacy migration itself stays in T-210; until it lands,
+`--update` on a legacy-only project keeps updating `.agentflow/` in place.
