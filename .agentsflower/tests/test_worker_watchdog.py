@@ -1,8 +1,10 @@
 """The external worker-deadline watchdog (T-072; repairs the missed deadlines T-040 exposed):
-an invalid/zero AGENTFLOW_WORKER_TIMEOUT keeps a positive default, the launch persists the
-resolved bound and its absolute deadline, and `run_task.py --watchdog` stops overdue non-manual
-attempts under the same identity guards as --stop - classified 'timeout' with the watchdog
-recorded as initiator. Manual and unexpired attempts stay untouched; it never relaunches.
+a managed attempt is unbounded by default (missing, invalid or `0` AGENTFLOW_WORKER_TIMEOUT
+spells unlimited; workerTimeout/deadline persist null), a positive bound is enforced by the
+launch-persisted deadline, and `run_task.py --watchdog` stops overdue non-manual attempts under
+the same identity guards as --stop - classified 'timeout' with the watchdog recorded as
+initiator - while a deadline-less attempt is reported and skipped and a legacy record keeps its
+bounded fallback. Manual and unexpired attempts stay untouched; it never relaunches.
 Disposable repositories, fake workers, no real model calls."""
 import json
 import os
@@ -118,32 +120,100 @@ class WorkerWatchdogTests(unittest.TestCase):
             time.sleep(0.2)
         self.assertFalse(run_task.alive(pid), f"pid {pid} is still alive")
 
-    # --- W-01: a positive bound survives bad input; resolved timeout and deadline are persisted ----------
-    def test_invalid_or_zero_worker_timeout_keeps_the_positive_default(self):
-        """W-01: a missing, non-numeric, zero or negative AGENTFLOW_WORKER_TIMEOUT falls back to the
-        positive default - a managed worker is never unbounded."""
+    # --- W-01: unbounded is the default; a positive bound is an opt-in, persisted end to end --------------
+    def test_worker_bound_is_unbounded_by_default_and_zero_is_the_spelling(self):
+        """W-01: missing, non-numeric, zero or negative AGENTFLOW_WORKER_TIMEOUT resolves no bound
+        (None) - unbounded is the default and `0` the documented unlimited spelling; a positive
+        value bounds the attempt."""
         att = {"startedAt": past(0)}
         for raw in (None, "0", "-60", "abc", "10x"):
             with self.subTest(raw=raw), \
                     patch.dict(os.environ, {} if raw is None else {"AGENTFLOW_WORKER_TIMEOUT": raw},
                                clear=True):
                 self.assertEqual(run_task.worker_bound({}, att),
-                                 (run_task.WORKER_TIMEOUT, "AGENTFLOW_WORKER_TIMEOUT"), raw)
+                                 (None, "AGENTFLOW_WORKER_TIMEOUT"), raw)
         with patch.dict(os.environ, {"AGENTFLOW_WORKER_TIMEOUT": "45"}, clear=True):
             self.assertEqual(run_task.worker_bound({}, att), (45, "AGENTFLOW_WORKER_TIMEOUT"))
 
+    def test_task_timeout_clamps_the_attempt_and_zero_disables_it(self):
+        """W-01: a positive AGENTFLOW_TASK_TIMEOUT caps cumulative duration from attempt 1's start -
+        its remainder clamps the attempt's own bound and an exhausted budget refuses the launch;
+        `0` or an invalid value disables the cap consistently (unbounded)."""
+        att = {"startedAt": past(0)}
+        rt = {"attempts": [{"startedAt": past(100)}]}
+        with patch.dict(os.environ, {"AGENTFLOW_WORKER_TIMEOUT": "45",
+                                     "AGENTFLOW_TASK_TIMEOUT": "130"}, clear=True):
+            timeout, bound = run_task.worker_bound(rt, att)
+            self.assertEqual(bound, "AGENTFLOW_TASK_TIMEOUT")
+            self.assertLessEqual(timeout, 30)
+        with patch.dict(os.environ, {"AGENTFLOW_TASK_TIMEOUT": "60"}, clear=True):
+            with self.assertRaisesRegex(run_task.LaunchError, "duration budget"):
+                run_task.worker_bound(rt, att)
+        for raw in (None, "0", "abc"):
+            with self.subTest(raw=raw), \
+                    patch.dict(os.environ,
+                               {"AGENTFLOW_WORKER_TIMEOUT": "45",
+                                **({} if raw is None else {"AGENTFLOW_TASK_TIMEOUT": raw})},
+                               clear=True):
+                self.assertEqual(run_task.worker_bound(rt, att), (45, "AGENTFLOW_WORKER_TIMEOUT"))
+
     def test_launch_persists_the_resolved_timeout_and_deadline(self):
-        """W-01: the attempt record carries the resolved bound and the absolute deadline the
+        """W-01: a bounded attempt record carries the resolved bound and the absolute deadline the
         watchdog later enforces - measured from the attempt's own start."""
         self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0',
                         'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
-        r = self.launch("T-001", "devin", env={"AGENTFLOW_WORKER_TIMEOUT": "not-a-number"})
+        r = self.launch("T-001", "devin", env={"AGENTFLOW_WORKER_TIMEOUT": "45"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         a = self.wait_state("exited")
-        self.assertEqual(a["workerTimeout"], run_task.WORKER_TIMEOUT)
+        self.assertEqual(a["workerTimeout"], 45)
         deadline = datetime.strptime(a["deadline"], TS).replace(tzinfo=timezone.utc)
         started = datetime.strptime(a["startedAt"], TS).replace(tzinfo=timezone.utc)
-        self.assertEqual((deadline - started).total_seconds(), run_task.WORKER_TIMEOUT)
+        self.assertEqual((deadline - started).total_seconds(), 45)
+
+    def test_launch_persists_null_bound_for_an_unbounded_attempt(self):
+        """W-01: with no bound configured the attempt persists the documented unlimited encoding -
+        workerTimeout/deadline present and null, never a fabricated bound."""
+        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+        r = self.launch("T-001", "devin")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        a = self.wait_state("exited")
+        self.assertIn("workerTimeout", a)
+        self.assertIn("deadline", a)
+        self.assertIsNone(a["workerTimeout"])
+        self.assertIsNone(a["deadline"])
+        self.assertTrue(run_task.attempt_unbounded(a))
+
+    def test_worker_passes_no_timeout_to_the_tool_when_unbounded(self):
+        """cmd_worker honors the resolved bound: unbounded (default) -> run_logged gets timeout
+        None and the tool waits with no wall clock; a configured bound passes its seconds."""
+        log = Path(self.tmp.name) / "w.log"
+        log.write_text("", encoding="utf-8")
+        att = {"n": 1, "taskId": "T-001", "tool": "devin", "manual": False,
+               "status": "running", "startedAt": past(0), "log": str(log),
+               "workdir": str(self.wt)}
+        seen = {}
+
+        def fake_gate(cmd, tid, more=()):
+            return {"violations": []} if cmd == "endcheck" else {
+                "id": "T-001", "role": "developer", "workdir": str(self.wt), "checkouts": [],
+                "setup": [], "env": {}, "target": "local", "prompt": "p", "model": None,
+                "effort": None, "resume": None}
+
+        def fake_run(argv, lg, cwd, env, timeout=None, on_spawn=None):
+            seen["timeout"] = timeout
+            return 0, False
+
+        for env, want in (({}, None), ({"AGENTFLOW_WORKER_TIMEOUT": "45"}, 45)):
+            with self.subTest(want=want), \
+                    patch.dict(os.environ, env, clear=True), \
+                    patch.object(run_task, "RT_DIR", self.rt_dir), \
+                    patch.object(run_task, "invoke_gate", side_effect=fake_gate), \
+                    patch.object(run_task.power_guard, "acquire", return_value=(False, "mock")), \
+                    patch.object(run_task, "run_logged", side_effect=fake_run):
+                self.seed("T-001", dict(att))
+                self.assertEqual(run_task.cmd_worker("T-001", "devin"), 0)
+                self.assertEqual(seen["timeout"], want)
 
     # --- W-02: the watchdog stops overdue workers; manual and unexpired attempts stay untouched ---------
     def test_watchdog_stops_an_overdue_worker_and_records_who(self):
@@ -176,14 +246,15 @@ class WorkerWatchdogTests(unittest.TestCase):
                 f"open({str(child)!r},'w').write(str(c.pid));time.sleep(120)\"")
         self.fake_devin('if "%~1"=="auth" exit /b 0\r\n' + body + " %*",
                         'if [ "$1" = "auth" ]; then exit 0; fi\n' + body + ' "$@"')
-        r = self.launch("T-001", "devin")   # the default bound: the worker itself is far from timing out
+        r = self.launch("T-001", "devin")   # unbounded by default: the worker itself never times out
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         wait = time.monotonic() + 30
         while time.monotonic() < wait and not child.exists():
             time.sleep(0.2)
         self.assertTrue(child.exists(), "fake worker did not start its descendant")
         rt = json.loads(self.rt_file.read_text(encoding="utf-8-sig"))
-        rt["attempts"][-1]["deadline"] = past(1)   # the persisted clock ran out
+        rt["attempts"][-1]["workerTimeout"] = 45   # a bounded record's persisted clock ran out
+        rt["attempts"][-1]["deadline"] = past(1)
         self.rt_file.write_text(json.dumps(rt), encoding="utf-8")
         r = self.launch("T-001", "--watchdog")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -198,6 +269,23 @@ class WorkerWatchdogTests(unittest.TestCase):
         self.assertFalse(run_task.alive(child_pid), "managed descendant survived the watchdog")
         reg = Path(self.env["AGENTFLOW_MACHINE_STATE_DIR"]) / "registry.json"
         self.assertEqual(json.loads(reg.read_text())["leases"], [])  # the lease was released
+
+    def test_watchdog_reports_and_skips_an_unbounded_attempt(self):
+        """A running attempt this version recorded unbounded (workerTimeout/deadline null) is
+        reported and skipped - the watchdog enforces a recorded deadline only, and the worker
+        keeps running and stays 'running'."""
+        live = self.sleeper()
+        start = run_task.pid_start(live.pid)
+        if start is None:
+            self.skipTest("process start identity is not measurable on this platform")
+        self.seed("T-001", {"n": 1, "tool": "devin", "manual": False, "status": "running",
+                            "pid": live.pid, "pidStart": start, "taskId": "T-001",
+                            "startedAt": past(7200), "workerTimeout": None, "deadline": None})
+        r = self.launch("T-001", "--watchdog")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("unbounded", r.stdout + r.stderr)
+        self.assertEqual(self.attempt()["status"], "running")
+        self.assertTrue(run_task.alive(live.pid), "a deadline-less worker was stopped")
 
     def test_watchdog_leaves_manual_and_unexpired_attempts_alone(self):
         """W-02: a -Manual attempt stays untouched even past a deadline (the human's own session
@@ -223,8 +311,9 @@ class WorkerWatchdogTests(unittest.TestCase):
                          "the watchdog must never create an attempt")
 
     def test_watchdog_legacy_attempt_gets_a_bounded_fallback_deadline(self):
-        """W-02: attempts recorded before `deadline` existed are still bounded - their clock is
-        startedAt + the resolved worker timeout, never 'no deadline'."""
+        """W-02: attempts recorded before `workerTimeout`/`deadline` existed are still bounded -
+        their clock is startedAt + the resolved worker timeout, never 'no deadline'. The new
+        unlimited spelling `0` does not unbound an old record either."""
         p = self.sleeper()
         start = run_task.pid_start(p.pid)
         if start is None:
@@ -232,7 +321,7 @@ class WorkerWatchdogTests(unittest.TestCase):
         self.seed("T-001", {"n": 1, "tool": "devin", "manual": False, "status": "running",
                             "pid": p.pid, "pidStart": start, "taskId": "T-001",
                             "startedAt": past(run_task.WORKER_TIMEOUT + 60)})   # no deadline field
-        r = self.launch("T-001", "--watchdog")
+        r = self.launch("T-001", "--watchdog", env={"AGENTFLOW_WORKER_TIMEOUT": "0"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         a = self.attempt()
         self.assertEqual((a["status"], a["stopReason"]), ("error", "timeout"))
