@@ -85,7 +85,7 @@ class MissingSdkTests(unittest.TestCase):
                 contextlib.redirect_stderr(err):
             code = mcp_server.main([])
         self.assertEqual(code, 2)
-        self.assertIn("agentflow-sdlc[mcp]", err.getvalue())
+        self.assertIn("agentsflower-sdlc[mcp]", err.getvalue())
 
 
 @unittest.skipUnless(HAVE_SDK, "optional mcp SDK not installed in this interpreter")
@@ -101,6 +101,21 @@ class ServerSurfaceTests(unittest.TestCase):
     def test_opt_in_adds_accept(self):
         self.assertIn("agentflow_accept_task",
                       self.names(mcp_server.build_server(enable_orchestrator=True)))
+
+    def test_default_surface_has_no_graft(self):
+        names = self.names(mcp_server.build_server())
+        for name in ("graft_query", "graft_impact", "graft_symbols"):
+            self.assertNotIn(name, names)
+
+    def test_graft_opt_in_adds_read_only_graft_tools(self):
+        """--enable-graft-tools must actually expose the graft tools it advertises,
+        all read-only (they query the code graph, they never mutate)."""
+        tools = {t.name: t for t in
+                 mcp_server.build_server(enable_graft=True)._tool_manager.list_tools()}
+        for name in ("graft_query", "graft_impact", "graft_symbols"):
+            self.assertIn(name, tools)
+            self.assertTrue(tools[name].annotations.read_only_hint, name)
+        self.assertNotIn("agentflow_accept_task", tools)
 
     def test_annotations_do_not_mark_gate_read_only(self):
         tools = {t.name: t for t in mcp_server.build_server()._tool_manager.list_tools()}

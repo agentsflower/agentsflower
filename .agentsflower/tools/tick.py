@@ -1,14 +1,14 @@
 """One mechanical step of orchestration, without a language model; plus the orchestrator heartbeat and tool limits.
 
-  python .agentflow/tools/tick.py run [--dry-run] [--even-if-live]   act on every open task once; writes tick.json
-  python .agentflow/tools/tick.py heartbeat --holder <name>   claim or refresh orchestration (exit 1: someone else holds it)
-  python .agentflow/tools/tick.py release [--holder <name>]   the Orchestrator ends its session cleanly
-  python .agentflow/tools/tick.py status                      live Orchestrator and limited tools; exit 0 live, 1 not
-  python .agentflow/tools/tick.py next-orchestrator           first orchestrator tool that is not limited ('' if none)
-  python .agentflow/tools/tick.py limit <tool> "<message>" [--group g]    record a usage limit from a tool's own message
-  python .agentflow/tools/tick.py limit-migrate <tool> <group>            move a tool-wide hold under '<tool>:<group>'
+  python .agentsflower/tools/tick.py run [--dry-run] [--even-if-live]   act on every open task once; writes tick.json
+  python .agentsflower/tools/tick.py heartbeat --holder <name>   claim or refresh orchestration (exit 1: someone else holds it)
+  python .agentsflower/tools/tick.py release [--holder <name>]   the Orchestrator ends its session cleanly
+  python .agentsflower/tools/tick.py status                      live Orchestrator and limited tools; exit 0 live, 1 not
+  python .agentsflower/tools/tick.py next-orchestrator           first orchestrator tool that is not limited ('' if none)
+  python .agentsflower/tools/tick.py limit <tool> "<message>" [--group g]    record a usage limit from a tool's own message
+  python .agentsflower/tools/tick.py limit-migrate <tool> <group>            move a tool-wide hold under '<tool>:<group>'
 
-Rules: .agentflow/docs/ai-handoff-protocol.md, section "Autonomous orchestration". `run` does by itself only what
+Rules: .agentsflower/docs/ai-handoff-protocol.md, section "Autonomous orchestration". `run` does by itself only what
 needs no judgment: accept a tester whose Verdict is pass, accept a developer whose tester is done or whose independent
 check is none, launch a ready task whose dependencies are done and whose tool is not limited. Everything else becomes
 a "need" in tick.json for an Orchestrator session. Acceptance and launch go through accept.py and run-task.ps1, so
@@ -485,8 +485,16 @@ def decide(rows, at=None):
             elif (t["independent"] or "").lower().startswith("none"):
                 out.append((tid, "accept", "developer, no independent check"))
             elif testers := testers_of(tid, rows):
-                if any(s == "done" for _, s in testers):
-                    out.append((tid, "accept", "developer, its tester is done"))
+                # acceptance is bound to the exact change: only a tester that passed on this
+                # task's current Result Change SHA closes the independent check.
+                change = gate.parse_shas(gate.result_field(t, "Change"), t["repos"])
+                want = (tid, gate.sha_text(gate.full_shas(change))) if change else None
+                passed = [k for k, s in testers if s == "done" and want and gate._verifies(k) == want]
+                if passed:
+                    out.append((tid, "accept", "developer, its tester passed on this change"))
+                elif any(s == "done" for _, s in testers):
+                    out.append((tid, "need", f"its tester is done but not on this change "
+                                             f"({want[1] if want else 'no Change SHA'}): a fresh independent review is required"))
                 else:
                     out.append((tid, "wait", f"its tester {', '.join(k for k, _ in testers)} is not done"))
             else:
@@ -540,8 +548,21 @@ def do_launch(tid, tool, grant=None):
     return True, tool  # the launcher owns the transition, including direct/manual starts
 
 
-def use_backup(tid, current_tool):
-    """Switch one unstarted ready task to Jev's saved backup when the primary has no slot."""
+def launch_class(msg):
+    """The launcher's refusal class from its `launch-class:` marker; older output is matched by the
+    capacity-wait phrases it used to print. Anything else is a plain launch refusal."""
+    m = re.search(r"launch-class: ([a-z-]+)", msg or "")
+    if m:
+        return m.group(1)
+    if "running session(s) on this machine" in msg or "machine capacity wait:" in msg:
+        return "capacity"
+    return "launch"
+
+
+def use_backup(tid, current_tool, probe=None):
+    """Switch one unstarted ready task to Jev's saved backup when the primary cannot start. The backup is
+    used only when it is admissible (the recorded requirement's own assessment), unheld (no live limit and
+    a free slot) and passes its own resource probe - the same check the launch itself performs."""
     if gate.last_attempt(tid):
         return False, "task has an attempt; its header cannot be changed"
     task = gate.parse(tid)
@@ -558,6 +579,10 @@ def use_backup(tid, current_tool):
     group = tool_group(backup, model)
     if limited(backup, group) or not machine_capacity.has_capacity(backup, FLOW_ROOT.parent, group=group):
         return False, f"backup {backup} has no free slot"
+    try:
+        (probe or run_task.resource_check)(backup, model, effort)
+    except run_task.LaunchError as e:
+        return False, f"backup {backup} failed its own probe: {e}"
     route.set_header(path, backup, model, effort)
     code, output = py(TOOLS / "ledger.py", "set", tid, "--tool", backup)
     if code:
@@ -612,7 +637,8 @@ def run(dry=False, even_if_live=False, accept=do_accept, launch=do_launch):
                     ok, msg = accept(tid)
                     (acted if ok else failed).append({"task": tid, "action": "accept", "detail": msg if ok else f"accept stopped: {msg}"})
                 rows = gate.ledger_rows()
-            if os.environ.get("AGENTFLOW_BACKUP_ROUTING", "on") == "on":
+            backup_on = os.environ.get("AGENTFLOW_BACKUP_ROUTING", "on") == "on"
+            if backup_on:
                 for tid, row in rows.items():
                     if row.get("Status") != "ready":
                         continue
@@ -630,23 +656,53 @@ def run(dry=False, even_if_live=False, accept=do_accept, launch=do_launch):
             launches = [(tid, tool) for tid, action, tool in decide(rows) if action == "launch"]
             if dispatch_mode == "active":
                 dispatch.register(FLOW_ROOT.parent, launches)
+            def launch_once(tid, tool):
+                """One launch under a shared-dispatch grant when active. (ok, msg, wait_reason)."""
+                grant = None
+                if dispatch_mode == "active":
+                    grant, reason = dispatch.request(FLOW_ROOT.parent, tid, tool)
+                    if not grant:
+                        return None, None, reason
+                try:
+                    ok, msg = launch(tid, tool, grant) if grant else launch(tid, tool)
+                finally:
+                    if grant:
+                        dispatch.release(grant)
+                return ok, msg, None
+
             for tid, a, tool in decide(rows):
-                if a == "launch":
-                    grant = None
-                    if dispatch_mode == "active":
-                        grant, reason = dispatch.request(FLOW_ROOT.parent, tid, tool)
-                        if not grant:
-                            busy.append({"task": tid, "detail": reason})
-                            continue
-                    try:
-                        ok, msg = launch(tid, tool, grant) if grant else launch(tid, tool)
-                    finally:
-                        if grant:
-                            dispatch.release(grant)
-                    if not ok and ("running session(s) on this machine" in msg or "machine capacity wait:" in msg):
-                        busy.append({"task": tid, "detail": f"{tool} has no free slot (project rule parallel)"})
+                if a != "launch":
+                    continue
+                ok, msg, wait = launch_once(tid, tool)
+                if wait:
+                    busy.append({"task": tid, "detail": wait})
+                    continue
+                if ok:
+                    acted.append({"task": tid, "action": "launch", "detail": msg})
+                    continue
+                kind = launch_class(msg)
+                if kind == "capacity":
+                    busy.append({"task": tid, "detail": f"{tool} has no free slot (project rule parallel)"})
+                    continue
+                # a refused backend is not a slot wait: an assessed, adequate, unheld backup that passes
+                # its own probe takes over; without one the task records why it cannot start
+                if backup_on and kind in ("denied", "hold", "unavailable"):
+                    switched, detail = use_backup(tid, tool)
+                    if switched:
+                        acted.append({"task": tid, "action": "backup", "detail": f"{tool} -> {detail}"})
+                        ok2, msg2, wait2 = launch_once(tid, detail)
+                        if wait2:
+                            busy.append({"task": tid, "detail": f"backup {detail}: {wait2}"})
+                        elif ok2:
+                            acted.append({"task": tid, "action": "launch", "detail": msg2})
+                        else:
+                            failed.append({"task": tid, "action": "launch",
+                                           "detail": f"backup {detail} refused: {msg2}"})
                         continue
-                    (acted if ok else failed).append({"task": tid, "action": "launch", "detail": msg if ok else f"launch refused: {msg}"})
+                    failed.append({"task": tid, "action": "launch",
+                                   "detail": f"launch refused ({kind}): {msg}; no usable backup: {detail}"})
+                    continue
+                failed.append({"task": tid, "action": "launch", "detail": f"launch refused: {msg}"})
             rows = gate.ledger_rows()
         plan = decide(rows)
         failed_ids = {f["task"] for f in failed}

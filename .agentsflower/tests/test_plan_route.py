@@ -45,7 +45,8 @@ class PlanningRouteTests(unittest.TestCase):
             return {"option": {"choice": "codex", "confidence": 0.95,
                                "probabilities": {"codex": 1.0}},
                     "effort": {"choice": "low", "confidence": 0.9},
-                    "complexity": {"score": 0.4, "confidence": 0.9}}, {"model": "jev-1.13.0"}
+                    "complexity": {"score": 0.4, "confidence": 0.9}}, \
+                {"model": "jev-1.13.0", "requestId": "req-plan-kind"}
 
         with patch.object(plan_route.route, "cli_usable", return_value=True):
             result = plan_route.recommend("Plan the migration", config, asker=fake, kind="dispatch")
@@ -57,6 +58,29 @@ class PlanningRouteTests(unittest.TestCase):
             result = plan_route.recommend("Plan the migration", config, asker=fake)
         self.assertEqual(result["kind"], "plan")
         self.assertNotIn("dispatch", str(calls[1][1]["effort"]["instructions"]))
+
+    def test_a_divergent_pick_never_borrows_the_top_answers_confidence(self):
+        """T-225 C-07: the planning recommendation follows the same rule as route.py - at 1%, 2%
+        or 4% a policy-preferred candidate that is not Jev's pick lands in the medium band; the
+        reported option confidence priced a different answer and must not be borrowed."""
+        config = {"policy": "prefer devin", "prefer": ["devin"], "options": {
+            "codex": {"tool": "codex", "model": "gpt-6.1-sol", "efforts": ["medium", "high"]},
+            "devin": {"tool": "devin", "model_by_effort": {"medium": "swe-2-medium", "high": "swe-2-high"}}}}
+        for top, sel, jev_conf in ((0.99, 0.01, 0.98), (0.98, 0.02, 0.96), (0.96, 0.04, 0.92)):
+            with self.subTest(selected_probability=sel):
+                def fake(state, questions, key, model):
+                    return {"option": {"choice": "codex", "confidence": jev_conf,
+                                       "probabilities": {"codex": top, "devin": sel}},
+                            "effort": {"choice": "high", "confidence": 0.96},
+                            "complexity": {"score": 0.4, "confidence": 0.9}}, \
+                           {"model": "jev-1.13.0", "requestId": "req-plan-div"}
+                with patch.object(plan_route.route, "cli_usable", return_value=True):
+                    result = plan_route.recommend("Plan the migration", config, asker=fake)
+                self.assertEqual((result["choice"], result["jevChoice"]), ("devin", "codex"))
+                self.assertEqual(result["band"], "medium")
+                self.assertAlmostEqual(result["confidence"], 0.5,
+                                       msg="the pick's own ~nothing price floors it at the medium band")
+                self.assertAlmostEqual(result["selectedProbability"], sel)
 
 
 if __name__ == "__main__":

@@ -51,7 +51,7 @@ uses or changes this integration works from the official documentation, not from
    entitlement and account access can still fail only when a real session starts.
 9. `plan_route.py` uses the same atomic Jev questions on a short planning goal and never changes the user's current chat. `route_report.py` reads routing metadata, task outcomes, and attempt histories to compare similar tasks; its counts are not a causal measure of model quality. It does not infer unavailable worker cost or token use.
 10. Every route.py call persists an `assessment` event (schemaVersion 1) in
-    `.agentflow/tasks/.runtime/T-NNN.route.json`, bound to `requirementsHash` - the task header without the routing
+    `.agentsflower/tasks/.runtime/T-NNN.route.json`, bound to `requirementsHash` - the task header without the routing
     fields (Tool/Model/Backup/Routing exception/Resume). Status is `ok`, `blocked`, `low-confidence` or `failed`;
     a missing, stale or non-ok record is a diagnosable block, never an admission. A `Routing exception:` header
     line is the auditable human override and is recorded as a human decision, never as Jev evidence.

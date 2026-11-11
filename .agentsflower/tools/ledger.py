@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Edit the Task Ledger (.agentflow/state/tasks.md) without one-off scripts.
+"""Edit the Task Ledger (.agentsflower/state/tasks.md) without one-off scripts.
 
-  python .agentflow/tools/ledger.py add T-007 --title "Fix login" --stage 2 --role developer \
+  python .agentsflower/tools/ledger.py add T-007 --title "Fix login" --stage 2 --role developer \
       --tool codex --depends "T-006" --notes "..."      # a planned task: blocked, "awaiting approval"
-  python .agentflow/tools/ledger.py approve T-007 T-008                   # the human approved the plan: ready
-  python .agentflow/tools/ledger.py add T-009 ... --status ready          # needs no approval (successor, tester task)
-  python .agentflow/tools/ledger.py set T-007 --status review
-  python .agentflow/tools/ledger.py set T-007 --status done --commit abc1234      # acceptance: needs a passing gate.py verify on that SHA
-  python .agentflow/tools/ledger.py set T-007 --status rejected --notes "-> T-012: <why>"
-  python .agentflow/tools/ledger.py show [T-007]
+  python .agentsflower/tools/ledger.py approve T-007 T-008                   # the human approved the plan: ready
+  python .agentsflower/tools/ledger.py add T-009 ... --status ready          # needs no approval (successor, tester task)
+  python .agentsflower/tools/ledger.py set T-007 --status review
+  python .agentsflower/tools/ledger.py set T-007 --status done --commit abc1234      # acceptance: needs a passing gate.py verify on that SHA
+  python .agentsflower/tools/ledger.py set T-007 --status rejected --notes "-> T-012: <why>"
+  python .agentsflower/tools/ledger.py show [T-007]
 
-Only the Orchestrator (or a Single Mode session) runs this. Transitions follow .agentflow/docs/ai-handoff-protocol.md,
+Only the Orchestrator (or a Single Mode session) runs this. Transitions follow .agentsflower/docs/ai-handoff-protocol.md,
 "Task lifecycle". A '|' inside a value is replaced with '/'. Task IDs are never reused.
 A direct `set` keeps the same gates a launch does: an awaiting-approval row accepts only `approve`, a terminal
 `rejected`/`cancelled`, or a `--notes` update that keeps the prefix; `in progress` requires a running attempt
-recorded by the launcher (claims go through .agentflow/tools/run_task.py / run-task.ps1, not this CLI).
+recorded by the launcher (claims go through .agentsflower/tools/run_task.py / run-task.ps1, not this CLI).
 """
 import argparse
 import hashlib
@@ -42,7 +42,8 @@ NEXT = {  # allowed status transitions; done, rejected, cancelled are final
 NEEDS_NOTES = {"rejected", "cancelled"}
 AWAITING = "awaiting approval"  # Notes prefix of a planned task the human has not approved: nothing launches it
 PLACEHOLDER = re.compile(r"^\s*No tasks yet\.?\s*$", re.I)
-HEAD = "# Task Ledger\n\nWritten only through `python .agentflow/tools/ledger.py`. Statuses: .agentflow/docs/ai-handoff-protocol.md, \"Task lifecycle\".\n\n"
+HEAD = (f"# Task Ledger\n\nWritten only through `python {FLOW_ROOT.name}/tools/ledger.py`. "
+        f"Statuses: {FLOW_ROOT.name}/docs/ai-handoff-protocol.md, \"Task lifecycle\".\n\n")
 
 
 def root() -> Path:
@@ -194,7 +195,7 @@ def claimed(tid: str):
 
 
 def _git(repo: str, *args):
-    """stdout of a git call in one repository ('' = the repository holding .agentflow/), or None."""
+    """stdout of a git call in one repository ('' = the repository holding the flow dir), or None."""
     d = REPO_ROOT / repo if repo else REPO_ROOT
     r = subprocess.run(["git", "-C", str(d), *args], capture_output=True, text=True, encoding="utf-8")
     return r.stdout.strip() if r.returncode == 0 else None
@@ -331,14 +332,14 @@ def main() -> None:
             sys.exit(f"{a.id}: {cur} -> {a.status} is not allowed; from {cur}: {', '.join(sorted(NEXT[cur])) or 'final'}")
         if a.status == "in progress" and cur != "in progress" and not claimed(a.id):
             sys.exit(f"{a.id}: 'in progress' needs a running attempt recorded by the launcher "
-                     "(.agentflow/tools/run_task.py, run-task.ps1 on Windows). Nothing was changed")
+                     f"({FLOW_ROOT.name}/tools/run_task.py, run-task.ps1 on Windows). Nothing was changed")
         if a.status in NEEDS_NOTES and not a.notes:
             sys.exit(f"{a.status} needs --notes (reason; for rejected also the successor task)")
         if a.status == "done":
             sha = a.commit or rows[i][cols.index("Commit / artifact")]
             if reason := verified(a.id, sha):
                 sys.exit(f"{a.id}: cannot accept on commit '{sha}': {reason}. "
-                         f"Run: python .agentflow/tools/gate.py verify {a.id}")
+                         f"Run: python {FLOW_ROOT.name}/tools/gate.py verify {a.id}")
 
     for opt, col in FIELD.items():
         v = getattr(a, opt)

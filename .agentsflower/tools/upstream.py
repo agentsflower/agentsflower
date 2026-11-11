@@ -1,17 +1,18 @@
-"""Report drift between installed projects and the AgentFlow template, in both directions.
+"""Report drift between installed projects and the AgentsFlower template, in both directions.
 
-  python .agentflow/tools/upstream.py                       # this project vs its recorded template
-  python <template>/.agentflow/tools/upstream.py            # every known project vs this template
-  python .agentflow/tools/upstream.py --template <repo> --project <repo> [<repo> ...]
-  --check    exit 1 when any project drifts (the conductor's daily check)
+  python .agentsflower/tools/upstream.py                       # this project vs its recorded template
+  python <template>/.agentsflower/tools/upstream.py            # every known project vs this template
+  python .agentsflower/tools/upstream.py --template <repo> --project <repo> [<repo> ...]
+  --check    exit 1 when any project drifts, 2 when a project could not be checked
+             (the conductor's daily check; a check error is not drift and never notifies)
   --json     print the report as JSON instead of text
 
 The template is found from --template, then AGENTFLOW_TEMPLATE, then the current project's
-`.agentflow/template-source.json` (written by install.py at install and update), then the current
-directory itself when it is a template checkout (CHANGELOG.md next to .agentflow/). Projects come
-from --project, the machine registry (machine_capacity.py records every project that claimed a
-tool slot or was installed on this machine), and the current directory when it holds an installed
-.agentflow/.
+`.agentsflower/template-source.json` (written by install.py at install and update), then the
+current directory itself when it is a template checkout (CHANGELOG.md next to .agentsflower/).
+Projects come from --project, the machine registry (machine_capacity.py records every project
+that claimed a tool slot or was installed on this machine), and the current directory when it
+holds an installed .agentsflower/ (or the legacy .agentflow/ name - both participate).
 
 A difference is a review candidate, not a verdict: a template-owned file that differs while the
 project's VERSION matches the template's is an upstream candidate (the project improved the
@@ -32,7 +33,7 @@ import machine_capacity  # noqa: E402
 
 
 def template_files(tflow):
-    """Relative paths of every template-owned file under a template's .agentflow/."""
+    """Relative paths of every template-owned file under a template's flow dir."""
     out = set()
     for rel in install.OWNED:
         src = tflow / rel
@@ -50,12 +51,21 @@ def version_of(flow):
     return f.read_text(encoding="utf-8").strip() if f.exists() else "?"
 
 
+def flow_dir(root):
+    """The project's installed workflow dir: canonical .agentsflower first, legacy .agentflow after."""
+    return machine_capacity.project_flow_dir(root)
+
+
 def looks_like_template(root):
-    return (root / ".agentflow" / "tools" / "install.py").is_file() and (root / "CHANGELOG.md").is_file()
+    flow = flow_dir(root)
+    return bool(flow) and (flow / "tools" / "install.py").is_file() and (root / "CHANGELOG.md").is_file()
 
 
 def source_of(project):
-    f = project / ".agentflow" / "template-source.json"
+    flow = flow_dir(project)
+    if not flow:
+        return None
+    f = flow / "template-source.json"
     if f.exists():
         try:
             return json.loads(f.read_text(encoding="utf-8-sig")).get("template")
@@ -71,8 +81,9 @@ def find_template(explicit, projects, cwd=None):
     if env:
         return Path(env).resolve()
     cwd = (cwd or Path.cwd()).resolve()
-    if (cwd / ".agentflow" / "template-source.json").exists():
-        return Path(source_of(cwd)).resolve()
+    src = source_of(cwd)
+    if src:
+        return Path(src).resolve()
     if looks_like_template(cwd):
         return cwd
     for project in projects:
@@ -83,16 +94,22 @@ def find_template(explicit, projects, cwd=None):
                      "or run inside a project installed by install.py")
 
 
+def has_install(root):
+    """The project holds a versioned install (either layout)."""
+    flow = flow_dir(root)
+    return flow is not None and (flow / "VERSION").exists()
+
+
 def find_projects(explicit, template, cwd=None):
     roots = {Path(p).resolve() for p in explicit}
     cwd = (cwd or Path.cwd()).resolve()
-    if (cwd / ".agentflow" / "VERSION").exists():
+    if has_install(cwd):
         roots.add(cwd)
     try:
         roots.update(Path(p).resolve() for p in machine_capacity.known_projects())
     except OSError:
         pass
-    return sorted(p for p in roots if (p / ".agentflow" / "VERSION").exists() and p != template)
+    return sorted(p for p in roots if has_install(p) and p != template)
 
 
 def same_file(a, b):
@@ -124,48 +141,64 @@ def compare(tflow, pflow):
 
 
 def drifted(entry):
-    return bool(entry["behind"] or entry["differs"] or entry["missing"] or entry["added"])
+    """Real observed differences only: a check error means the comparison never ran, so the
+    entry is neither clean nor drifted - its status is simply unknown."""
+    return not entry.get("error") and bool(
+        entry["behind"] or entry["differs"] or entry["missing"] or entry["added"])
 
 
 def report(template, projects):
-    tflow = template / ".agentflow"
-    if not (tflow / "VERSION").exists():
-        raise SystemExit(f"STOP: {tflow} holds no installed AgentFlow (no VERSION)")
+    tflow = flow_dir(template)
+    if not tflow or not (tflow / "VERSION").exists():
+        raise SystemExit(f"STOP: {template} holds no installed AgentsFlower (no VERSION)")
     tv = version_of(tflow)
     entries = []
     for p in projects:
-        pflow = p / ".agentflow"
-        pv = version_of(pflow)
-        differs, missing, added = compare(tflow, pflow)
-        entries.append({"project": str(p), "version": pv, "behind": pv != tv,
-                        "differs": differs, "missing": missing, "added": added})
+        pflow = flow_dir(p)
+        base = {"project": str(p), "flow": pflow.name if pflow else "?",
+                "version": "?", "behind": False, "differs": [], "missing": [], "added": []}
+        try:
+            if not pflow:
+                raise OSError("no .agentsflower/.agentflow install found")
+            base["version"] = version_of(pflow)
+            differs, missing, added = compare(tflow, pflow)
+            base.update(behind=base["version"] != tv, differs=differs, missing=missing, added=added)
+        except OSError as error:
+            base["error"] = f"{type(error).__name__}: {error}"
+        entries.append(base)
     return {"template": str(template), "version": tv, "projects": entries}
 
 
 def print_report(rep):
-    print(f"template: {rep['template']} (AgentFlow {rep['version']})")
+    print(f"template: {rep['template']} (AgentsFlower {rep['version']})")
     if not rep["projects"]:
         print("\nno installed projects found (--project, the machine registry, or the current directory)")
     for e in rep["projects"]:
-        head = f"{e['project']} (AgentFlow {e['version']}"
+        head = f"{e['project']} (AgentsFlower {e['version']}"
         head += f", behind {rep['version']}: install.py --update)" if e["behind"] else ")"
         print(f"\n{head}")
+        if e.get("error"):
+            print(f"  check error: {e['error']} - drift unknown, not counted as drift")
+            continue
         if not drifted(e):
             print("  clean: no drift")
+        flow = e["flow"]
         for rel in e["differs"]:
             hint = "same version: review for upstream merge" if not e["behind"] else "probably just behind; worth a look"
-            print(f"  differs: .agentflow/{rel} ({hint})")
+            print(f"  differs: {flow}/{rel} ({hint})")
         for rel in e["missing"]:
-            print(f"  missing in project: .agentflow/{rel}")
+            print(f"  missing in project: {flow}/{rel}")
         for rel in e["added"]:
-            print(f"  added inside template-owned dir: .agentflow/{rel} (port upstream or keep project-owned)")
+            print(f"  added inside template-owned dir: {flow}/{rel} (port upstream or keep project-owned)")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--template", type=Path, help="the AgentFlow template checkout")
     ap.add_argument("--project", type=Path, action="append", default=[], help="a project to check (repeatable)")
-    ap.add_argument("--check", action="store_true", help="exit 1 when any project drifts")
+    ap.add_argument("--check", action="store_true",
+                    help="exit 1 when any project drifts, 2 when a project could not be checked "
+                         "(a check error is not drift)")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     a = ap.parse_args()
     candidates = [Path(p).resolve() for p in a.project]
@@ -176,7 +209,11 @@ def main():
         print(json.dumps(rep, indent=2))
     else:
         print_report(rep)
-    return 1 if a.check and any(drifted(e) for e in rep["projects"]) else 0
+    if not a.check:
+        return 0
+    if any(drifted(e) for e in rep["projects"]):
+        return 1
+    return 2 if any(e.get("error") for e in rep["projects"]) else 0
 
 
 if __name__ == "__main__":

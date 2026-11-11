@@ -109,17 +109,17 @@ The wheel bundles the whole installer-owned template under `agentsflower/templat
 
 ```bash
 agentsflower install <project> [--update] [--dry-run] [--inside-repo] [--workspace] [--repos a,b] [--git-init] [--mcp [--mcp-client claude|cursor]]
-agentsflower run T-NNN --role <developer|tester|deployer> [--project <dir>]
-agentsflower gate <task|preflight|endcheck|verify|stage> <args> [--project <dir>]
-agentsflower done T-NNN [--project <dir>]
-agentsflower accept T-NNN [--project <dir>]
-agentsflower ledger <add|set|approve|show> [--project <dir>]
-agentsflower mcp [--enable-orchestrator-tools] [--project <dir>]
-agentsflower hooks <args> [--project <dir>]
-agentsflower dashboard [--open] [--project <dir>]
+agentsflower --project <dir> run T-NNN --role <developer|tester|deployer>
+agentsflower --project <dir> gate <task|preflight|endcheck|verify|stage> <args>
+agentsflower --project <dir> done T-NNN
+agentsflower --project <dir> accept T-NNN
+agentsflower --project <dir> ledger <add|set|approve|show>
+agentsflower --project <dir> mcp [--enable-orchestrator-tools]
+agentsflower --project <dir> hooks <args>
+agentsflower --project <dir> dashboard [--open]
 ```
 
-`--project` may be any directory inside the project; project commands walk up to the installed `.agentsflower` and run that project's own tool scripts. Without the package, every subcommand has a direct equivalent: `python .agentsflower/tools/<tool>.py` from the project root.
+`--project <dir>` goes before the subcommand (`run`, `done`, `dashboard` and `studio` also accept it after their options); it may be any directory inside the project - project commands walk up to the installed `.agentsflower` and run that project's own tool scripts. Without the package, every subcommand has a direct equivalent: `python .agentsflower/tools/<tool>.py` from the project root.
 
 ## E. MCP server (optional)
 

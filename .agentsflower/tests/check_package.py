@@ -1,6 +1,6 @@
-"""Build integration for the agentflow-sdlc package, run explicitly:
+"""Build integration for the agentsflower-sdlc package, run explicitly:
 
-  python .agentflow/tests/check_package.py
+  python .agentsflower/tests/check_package.py
 
 Not part of `python -m unittest discover` (name has no test_ prefix): it needs
 network access to provision development build tools (the `build` package and
@@ -8,8 +8,9 @@ setuptools/wheel) into disposable virtual environments. Runtime stays stdlib-onl
 
 What it proves (task criteria P-02/P-04/P-05):
 - sdist and wheel build from the checkout; both carry the generated
-  agentflow/template/ resources without the checkout; no second tracked tree.
-- a clean venv with the wheel provides the `agentflow` command from any CWD:
+  agentsflower/template/ resources without the checkout; no second tracked tree.
+- a clean venv with the wheel provides the `agentsflower` command (and the
+  `agentflow` compatibility alias) from any CWD:
   --help/--version work outside the source tree and install/update operate on a
   disposable git project, preserving project-owned files.
 - `pip freeze` in that venv shows no core third-party runtime dependencies.
@@ -28,8 +29,8 @@ import venv
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = (ROOT / ".agentflow" / "VERSION").read_text(encoding="utf-8").strip()
-NAME = "agentflow-sdlc"
+VERSION = (ROOT / ".agentsflower" / "VERSION").read_text(encoding="utf-8").strip()
+NAME = "agentsflower-sdlc"
 FAIL = []
 
 
@@ -89,37 +90,37 @@ def make_project(tmp: Path, name="disposable proj") -> Path:
 def exercise_cli(af: Path, proj: Path, where: Path):
     """Run the installed CLI from an unrelated CWD against the disposable project."""
     p = run([af, "--version"], cwd=where)
-    check(p.returncode == 0 and VERSION in p.stdout, f"agentflow --version prints {VERSION} outside source")
+    check(p.returncode == 0 and VERSION in p.stdout, f"agentsflower --version prints {VERSION} outside source")
     p = run([af, "--help"], cwd=where)
     check(p.returncode == 0 and "install" in p.stdout and "gate" in p.stdout,
-          "agentflow --help lists subcommands")
+          "agentsflower --help lists subcommands")
 
     p = run([af, "install", str(proj)], cwd=where)
-    check(p.returncode == 0, "agentflow install into a fresh git project")
-    flow = proj / ".agentflow"
+    check(p.returncode == 0, "agentsflower install into a fresh git project")
+    flow = proj / ".agentsflower"
     check((flow / "tools" / "cli.py").is_file() and (flow / "VERSION").is_file(),
           "install wrote template-owned files")
     src = json.loads((flow / "template-source.json").read_text(encoding="utf-8"))
-    check("agentflow" in src["template"].replace("\\", "/") and str(ROOT) not in src["template"],
+    check("agentsflower" in src["template"].replace("\\", "/") and str(ROOT) not in src["template"],
           f"template-source.json records the installed package, not the checkout ({src['template']})")
     check((proj / "AGENTS.md").read_text(encoding="utf-8").startswith("# Own rules"),
           "project-owned AGENTS.md content preserved")
     git(proj, "add", "-A")
-    git(proj, "commit", "-qm", "install agentflow")
+    git(proj, "commit", "-qm", "install agentsflower")
 
     p = run([af, "install", str(proj), "--update"], cwd=where)
-    check(p.returncode == 0, "agentflow install --update on the same project")
+    check(p.returncode == 0, "agentsflower install --update on the same project")
     p = run([af, "install", str(proj), "--update", "--dry-run"], cwd=where)
     check(p.returncode == 0 and "dry run" in p.stdout, "install --update --dry-run prints the plan")
     p = run([af, "--project", str(proj), "ledger", "show"], cwd=where)
-    check(p.returncode == 0, "agentflow --project <proj> ledger show on the installed project")
+    check(p.returncode == 0, "agentsflower --project <proj> ledger show on the installed project")
     check(not (flow / "dashboard" / "mockups").exists(),
           "the installer ships no dashboard mockups (repository-only design studies)")
     p = run([af, "--project", str(proj), "dashboard"], cwd=where)
     out = flow / "dashboard" / "out"
     check(p.returncode == 0 and all((out / pg).is_file()
                                     for pg in ("index.html", "graph.html", "roadmap.html")),
-          "agentflow dashboard builds the full page set (index/graph/roadmap) outside the source")
+          "agentsflower dashboard builds the full page set (index/graph/roadmap) outside the source")
 
 
 def main() -> int:
@@ -139,22 +140,22 @@ def main() -> int:
 
         import zipfile, tarfile
         names = zipfile.ZipFile(wheel).namelist()
-        check(any(n == "agentflow/template/tools/install.py" for n in names),
+        check(any(n == "agentsflower/template/tools/install.py" for n in names),
               "wheel carries the generated template bundle")
         check(not any("/state/" in n or n.endswith("/template-source.json") or "/tasks/T-" in n
                       or "project-rules" in n or "project-plan" in n for n in names),
               "wheel bundle has no project memory (state/tasks/rules/plan)")
-        check(any(n.startswith("agentflow/template/tests/test_") for n in names)
-              and any(n.startswith("agentflow/template/dashboard/") for n in names),
+        check(any(n.startswith("agentsflower/template/tests/test_") for n in names)
+              and any(n.startswith("agentsflower/template/dashboard/") for n in names),
               "wheel carries template tests and dashboard")
         for asset in ("dashboard/roadmap_template.html", "dashboard/roadmap.css", "dashboard/roadmap.js"):
-            check(f"agentflow/template/{asset}" in names, f"wheel carries the roadmap asset {asset}")
-        check(not any(n.startswith("agentflow/template/dashboard/mockups/") for n in names),
+            check(f"agentsflower/template/{asset}" in names, f"wheel carries the roadmap asset {asset}")
+        check(not any(n.startswith("agentsflower/template/dashboard/mockups/") for n in names),
               "wheel ships no dashboard mockups (repository-only design studies)")
         tn = tarfile.open(sdist).getnames()
-        check(any(n.endswith("src/agentflow/template/VERSION") for n in tn),
+        check(any(n.endswith("src/agentsflower/template/VERSION") for n in tn),
               "sdist embeds the generated template tree")
-        check(not any("/.agentflow/state/" in n for n in tn), "sdist carries no checkout state")
+        check(not any("/.agentsflower/state/" in n or "/.agentflow/state/" in n for n in tn), "sdist carries no checkout state")
 
         step("wheel: clean venv, CLI outside source, install/update")
         py = make_venv(tmp / "venv wheel")
@@ -163,21 +164,24 @@ def main() -> int:
               f"no core third-party runtime deps ({sorted(freeze_pkgs(py))})")
         proj = make_project(tmp)
         (tmp / "elsewhere").mkdir(exist_ok=True)
-        exercise_cli(venv_exe(tmp / "venv wheel", "agentflow"), proj, tmp / "elsewhere")
+        exercise_cli(venv_exe(tmp / "venv wheel", "agentsflower"), proj, tmp / "elsewhere")
+        p = run([venv_exe(tmp / "venv wheel", "agentflow"), "--version"], cwd=tmp)
+        check(p.returncode == 0 and VERSION in p.stdout,
+              "the agentflow compatibility alias resolves and prints the version")
 
         step("sdist: clean venv keeps bundled resources (provenance)")
         py2 = make_venv(tmp / "venv sdist")
         run([py2, "-m", "pip", "install", "-q", "setuptools", "wheel"])  # dev tools only
         run([py2, "-m", "pip", "install", "-q", "--no-build-isolation", sdist])
-        p = run([venv_exe(tmp / "venv sdist", "agentflow"), "--version"], cwd=tmp)
+        p = run([venv_exe(tmp / "venv sdist", "agentsflower"), "--version"], cwd=tmp)
         check(p.returncode == 0 and VERSION in p.stdout,
               "sdist-installed CLI runs with bundled resources")
         proj2 = make_project(tmp, "sdist proj")
-        af2 = venv_exe(tmp / "venv sdist", "agentflow")
+        af2 = venv_exe(tmp / "venv sdist", "agentsflower")
         run([af2, "install", str(proj2)], cwd=tmp)
         run([af2, "--project", str(proj2), "ledger", "show"], cwd=tmp)
         p = run([af2, "--project", str(proj2), "dashboard"], cwd=tmp)
-        out2 = proj2 / ".agentflow" / "dashboard" / "out"
+        out2 = proj2 / ".agentsflower" / "dashboard" / "out"
         check(p.returncode == 0 and all((out2 / pg).is_file()
                                         for pg in ("index.html", "graph.html", "roadmap.html")),
               "sdist-built package reproduces the full dashboard page set outside the checkout")

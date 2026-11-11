@@ -19,11 +19,12 @@ AT = datetime(2026, 10, 8, 12, 0, tzinfo=timezone.utc)
 
 def dev(tid, outcome="completed", independent="tester", depends=()):
     return {"id": tid, "role": "developer", "depends": list(depends), "independent": independent,
-            "result": f"Outcome: {outcome}\nChange: {'a' * 40}\n" if outcome else ""}
+            "repos": [""], "result": f"Outcome: {outcome}\nChange: {'a' * 40}\n" if outcome else ""}
 
 
-def tester(tid, checks, outcome="completed", verdict="pass"):
+def tester(tid, checks, outcome="completed", verdict="pass", shas=None):
     return {"id": tid, "role": "tester", "depends": [], "independent": "", "checked": {"id": checks},
+            "repos": [""], "shas": {"": "a" * 40} if shas is None else shas,
             "result": f"Outcome: {outcome}\nVerdict: {verdict}\n"}
 
 
@@ -67,6 +68,17 @@ class TickTests(unittest.TestCase):
         out = self.decide(tasks, att, {"T-1": {"Role": "developer", "Status": "review"},
                                        "T-2": {"Role": "tester", "Status": "done"}})
         self.assertEqual(out["T-1"][0], "accept")
+
+    def test_a_done_tester_on_another_change_requests_a_fresh_review(self):
+        """T-219: a tester whose pass bound a different artifact SHA does not close the check -
+        the current change still needs a fresh independent review, it is never accepted on the
+        stale verdict."""
+        tasks = {"T-1": dev("T-1"), "T-2": tester("T-2", "T-1", shas={"": "b" * 40})}
+        att = {"T-1": done_attempt(), "T-2": done_attempt()}
+        out = self.decide(tasks, att, {"T-1": {"Role": "developer", "Status": "review"},
+                                       "T-2": {"Role": "tester", "Status": "done"}})
+        self.assertEqual(out["T-1"][0], "need")
+        self.assertIn("fresh independent review", out["T-1"][1])
 
     def test_judgment_is_left_to_the_orchestrator(self):
         tasks = {"T-1": dev("T-1"), "T-2": tester("T-2", "T-1", verdict="fail"), "T-3": dev("T-3", outcome="blocked"),
@@ -192,14 +204,14 @@ class TickTests(unittest.TestCase):
                 patch.object(tick, "limited", return_value=False), \
                 patch.object(tick, "py", return_value=(0, "")), \
                 patch.object(tick.route, "_log"):
-            switched, tool = tick.use_backup("T-1", "codex")
+            switched, tool = tick.use_backup("T-1", "codex", probe=lambda *a: {"ok": True})
         self.assertTrue(switched)
         self.assertEqual(tool, "devin")
         text = path.read_text(encoding="utf-8")
         self.assertIn("Tool: devin\nModel: swe-2-high\n", text)
         self.assertNotIn("Backup Tool:", text)
         with patch.object(tick.gate, "last_attempt", return_value={"n": 1}):
-            self.assertFalse(tick.use_backup("T-1", "devin")[0])
+            self.assertFalse(tick.use_backup("T-1", "devin", probe=lambda *a: {"ok": True})[0])
 
     def test_run_uses_backup_when_primary_slot_is_full(self):
         rows = {"T-1": {"Status": "ready", "Tool": "codex"}}
@@ -218,6 +230,55 @@ class TickTests(unittest.TestCase):
             report = tick.run(launch=lambda tid, tool: launches.append((tid, tool)) or (True, tool))
         self.assertEqual(launches, [("T-1", "devin")])
         self.assertIn({"task": "T-1", "action": "backup", "detail": "codex -> devin"}, report["acted"])
+
+    def test_denied_primary_switches_and_launches_the_backup(self):
+        """A refused backend is not a slot wait: the launcher classifies it, the adequate backup takes
+        over after its own probe and is launched in the same tick."""
+        rows = {"T-1": {"Status": "ready", "Tool": "codex"}}
+        launches = []
+
+        def launch(tid, tool):
+            launches.append((tid, tool))
+            if tool == "codex":
+                return False, "run_task: codex access check failed (exit 3)\nrun_task: launch-class: denied"
+            return True, tool
+
+        with patch.dict(os.environ, {"AGENTFLOW_BACKUP_ROUTING": "on"}), \
+                patch.object(tick.gate, "ledger_rows", side_effect=lambda: {k: dict(v) for k, v in rows.items()}), \
+                patch.object(tick.gate, "parse", return_value=dev("T-1", outcome="")), \
+                patch.object(tick.gate, "last_attempt", return_value=None), \
+                patch.object(tick, "use_backup", side_effect=lambda tid, tool: rows[tid].update(Tool="devin") or (True, "devin")):
+            report = tick.run(launch=launch)
+        self.assertEqual(launches, [("T-1", "codex"), ("T-1", "devin")])
+        self.assertIn({"task": "T-1", "action": "backup", "detail": "codex -> devin"}, report["acted"])
+        self.assertIn({"task": "T-1", "action": "launch", "detail": "devin"}, report["acted"])
+        self.assertFalse(report["waits"] and "no free slot" in report["waits"][0]["detail"])
+
+    def test_no_usable_backup_records_the_blocking_reason(self):
+        """When the primary is refused and no assessed, adequate, unheld backup exists, the tick records
+        both the refusal class and why nothing could take over - it does not retry the same denial."""
+        rows = {"T-1": {"Status": "ready", "Tool": "codex"}}
+
+        with patch.dict(os.environ, {"AGENTFLOW_BACKUP_ROUTING": "on"}), \
+                patch.object(tick.gate, "ledger_rows", side_effect=lambda: {k: dict(v) for k, v in rows.items()}), \
+                patch.object(tick.gate, "parse", return_value=dev("T-1", outcome="")), \
+                patch.object(tick.gate, "last_attempt", return_value=None), \
+                patch.object(tick, "use_backup", return_value=(False, "no usable backup is recorded")):
+            report = tick.run(launch=lambda tid, tool: (False,
+                                                        "run_task: codex executable not found\n"
+                                                        "run_task: launch-class: unavailable"))
+        self.assertFalse(any(e["action"] == "launch" for e in report["acted"]))
+        fail = [e for e in report["needs"] if e["task"] == "T-1"]
+        self.assertTrue(fail)
+        self.assertIn("unavailable", fail[0]["detail"])
+        self.assertIn("no usable backup", fail[0]["detail"])
+
+    def test_launch_class_reads_the_marker_and_legacy_phrases(self):
+        self.assertEqual(tick.launch_class("run_task: launch-class: denied"), "denied")
+        self.assertEqual(tick.launch_class("run_task: launch-class: capacity"), "capacity")
+        self.assertEqual(tick.launch_class("x machine capacity wait: all slots busy"), "capacity")
+        self.assertEqual(tick.launch_class("3 running session(s) on this machine"), "capacity")
+        self.assertEqual(tick.launch_class("run_task: something else"), "launch")
 
     def test_active_dispatcher_passes_grant_to_launcher(self):
         rows = {"T-1": {"Status": "ready", "Tool": "codex"}}

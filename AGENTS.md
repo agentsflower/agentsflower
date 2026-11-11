@@ -5,7 +5,7 @@ This repository is the AgentsFlower template. Its product is `.agentsflower/` pl
 <!-- agentsflower:begin -->
 ## AgentsFlower
 
-AgentsFlower version: 2.18.1. Workflow files live in `.agentsflower/`; this block is template-owned and replaced on update.
+AgentsFlower version: 2.18.2. Workflow files live in `.agentsflower/`; this block is template-owned and replaced on update.
 
 Workflow and instruction authority: `.agentsflower/docs/ai-handoff-protocol.md`. Start with the applicable session section below. Project settings:
 `.agentsflower/docs/project-rules.md` (and any rules in this file outside this block).
@@ -29,7 +29,7 @@ Workflow and instruction authority: `.agentsflower/docs/ai-handoff-protocol.md`.
 
 - The main IDE / chat session functions EXCLUSIVELY as the Conductor / Single-window Cockpit for communication, architectural discussion, task contract formalization, and human approvals.
 - Modifying, writing, or hacking production/project code directly in this chat session is STRICTLY FORBIDDEN.
-- All code implementation, refactoring, and bug fixes MUST be executed exclusively by autonomous AgentsFlower worker roles (`developer`, `tester`, etc.) dispatched via `.agentsflower/tools/run-task.py` or `.agentsflower/tools/dispatch.py` in isolated task worktrees.
+- All code implementation, refactoring, and bug fixes MUST be executed exclusively by autonomous AgentsFlower worker roles (`developer`, `tester`, etc.) dispatched via `.agentsflower/tools/run_task.py` or `.agentsflower/tools/dispatch.py` in isolated task worktrees.
 - No task can be marked done without independent verification by the `tester` role and gate validation.
 
 - Repository parameters: [.agentsflower/docs/project-rules.md](.agentsflower/docs/project-rules.md).

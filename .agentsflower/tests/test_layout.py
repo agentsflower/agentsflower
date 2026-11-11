@@ -72,8 +72,11 @@ class LayoutTests(unittest.TestCase):
     def test_role_prompt_points_to_relocated_instructions(self):
         with patch.object(gate, "TASKS", self.tasks):
             task = gate.parse("T-900")
-        self.assertIn(".agentflow/roles/developer.md", task["prompt"])
-        self.assertIn(".agentflow/docs/ai-handoff-protocol.md", task["prompt"])
+        for rel in ("roles/developer.md", "docs/ai-handoff-protocol.md"):
+            self.assertIn(str(FLOW / rel), task["prompt"])
+            self.assertTrue((FLOW / rel).exists(), f"prompt path must be readable: {rel}")
+        self.assertIn(str(self.task), task["prompt"])
+        self.assertTrue(self.task.exists(), "prompt path must be readable: the task file")
         self.assertEqual(task["rel"], self.task.relative_to(REPO).as_posix())
 
     def test_preflight_resolves_product_setup_and_relocated_rules(self):

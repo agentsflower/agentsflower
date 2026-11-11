@@ -65,7 +65,7 @@ ATTACHED_FILE = FLOW_ROOT / "state" / "attached_projects.json"
 def get_version(target_flow: Path = None) -> str:
     flow = target_flow or FLOW_ROOT
     v_file = flow / "VERSION"
-    return v_file.read_text(encoding="utf-8").strip() if v_file.is_file() else "2.18.0"
+    return v_file.read_text(encoding="utf-8").strip() if v_file.is_file() else "0.0.0"
 
 
 def get_attached_projects() -> list[str]:
@@ -176,7 +176,38 @@ def find_projects() -> list[dict]:
         except (PermissionError, OSError):
             continue
 
-    return projects
+    return _dedupe_projects(projects)
+
+
+def _dedupe_projects(projects: list) -> list:
+    """One Studio entry per discovered installation: a parent folder whose flow lives in a
+    child dir (code/, src/) and that child itself resolve to the same workflow dir, so they
+    are the same repository seen twice. The surviving entry is the one holding the Git
+    checkout (.git), else the flow dir's direct parent, else the first seen; a git root
+    found on the discarded alias is carried over so context is never lost."""
+    by_key: dict[str, int] = {}
+    out: list[dict] = []
+    for info in projects:
+        flow = get_project_flow_root(Path(info["path"])) if info.get("has_framework") else None
+        key = _norm(flow) if flow else f"path:{_norm(Path(info['path']))}"
+        prev_i = by_key.get(key)
+        if prev_i is None:
+            by_key[key] = len(out)
+            out.append(info)
+            continue
+        prev = out[prev_i]
+        prev_parent = _norm(flow.parent) == _norm(Path(prev["path"]))
+        this_parent = _norm(flow.parent) == _norm(Path(info["path"]))
+        keep_this = (info["is_git"] and not prev["is_git"]) or (
+            info["is_git"] == prev["is_git"] and this_parent and not prev_parent)
+        if keep_this:
+            info["is_git"] = info["is_git"] or prev["is_git"]
+            info["aliases"] = list(prev.get("aliases") or []) + [prev["path"]]
+            out[prev_i] = info
+        else:
+            prev["is_git"] = prev["is_git"] or info["is_git"]
+            prev["aliases"] = list(prev.get("aliases") or []) + [info["path"]]
+    return out
 
 
 def _norm(p: Path) -> str:
@@ -201,7 +232,8 @@ def resolve_known_project(project_str: str | None) -> Path | None:
     t_norm = _norm(target)
     for p in find_projects():
         try:
-            if _norm(Path(p["path"])) == t_norm:
+            candidates = [p["path"], *(p.get("aliases") or [])]
+            if any(_norm(Path(c)) == t_norm for c in candidates):
                 return target
         except (OSError, ValueError, KeyError):
             continue
@@ -2764,8 +2796,14 @@ def _provider_probe(pid: str, force: bool, project_root: Path, scope: str = ""):
     secrets = load_project_secrets(project_root)
     api_key = (secrets.get("providers") or {}).get(pid, {}).get("api_key", "")
     p, live = _probe_provider(pid, dict(conf), api_key, live_probe=live_probe)
+    dirty = False
     if live is not None and live != conf.get("models"):
         state["providers"][pid]["models"] = live
+        dirty = True
+    if live_probe and conf.get("reachable") is not (live is not None):
+        state["providers"][pid]["reachable"] = live is not None
+        dirty = True
+    if dirty:
         save_project_state(project_root, state)
     if live_probe:
         with _capacity_probe_lock:
@@ -2851,6 +2889,9 @@ def probe_capacity(force: bool = False, platform: str = "", flow_root: Path = No
             p, live = _probe_provider(pid, dict(conf), api_key, live_probe=live_probe)
             if live is not None and live != conf.get("models"):
                 state["providers"][pid]["models"] = live
+                dirty = True
+            if live_probe and conf.get("reachable") is not (live is not None):
+                state["providers"][pid]["reachable"] = live is not None
                 dirty = True
             platforms.append(p)
         if dirty:
@@ -3067,25 +3108,39 @@ def _provider_id(name: str) -> str:
     return slug or "provider"
 
 
+def _stale_catalogue(models: list) -> list:
+    """Copies of the stored catalogue flagged as unverified cache: the live /models
+    refresh did not confirm them this probe, so no caller may treat them as current."""
+    return [dict(m, stale=True) if isinstance(m, dict) else m for m in models or []]
+
+
 def _probe_provider(pid: str, conf: dict, api_key: str,
                     live_probe: bool = True) -> tuple[dict, list | None]:
     """Build the platform entry for a configured provider; returns (entry, live models|None).
-    `live_probe=False` skips the /models request (project-deactivated provider)."""
+    `live_probe=False` skips the /models request (project-deactivated provider).
+    A stored key alone is not authentication: HTTP 401/403 from /models marks the
+    provider unauthenticated; a failed live refresh falls back to stale catalogue
+    models that are never offered as executable worker/chat backends."""
+    err, auth_err = "", False
     if live_probe:
         live, err = ([], "no stored credential") if not api_key else fetch_provider_models(
             conf.get("base_url") or OPENROUTER_BASE_URL, api_key)
+        auth_err = live is None and bool(api_key) and bool(
+            re.search(r"HTTP (401|403)\b", str(err)))
         if live is None:
-            models = conf.get("models") or []
-            note = f"live model refresh failed ({err})" if api_key else "no stored credential"
+            models = _stale_catalogue(conf.get("models"))
+            note = ("stored credential rejected" if auth_err
+                    else (f"live model refresh failed ({err})" if api_key else "no stored credential"))
         else:
             models = live
             note = ""
     else:
-        live, models, note = (None, conf.get("models") or [],
+        live, models, note = (None, _stale_catalogue(conf.get("models")),
                               "deactivated for this project - probe skipped")
-    p = _platform(pid, conf.get("name") or pid, True, bool(api_key),
+    p = _platform(pid, conf.get("name") or pid, True, bool(api_key) and not auth_err,
                   models=models, note=note or conf.get("base_url", ""))
     p["provider"] = True
+    p["catalogue_only"] = live is None
     p["kind"] = conf.get("kind") or "openai-compatible"
     p["base_url"] = conf.get("base_url") or ""
     p["api_key_masked"] = conf.get("api_key_masked") or mask_api_key(api_key)
@@ -3118,6 +3173,7 @@ def add_provider(project_root: Path, body: dict) -> tuple[int, dict]:
         "id": pid, "name": name, "kind": kind, "base_url": base_url,
         "api_key_masked": mask_api_key(api_key),
         "models": models,
+        "reachable": True,  # add verified the live /models endpoint
         "added_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     save_project_state(project_root, state)
@@ -3174,13 +3230,22 @@ def project_model_allowed(state: dict, tool: str, model: str) -> bool:
 def project_model_fallback(project_root: Path, tool: str = "", model: str = "") -> tuple[str, str]:
     """Nearest activated (tool, model) for a project: the persisted default worker
     model first, then explicitly enabled flags (same platform preferred), then
-    provider-catalog models, then the devin floor; ("", "") when nothing qualifies."""
+    provider-catalog models (only providers whose last live probe succeeded - a
+    catalogue-only provider is not an executable backend), then the devin floor;
+    ("", "") when nothing qualifies."""
     project_root = Path(project_root)
     state = load_project_state(project_root)
     flow_root = get_project_flow_root(project_root) or (project_root / ".agentsflower")
+    providers = state.get("providers") or {}
+
+    def executable(pkey: str) -> bool:
+        """False only for a catalogue-only provider: its last live probe failed, so its
+        stored models cannot serve as an executable worker/chat backend."""
+        return providers.get(pkey, {}).get("reachable") is not False
+
     default = get_default_worker_model(flow_root) or {}
     d_tool, d_model = str(default.get("tool") or "devin"), str(default.get("model") or "")
-    if d_model and project_model_allowed(state, d_tool, d_model):
+    if d_model and executable(d_tool) and project_model_allowed(state, d_tool, d_model):
         return d_tool, d_model
     models = state.get("models") or {}
     ordered = ([tool] if tool else []) + [k for k in models if k != tool]
@@ -3194,6 +3259,8 @@ def project_model_fallback(project_root: Path, tool: str = "", model: str = "") 
     for pid, conf in (state.get("providers") or {}).items():
         if ((state.get("platforms") or {}).get(pid) or {}).get("enabled") is False:
             continue
+        if not executable(pid):
+            continue  # catalogue-only provider: a failed live probe left only stale stored models
         for m in conf.get("models") or []:
             mid = str(m.get("id") or "")
             if mid and project_model_allowed(state, pid, mid):

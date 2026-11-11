@@ -717,3 +717,51 @@ directories. Previously a plain install on a legacy project silently created a
 parallel `.agentsflower/` next to `.agentflow/`, producing exactly the ambiguous
 dual layout. The legacy migration itself stays in T-210; until it lands,
 `--update` on a legacy-only project keeps updating `.agentflow/` in place.
+
+
+## 2026-11-11: T-224 (2.18.2) Stage 9 bounded core repair
+
+Recovered the preserved T-223 draft and finished it as one core patch:
+the installer migrates a legacy-only `.agentflow/` to `.agentsflower/`
+(state, task contracts and runtime records move with the rename;
+interrupted migrations recover; managed MCP entries re-point with
+pre-write validation; the initial commit carries installed files only),
+Jev responses are structurally validated with request-id provenance
+before selection, the record keeps `selectedProbability` separate from
+confidence and a selected candidate below ~2% caps the band at `medium`
+(applied only via the new explicit `--confirm`), launch admission
+rechecks the resolved identity, worker prompts name readable canonical
+paths, Tester acceptance binds the full artifact SHA (a done Tester on
+another change requests a fresh review), and stage checks audit both
+layouts with explicit reviewed equivalents. Remaining
+CLI/Windows/provider/discovery/package-script work is a separate task.
+Migration: `install.py --update`; historical check commands are mapped
+in `state/stage-check-equivalents.json` (see
+`.agentsflower/docs/stage-revalidation.md`).
+
+
+## 2026-11-11: T-225 (2.18.2) runtime and distribution repair completion
+
+Finished the Stage 9 repair on top of the preserved T-224 core, keeping the
+pending 2.18.2 release: routing confidence now follows the selected
+candidate's own probability in route.py and plan_route.py (a divergent
+policy pick can never borrow Jev's top choice confidence; the band floors
+at `medium` so it stays confirm-only, covering the 1%, 2% and 4% cases the
+old <2% cutoff missed); the worker process tree is recorded with start
+identity before `taskkill /T` because taskkill orphans deep descendants
+mid-kill (verified on this host: it killed the worker's parent and left
+the sleeper alive) so the watchdog, `--stop` and timeouts reap
+identity-verified leftovers and release the lease; check_package.py and
+check_mcp.py verify the real `agentsflower-sdlc` distribution end to end;
+worker preflight probes the resolved model/effort, rejects exit-0 error
+payloads and classifies denied/held/unavailable/capacity outcomes so a
+backup is admitted only after its own probe; conductor.ps1 prompts use
+the actual layout and `-DryRun` writes nothing; provider probes treat
+401/403 as unauthenticated, cached catalogues report `stale`, and
+catalogue-only providers are excluded from executable fallback; the MCP
+server registers the opt-in graft tools and marks mutability correctly;
+registry/dispatch/drift tooling sees canonical and legacy projects, and
+upstream check errors exit 2 separately from drift; manuals, slash
+commands, role files and CLI usage name canonical paths with `--project`
+shown in the position that works, while deliberate `.agentflow`/`agentflow`
+compatibility names and historical records stay untouched.

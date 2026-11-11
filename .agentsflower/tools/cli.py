@@ -1,25 +1,33 @@
-"""Unified AgentFlow command line: one entry point for the template's tools.
+"""Unified AgentsFlower command line: one entry point for the template's tools.
 
-Source checkout (this file sits in <repo>/.agentflow/tools/):
+Source checkout (this file sits in <repo>/.agentsflower/tools/):
 
-  python .agentflow/tools/cli.py --help
+  python .agentsflower/tools/cli.py --help
 
-Installed package (`pip install agentflow-sdlc` provides the `agentflow` command
-and bundles the whole template under agentflow/template/):
+Installed package (`pip install agentsflower-sdlc` provides the `agentsflower`
+command - `agentflow` stays a compatibility alias - and bundles the whole
+template under agentsflower/template/):
 
-  agentflow --version
-  agentflow install <project> [--update] [--dry-run] [--inside-repo]
+  agentsflower --version
+  agentsflower install <project> [--update] [--dry-run] [--inside-repo]
                             [--workspace] [--repos a,b] [--git-init]
-  agentflow run T-NNN --role <developer|tester|deployer> [--project <dir>]
-  agentflow gate <task|preflight|endcheck|verify|done|stage> ... [--project <dir>]
-  agentflow done T-NNN [--project <dir>]     the single completion check (gate.py done)
-  agentflow accept T-NNN [--dry-run] [--project <dir>]
-  agentflow ledger <add|set|approve|show> ... [--project <dir>]
-  agentflow mcp [--enable-orchestrator-tools] [--project <dir>]
-  agentflow dashboard [--open] [--project <dir>]
+  agentsflower --project <dir> run T-NNN --role <developer|tester|deployer>
+  agentsflower --project <dir> gate <task|preflight|endcheck|verify|done|stage> ...
+  agentsflower --project <dir> done T-NNN       the single completion check (gate.py done)
+  agentsflower --project <dir> accept T-NNN [--dry-run]
+  agentsflower --project <dir> ledger <add|set|approve|show> ...
+  agentsflower --project <dir> mcp [--enable-orchestrator-tools]
+  agentsflower --project <dir> dashboard [--open]
+
+`--project <dir>` goes before the subcommand; the subcommands `run`, `done`,
+`dashboard` and `studio` also accept it after their own options. For pass-through
+subcommands (gate, accept, ledger, mcp, hooks, graft, local, failover) anything
+after the subcommand goes to the underlying tool verbatim, so their `--project`
+works only in the leading position.
 
 Project commands find the project root by walking up from --project (or the
-current directory) to a folder whose `.agentflow/` is an installed one: the
+current directory) to a folder whose `.agentsflower/` is an installed one (a
+legacy `.agentflow/` install also qualifies): the
 protocol file plus `template-source.json` or `state/`. Bundled template data has
 no state/, tasks or template-source.json, so project commands never operate on
 the package's own copy inside site-packages.
@@ -39,7 +47,7 @@ import webbrowser
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
-# <template>/.agentflow in a checkout, agentflow/template/ in an installed package
+# <repo>/.agentsflower in a checkout, agentsflower/template/ in an installed package
 TEMPLATE_FLOW = TOOLS_DIR.parent
 INSTALLER = TOOLS_DIR / "install.py"
 
@@ -111,7 +119,7 @@ def cmd_run(a) -> int:
         return 2
     tf = task_file(root, a.task)
     if not tf:
-        print(f"agentflow: no Task File {a.task}*.md under {root / '.agentflow' / 'tasks'}", file=sys.stderr)
+        print(f"agentflow: no Task File {a.task}*.md under {flow_dir(root) / 'tasks'}", file=sys.stderr)
         return 1
     text = tf.read_text(encoding="utf-8")
     role = task_field(text, "Role")
@@ -250,7 +258,7 @@ def main(argv=None) -> int:
     for name, script in (("gate", "gate.py"), ("accept", "accept.py"), ("ledger", "ledger.py"),
                          ("mcp", "mcp_server.py"), ("hooks", "hooks.py"), ("graft", "graft.py"),
                          ("local", "local_adapter.py"), ("failover", "failover.py")):
-        p = sub.add_parser(name, help=f"pass arguments to .agentflow/tools/{script}")
+        p = sub.add_parser(name, help=f"pass arguments to .agentsflower/tools/{script}")
         p.add_argument("args", nargs=argparse.REMAINDER, help=f"arguments of {script} (see its --help)")
         p.set_defaults(script=script)
 

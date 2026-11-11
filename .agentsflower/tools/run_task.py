@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """Launch one worker attempt for one task and track its process state.
 
-  python .agentflow/tools/run_task.py T-007 codex          # launch a developer or tester task
-  python .agentflow/tools/run_task.py T-007 --manual       # same gate and preparation, no process: a human starts the tool
-  python .agentflow/tools/run_task.py --status             # process state of the last attempt of every task
-  python .agentflow/tools/run_task.py T-007 --stop         # kill a hung worker (whole process tree), release the lock
-  python .agentflow/tools/run_task.py T-007 --mark-finished# a manual attempt has finished
-  python .agentflow/tools/run_task.py T-007 --recheck      # rerun the end check for an attempt that exited 0 but failed it
-  python .agentflow/tools/run_task.py --watchdog           # stop non-manual workers past their recorded deadline
+  python .agentsflower/tools/run_task.py T-007 codex          # launch a developer or tester task
+  python .agentsflower/tools/run_task.py T-007 --manual       # same gate and preparation, no process: a human starts the tool
+  python .agentsflower/tools/run_task.py --status             # process state of the last attempt of every task
+  python .agentsflower/tools/run_task.py T-007 --stop         # kill a hung worker (whole process tree), release the lock
+  python .agentsflower/tools/run_task.py T-007 --mark-finished # a manual attempt has finished
+  python .agentsflower/tools/run_task.py T-007 --recheck      # rerun the end check for an attempt that exited 0 but failed it
+  python .agentsflower/tools/run_task.py --watchdog           # stop non-manual workers past their recorded deadline
 
-.agentflow/tools/run-task.ps1 is a thin compatibility wrapper: it translates the old parameter names and delegates
+.agentsflower/tools/run-task.ps1 is a thin compatibility wrapper: it translates the old parameter names and delegates
 here, preserving the exit code. Existing callers (tick.py, conductor.ps1, humans) keep working on Windows; on
 macOS/Linux this script is the launcher and needs no PowerShell.
 
-Rules: .agentflow/docs/ai-handoff-protocol.md, sections "Runtime state" and "Launching workers".
-Task File parsing, preflight and end-of-attempt checks: .agentflow/tools/gate.py. This script does the side effects:
+Rules: .agentsflower/docs/ai-handoff-protocol.md, sections "Runtime state" and "Launching workers".
+Task File parsing, preflight and end-of-attempt checks: .agentsflower/tools/gate.py. This script does the side effects:
 worktrees and checkouts, environment, processes, tasks/.runtime/T-NNN.json (attempt history).
 
 Tool command lines below are defaults: verify them once against your installed versions.
@@ -225,6 +225,28 @@ def selected_model(tool, model):
             cfg = config_value(kv.split("=", 1)[1])
     return flag or cfg
 
+
+def selected_effort(tool, effort):
+    """The reasoning effort the worker would use: the task's `effort=` wins, else the one inside
+    AGENTFLOW_<TOOL>_ARGS (Codex spells it `-c model_reasoning_effort=<level>`; `--effort` /
+    `--effort=<level>` otherwise). devin has no separate flag - its model name carries the tier."""
+    if effort:
+        return effort
+    args = split_args(os.environ.get(f"AGENTFLOW_{tool.upper()}_ARGS"))
+    flag = cfg = None
+    for i, a in enumerate(args):
+        nxt = args[i + 1] if i + 1 < len(args) else ""
+        if flag is None and a == "--effort" and nxt:
+            flag = nxt
+            continue
+        if flag is None and (m := re.match(r"^--effort=(.+)$", a)):
+            flag = m.group(1)
+            continue
+        if tool == "codex" and (kv := config_kv(a, nxt)) is not None \
+                and kv.split("=", 1)[0] == "model_reasoning_effort":
+            cfg = config_value(kv.split("=", 1)[1])
+    return flag or cfg
+
 # Wall-clock limit for one worker, enforced by the launcher itself (see the docstring): the tool process tree is
 # killed, the attempt recorded as a timeout error and the lease released. AGENTFLOW_WORKER_TIMEOUT overrides it
 # in seconds; an invalid, zero or missing value keeps the default - a managed worker is never unbounded.
@@ -239,7 +261,13 @@ PERMISSIONS = {t: ("developer", "tester") for t in TOOLS}
 
 
 class LaunchError(Exception):
-    pass
+    """A refused start. `kind` classifies the refusal for the scheduler: 'capacity' waits for a slot,
+    'hold' is a recorded provider/quota hold, 'denied' is an account or model-access refusal, 'unavailable'
+    is a backend that cannot even be checked here; anything else keeps the default 'launch'."""
+
+    def __init__(self, msg, kind="launch"):
+        super().__init__(msg)
+        self.kind = kind
 
 
 def now():
@@ -576,6 +604,16 @@ def descendants(pid):
     return out
 
 
+def managed_tree(pid):
+    """Every live descendant of pid with its start identity, or None when the process table cannot be
+    read. This snapshot is taken before a kill: taskkill /T can end a mid-tree parent before it counts
+    that parent's children, so the deeper level leaves the chain mid-kill, and only a recorded identity
+    still names it afterwards (a reused pid never matches a recorded start)."""
+    if not _proc_table():
+        return None
+    return [{"pid": c, "start": pid_start(c)} for c in descendants(pid)]
+
+
 # Windows job objects: the worker is assigned to a job named after its pid at spawn. Children of job
 # members inherit membership, so even an orphaned grandchild (whose parent chain is already broken)
 # still counts against the job - that is the Windows equivalent of the POSIX session scan below.
@@ -637,6 +675,51 @@ def _tool_session_path(tid):
     return RT_DIR / f"{tid}.toolsession.json"
 
 
+def _managed_path(pid):
+    return RT_DIR / f"{int(pid)}.managed.json"
+
+
+def write_managed(pid, tree):
+    """Persist the managed set recorded just before a kill, keyed by the killed root's pid. An orphaned
+    grandchild no longer links to the dead root, so the post-kill check and later launches can only
+    still find it through this identity list."""
+    if tree is None:
+        return   # the table was unreadable: nothing was verified, nothing is recorded
+    p = _managed_path(pid)
+    tmp = p.parent / (p.name + ".tmp")
+    pids = {str(m["pid"]): m["start"] for m in tree}
+    try:
+        tmp.write_text(json.dumps({"pids": pids}), encoding="utf-8")
+        os.replace(tmp, p)
+    except OSError:
+        pass   # record-keeping is best-effort: the kill itself and the in-memory sweep still run
+
+
+def read_managed(pid):
+    """The managed set recorded for a killed root ({} when none), as member pid -> start identity."""
+    try:
+        data = json.loads(_managed_path(pid).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict) or not isinstance(data.get("pids"), dict):
+        return {}
+    out = {}
+    for p, s in data["pids"].items():
+        try:
+            out[int(p)] = s if s is None else int(s)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def drop_managed(pid):
+    """Forget a kill record once every member it named is verified dead."""
+    try:
+        _managed_path(pid).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def write_tool_session(tid, pid):
     """Record the tool process the worker spawned: takeover checks read it after the worker is gone.
     POSIX: the tool leads its own session, and orphaned grandchildren keep that session id after
@@ -663,18 +746,26 @@ def read_tool_session(tid):
 
 def leftover_processes(tid, a, grace=0.0):
     """(stray pids, job members) of a dead or stopped attempt: the worker's descendants by parent chain
-    plus, on POSIX, every process still in the recorded tool session (orphans keep their session id after
-    reparenting); on Windows the worker's job reports members that already left the parent chain.
-    `grace` seconds lets a just-killed tree finish dying before the answer counts. Identity is
-    best-effort: an unrelated process sitting on a reused pid is a diagnosable block for the operator,
-    never a kill target."""
+    plus the identity set recorded before the last kill (a mid-kill orphan keeps its recorded start even
+    though it left the chain), plus, on POSIX, every process still in the recorded tool session (orphans
+    keep their session id after reparenting); on Windows the worker's job reports members that already
+    left the parent chain. `grace` seconds lets a just-killed tree finish dying before the answer counts.
+    Identity is best-effort: an unrelated process sitting on a reused pid is a diagnosable block for the
+    operator, never a kill target."""
     deadline = time.time() + grace
     while True:
         out = set()
         pid = a.get("pid")
         if pid:
             out.update(descendants(pid))
+        roots = [pid] if pid else []
         meta = read_tool_session(tid)
+        if meta and meta.get("pid"):
+            roots.append(meta["pid"])
+        for rp in roots:
+            for mp, ms in read_managed(rp).items():
+                if alive(mp, ms):
+                    out.add(mp)
         if meta:
             tpid = meta.get("pid")
             if tpid:
@@ -689,6 +780,9 @@ def leftover_processes(tid, a, grace=0.0):
         out.discard(pid)
         members = _job_active(pid) if os.name == "nt" else 0
         if (not out and not members) or time.time() >= deadline:
+            if not out and not members:
+                for rp in roots:
+                    drop_managed(rp)   # every member it named is verified dead: the record is stale
             return sorted(out), members or 0
         time.sleep(0.1)
 
@@ -706,14 +800,30 @@ def _leftover_error(tid, strays, members=0, what="a new attempt"):
                        "task (a reused pid can imitate one) and end them, then retry.")
 
 
-def kill_tree(pid):
-    """Kill the worker and its managed descendants (the tool process and what it spawned)."""
+def kill_tree(pid, record=True):
+    """Kill the worker and its managed descendants (the tool process and what it spawned). `record`
+    persists the pre-kill snapshot so a mid-kill orphan stays findable by identity; ad-hoc probes that no
+    attempt tracks pass record=False."""
     if os.name == "nt":
+        tree = managed_tree(pid)
+        if record:
+            write_managed(pid, tree)   # before the kill: a mid-kill orphan stays findable by identity
         try:
-            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, text=True,
                            timeout=env_seconds("AGENTFLOW_KILL_TIMEOUT", KILL_TIMEOUT))
         except (OSError, subprocess.SubprocessError):
-            pass  # a hung or failed taskkill is covered by the job-object terminate below
+            pass  # a hung or failed taskkill is covered by the recorded sweep and job terminate below
+        # taskkill /T ends a mid-tree parent before enumerating that level, so a deeper descendant leaves
+        # the chain mid-kill and is missed. Each recorded member is checked by identity and a member that
+        # is still itself is ended individually; one whose start cannot be confirmed is never killed
+        # (a possibly reused pid) and is reported by leftover_processes instead.
+        for m in tree or []:
+            if m["start"] is not None and alive(m["pid"], m["start"]):
+                try:
+                    subprocess.run(["taskkill", "/PID", str(m["pid"]), "/F"], capture_output=True,
+                                   timeout=env_seconds("AGENTFLOW_KILL_TIMEOUT", KILL_TIMEOUT))
+                except (OSError, subprocess.SubprocessError):
+                    pass
         _job_terminate(pid)  # orphans that already left the parent chain still belong to the job
         return
     # Only the tree rooted at pid is signalled: the tool leads its own group, so the caller's group
@@ -831,7 +941,7 @@ def run_capture(argv, timeout=None, cwd=None):
     try:
         out, _ = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        kill_tree(p.pid)
+        kill_tree(p.pid, record=False)
         try:
             p.wait(timeout=POST_KILL_WAIT)
         except subprocess.TimeoutExpired:
@@ -1094,16 +1204,49 @@ def limit_until(tool, group=None):
     return max(ends) if ends else None
 
 
-def resource_check(tool, model=None):
-    """Executable, authenticated access, selected-model inference, observed limits (scoped to the quota
-    group the session would consume). Raises LaunchError with an actionable diagnostic; returns what was
-    observed (freshness + source, no secrets, no quota figures)."""
+def probe_payload_error(out):
+    """A short token naming the error shape a successful exit can still carry, else None. Structured
+    probe output is judged line by line (stream-json) or as a whole JSON object: a payload reporting an
+    error is not evidence of access. The payload's contents are evidence, never diagnostics, so only the
+    shape name is returned."""
+    try:
+        top = json.loads(out) if (out or "").lstrip()[:1] in "{[" else None
+    except ValueError:
+        top = None
+    events = top if isinstance(top, list) else ([top] if top is not None else [])
+    for line in (out or "").splitlines():
+        s = line.strip()
+        if not s.startswith("{"):
+            continue
+        try:
+            events.append(json.loads(s))
+        except ValueError:
+            continue
+    for ev in events:
+        if not isinstance(ev, dict):
+            continue
+        if ev.get("is_error") is True:
+            return "is_error"
+        if ev.get("type") == "error":
+            return "type=error"
+        if ev.get("status") == "error":
+            return "status=error"
+        if ev.get("error"):
+            return "error"
+    return None
+
+
+def resource_check(tool, model=None, effort=None):
+    """Executable, authenticated access, selected-model inference under the worker's concrete identity
+    (model and effort), observed limits (scoped to the quota group the session would consume). Raises
+    LaunchError with an actionable diagnostic; returns what was observed (freshness + source, no secrets,
+    no quota figures)."""
     check = {"at": now(), "exe": None, "probe": None, "probeSource": None}
     exe = tool_exe(tool)
     found = shutil.which(exe) or (str(Path(exe).resolve()) if Path(exe).exists() else None)
     if not found:
         raise LaunchError(f"{tool} executable not found: '{exe}'. Set AGENTFLOW_{tool.upper()} to its path "
-                          "(wildcards allowed, the newest match wins).")
+                          "(wildcards allowed, the newest match wins).", kind="unavailable")
     check["exe"] = found
 
     group = quota_groups.group_for(tool, selected_model(tool, model))
@@ -1114,19 +1257,22 @@ def resource_check(tool, model=None):
         # session has a quota group; a group-scoped binding constraint names the group.
         scope = f" group {group}" if group and end != limit_until(tool) else ""
         raise LaunchError(f"{tool}{scope} is limited until {end.strftime('%Y-%m-%dT%H:%M:%SZ')} "
-                          "(observed quota/access limit); move the task to another tool or wait.")
+                          "(observed quota/access limit); move the task to another tool or wait.",
+                          kind="hold")
     check["limits"] = "clear"
 
     override = os.environ.get(f"AGENTFLOW_{tool.upper()}_PROBE")
     if override is not None and override.strip().lower() in ("", "off", "none", "unsupported"):
         raise LaunchError(f"no supported model-access check for {tool} (AGENTFLOW_{tool.upper()}_PROBE={override!r}). "
                           f"An unattended launch needs a free check that exits 0 on access: set "
-                          f"AGENTFLOW_{tool.upper()}_PROBE to its arguments, or start this task with --manual.")
+                          f"AGENTFLOW_{tool.upper()}_PROBE to its arguments, or start this task with --manual.",
+                          kind="unavailable")
     probe = split_args(override) if override is not None else PROBE_ARGS.get(tool)
     if not probe:
         raise LaunchError(f"model access for {tool} cannot be checked on this machine (no known free probe). "
                           f"Set AGENTFLOW_{tool.upper()}_PROBE to a check that exits 0 on access "
-                          f"(for example an auth/status subcommand), or start this task with --manual.")
+                          f"(for example an auth/status subcommand), or start this task with --manual.",
+                          kind="unavailable")
     # An operator-supplied probe may carry a secret anywhere in its argv: record only its source and a hash,
     # and keep the argv itself out of diagnostics.
     check["probeSource"] = "env" if override is not None else "builtin"
@@ -1136,19 +1282,25 @@ def resource_check(tool, model=None):
         else f"{exe} <custom probe sha256:{check['probeHash']}>"
     probe_timeout = env_seconds("AGENTFLOW_PROBE_TIMEOUT", PROBE_TIMEOUT)
     try:
-        code, _ = run_capture([exe] + probe, timeout=probe_timeout)
+        code, out = run_capture([exe] + probe, timeout=probe_timeout)
     except subprocess.TimeoutExpired:
         raise LaunchError(f"{tool} access check timed out after {probe_timeout}s: {probe_desc}. "
-                          f"Fix the CLI or set AGENTFLOW_{tool.upper()}_PROBE.")
+                          f"Fix the CLI or set AGENTFLOW_{tool.upper()}_PROBE.", kind="denied")
     if code:
         raise LaunchError(f"{tool} access check failed (exit {code}): {probe_desc}. "
                           "Sign in or fix the account, or set AGENTFLOW_" + tool.upper() +
-                          "_PROBE to a working free check. The attempt was not created.")
+                          "_PROBE to a working free check. The attempt was not created.", kind="denied")
+    if bad := probe_payload_error(out):
+        raise LaunchError(f"{tool} access check returned an error payload ({bad}) at exit 0: {probe_desc}. "
+                          "A reported error is not proof of access - sign in or fix the account, or set "
+                          f"AGENTFLOW_{tool.upper()}_PROBE to a working free check. The attempt was not "
+                          "created.", kind="denied")
 
     # Selected-model inference check: explicit opt-in only (it may cost tokens), a separate strict bound, an
     # empty temp cwd and no repository tools. Only the audited built-in counts: custom argv cannot be told
     # apart from an auth/catalog check, so it fails closed. Account access above proves no model entitlement.
     chosen = check["model"] = selected_model(tool, model)
+    eff = check["effort"] = selected_effort(tool, effort)
     menv = f"AGENTFLOW_{tool.upper()}_MODEL_PROBE"
     mo = os.environ.get(menv)
     if mo is None or mo.strip().lower() in ("", "off", "none", "unsupported"):
@@ -1156,33 +1308,40 @@ def resource_check(tool, model=None):
                           f"{'unset' if mo is None else '=' + repr(mo)}). An unattended launch must prove access "
                           f"to the selected concrete model: set {menv}=on for the built-in bounded check (may "
                           "cost tokens), or start this task with --manual. Account access alone is not "
-                          "inference entitlement.")
+                          "inference entitlement.", kind="unavailable")
     if mo.strip().lower() not in ("on", "builtin", "1", "true", "yes"):
         raise LaunchError(f"{menv} accepts only `on` (the built-in audited inference check); custom probe "
                           "arguments are not selected-model evidence - a catalog or auth check exiting 0 "
                           "proves nothing about inference. Account-level checks belong in "
-                          f"AGENTFLOW_{tool.upper()}_PROBE; to skip the model check use --manual.")
+                          f"AGENTFLOW_{tool.upper()}_PROBE; to skip the model check use --manual.",
+                          kind="unavailable")
     margv = list(MODEL_PROBE_ARGS.get(tool) or [])
     if not margv:
         raise LaunchError(f"no built-in model inference check for {tool}: {menv}=on cannot run here. "
-                          "Start this task with --manual.")
-    if chosen:
-        margv += model_args(tool, chosen, None)
+                          "Start this task with --manual.", kind="unavailable")
+    if chosen or eff:
+        margv += model_args(tool, chosen, eff)
     model_probe_timeout = env_seconds("AGENTFLOW_MODEL_PROBE_TIMEOUT", MODEL_PROBE_TIMEOUT)
-    check["modelProbe"] = {"at": now(), "model": chosen, "source": "builtin",
+    check["modelProbe"] = {"at": now(), "model": chosen, "effort": eff, "source": "builtin",
                            "argv": margv, "timeout": model_probe_timeout}
     try:
         with tempfile.TemporaryDirectory(prefix="af-model-probe-") as probe_dir:
-            code, _ = run_capture([exe] + margv, timeout=model_probe_timeout, cwd=probe_dir)
+            code, out = run_capture([exe] + margv, timeout=model_probe_timeout, cwd=probe_dir)
     except subprocess.TimeoutExpired:
         raise LaunchError(f"{tool} model inference check timed out after {model_probe_timeout}s "
                           f"(model: {chosen or 'tool default'}): {exe} {' '.join(margv)}. "
-                          "Fix the CLI, or use --manual.")
+                          "Fix the CLI, or use --manual.", kind="denied")
     if code:
         raise LaunchError(f"{tool} account access probe passed but inference with the selected model "
                           f"({chosen or 'tool default'}) was denied (exit {code}): "
                           f"{exe} {' '.join(margv)}. Check the model name and the account's "
-                          "entitlement, or use --manual. The attempt was not created.")
+                          "entitlement, or use --manual. The attempt was not created.", kind="denied")
+    if bad := probe_payload_error(out):
+        raise LaunchError(f"{tool} account access probe passed but inference with the selected model "
+                          f"({chosen or 'tool default'}) returned an error payload ({bad}) at exit 0: "
+                          f"{exe} {' '.join(margv)}. A reported error is not inference evidence - check the "
+                          "model name and the account's entitlement, or use --manual. The attempt was not "
+                          "created.", kind="denied")
     check["modelProbe"]["result"] = "ok"
     return check
 
@@ -1657,7 +1816,7 @@ def cmd_launch(tid, tool, manual, grant):
         if problems:
             raise LaunchError(f"{tid}: routing admission refused, nothing was started:\n  - "
                               + "\n  - ".join(problems)
-                              + f"\nRoute the task first: python .agentflow/tools/route.py {tid}.")
+                              + f"\nRoute the task first: python {FLOW_ROOT.name}/tools/route.py {tid}.")
         route.log_admission(tid, adm, rt_dir=RT_DIR)
         if adm.get("exception"):
             print(f"{tid}: 'Routing exception' note recorded; admission stands on Jev evidence: "
@@ -1668,7 +1827,7 @@ def cmd_launch(tid, tool, manual, grant):
                 raise LaunchError(f"{tool} as {t['role']} is not a supported permission mode on this platform; "
                                   "the launcher refuses it rather than silently downgrading isolation. "
                                   "See the permission matrix in run_task.py.")
-            check = resource_check(tool, t["model"])
+            check = resource_check(tool, t["model"], t["effort"])
             port = (t.get("env") or {}).get("PORT")
             try:
                 lease, reason = machine_capacity.claim(tool, ROOT, tid, port=port,
@@ -1677,7 +1836,7 @@ def cmd_launch(tid, tool, manual, grant):
             except (OSError, ValueError, TimeoutError) as e:
                 raise LaunchError(f"machine capacity failed: {e}")
             if not lease:
-                raise LaunchError(f"machine capacity wait: {reason}")
+                raise LaunchError(f"machine capacity wait: {reason}", kind="capacity")
         init_workdir(t)
         if tool == "agy":
             print(f"Antigravity: make sure '{t['workdir']}' is in its trusted folders before the first run.")
@@ -1811,6 +1970,7 @@ def main():
         return cmd_launch(a.task, a.tool, a.manual, a.dispatch_grant)
     except LaunchError as e:
         print(f"run_task: {e}", file=sys.stderr)
+        print(f"run_task: launch-class: {e.kind}", file=sys.stderr)
         return 1
     except Exception as e:
         print(f"run_task: {type(e).__name__}: {e}", file=sys.stderr)

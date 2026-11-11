@@ -1,10 +1,11 @@
 """Assess the tool, model and reasoning effort for one task with TypeSafe AI (Jev), and enforce the
 recorded assessment at every worker launch.
 
-  python .agentflow/tools/route.py T-007              # print the recommendation, persist the assessment
-  python .agentflow/tools/route.py T-007 --apply      # write Tool: / Model: into a task that has not started (high band)
+  python .agentsflower/tools/route.py T-007              # print the recommendation, persist the assessment
+  python .agentsflower/tools/route.py T-007 --apply      # write Tool: / Model: into a task that has not started (high band)
+  python .agentsflower/tools/route.py T-007 --confirm    # apply the persisted medium-band assessment (explicit confirmation)
 
-Built to the TypeSafe documentation (https://docs.typesafe.ai, summary in .agentflow/docs/typesafe.md); read it
+Built to the TypeSafe documentation (https://docs.typesafe.ai, summary in .agentsflower/docs/typesafe.md); read it
 before changing this file:
 - state is an object with named fields, only what the decision needs, clipped well under the 32k-token state budget;
 - one request asks three atomic questions in parallel - choices "option" (tool/model family) and "effort", plus a
@@ -13,7 +14,7 @@ before changing this file:
 - confidence bands: >= 0.9 act (`--apply` writes the task), 0.5-0.9 recommendation for the Orchestrator to confirm,
   < 0.5 no decision (decide by tool-routing.md); the Jev version is pinned (`jev_model` in the options file).
 
-Options: `.agentflow/docs/model-options.json` (project-owned):
+Options: `.agentsflower/docs/model-options.json` (project-owned):
 
   {"policy": "how to choose, in words (cost, free windows, independence)",
    "jev_model": "jev-1.13.0",
@@ -33,7 +34,7 @@ tool of the developer task it checks while another option remains - unless that 
 CLI (`prefer`: independence is the fresh session on the isolated checkout, not a different CLI).
 
 Enforcement (the routing policy): every call persists an assessment record - schemaVersion 1, event
-"assessment" - in .agentflow/tasks/.runtime/T-NNN.route.json, bound to the task's requirementsHash
+"assessment" - in .agentsflower/tasks/.runtime/T-NNN.route.json, bound to the task's requirementsHash
 (header minus the routing fields Tool/Model/Backup/Routing exception/Resume). Its `status` is
   ok              an adequate option was selected under the ordering: preferred CLIs first, then the
                   rest - inside each group by Jev probability, the 'recommended' list for the assessed
@@ -55,6 +56,7 @@ applied), 3 no decision, 5 blocked. Every call prints and logs Jev's version, to
 import argparse
 import glob
 import json
+import math
 import os
 import re
 import shutil
@@ -336,8 +338,71 @@ def supported_efforts(option):
     return [x for x in EFFORT_ORDER if x in values] + [x for x in values if x not in EFFORT_ORDER]
 
 
+def _finite(v, lo, hi):
+    """v is a real number inside [lo, hi] - never a bool, a string, NaN or infinity."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and lo <= v <= hi
+
+
+def validate_answers(answers, eligible_names, meta):
+    """Structural problems in Jev's response; [] = usable. Anything named here fails the assessment
+    (status 'failed', never evidence): a malformed field would otherwise crash mid-selection or silently
+    coerce, a missing answer object means the question was not decided at all, an unknown choice cannot
+    be weighed, an answer asserting high confidence for a choice its own probabilities put at nearly
+    nothing is incoherent, and a response without a request id has no provenance."""
+    bad = []
+    if not isinstance(answers, dict):
+        return ["the response carries no 'answers' object"]
+    opt = answers.get("option")
+    if not isinstance(opt, dict):
+        bad.append("the 'option' answer is missing or not an object")
+    else:
+        choice, conf, probs = opt.get("choice"), opt.get("confidence"), opt.get("probabilities")
+        if choice is not None and choice not in eligible_names:
+            bad.append(f"unknown option choice '{choice}'")
+        if not _finite(conf, 0, 1):
+            bad.append(f"option confidence {conf!r} is not a finite 0..1 score")
+        if not isinstance(probs, dict) or not probs:
+            bad.append("option probabilities are missing or not an object")
+        else:
+            off = [k for k, v in probs.items() if not _finite(v, 0, 1)]
+            if off:
+                bad.append(f"probability for '{off[0]}' is not a finite 0..1 score")
+            elif choice is not None and _finite(conf, 0, 1) \
+                    and conf - float(probs.get(choice, 0)) > 0.5:
+                bad.append(f"option confidence {conf:.2f} contradicts a "
+                           f"{float(probs.get(choice, 0)):.2f} probability for its own choice")
+    for name, allowed, score_hi in (("effort", EFFORT_ORDER, None), ("complexity", None, 2.0)):
+        a = answers.get(name)
+        if a is None:
+            bad.append(f"the '{name}' answer is missing")
+            continue
+        if not isinstance(a, dict):
+            bad.append(f"the '{name}' answer is not an object")
+            continue
+        ch = a.get("choice")
+        if allowed is not None and ch is not None and ch not in allowed:
+            bad.append(f"unknown {name} choice '{ch}'")
+        if score_hi is not None and a.get("score") is not None and not _finite(a["score"], 0, score_hi):
+            bad.append(f"{name} score {a['score']!r} is not a finite 0..{int(score_hi)} score")
+        if a.get("confidence") is not None and not _finite(a["confidence"], 0, 1):
+            bad.append(f"{name} confidence {a['confidence']!r} is not a finite 0..1 score")
+    if not (meta or {}).get("requestId"):
+        bad.append("the response carries no TypeSafe request id: provenance is required")
+    return bad
+
+
 def band(conf):
     return "high" if conf >= HIGH else "medium" if conf >= LOW else "low"
+
+
+def decision_confidence(sel_prob, n):
+    """The confidence the SELECTED candidate's own Jev probability supports for an automatic decision:
+    the TypeSafe band formula (p - 1/n) / (1 - 1/n) - uniform odds score 0, certainty scores 1 -
+    floored at the medium band: a policy pick Jev priced at ~nothing is confirmed-not-automatic
+    (the explicit --confirm stays the way in), never a dead pick. `n` is the priced-outcome count,
+    at least 2 (a pick the answer never priced scores below the floor either way)."""
+    n = max(int(n), 2)
+    return max(LOW, (float(sel_prob) - 1.0 / n) / (1.0 - 1.0 / n))
 
 
 def set_header(path, tool, model, effort, backup=None):
@@ -432,6 +497,13 @@ def route(tid, apply=False, opener=urllib.request.urlopen, today=None):
         return NO_DECISION
     rec["jev"] = meta
     rec["requestId"] = meta.get("requestId")
+    problems = validate_answers(answers, set(eligible), meta)
+    if problems:
+        rec["status"] = "failed"
+        rec["error"] = "invalid Jev response: " + "; ".join(problems)
+        _log(tid, rec)
+        print(f"{tid}: assessment failed: {rec['error']}")
+        return NO_DECISION
     opt, cx = answers["option"], answers.get("complexity", {})
     effort_answer = answers.get("effort", {})
     option_conf = float(opt.get("confidence", 0))
@@ -468,6 +540,16 @@ def route(tid, apply=False, opener=urllib.request.urlopen, today=None):
                 conf = alt_conf
                 needs_effort = alt_needs_effort
                 break
+    # the decision's confidence is the SELECTED candidate's own probability: when the policy order
+    # picks a different option than Jev named, option_conf priced another answer and must not be
+    # borrowed - the pick's own price bounds the automatic band, floored at medium so an explicit
+    # --confirm remains the way in (T-215 A-01). A pick matching Jev's choice keeps the reported
+    # (already coherence-validated) confidence.
+    sel_prob = float(probs.get(choice, 0)) if choice else 0.0
+    sel_cap = 1.0
+    if choice and choice != jev_choice:
+        sel_cap = decision_confidence(sel_prob, len(probs))
+        conf = min(conf, sel_cap)
     selected, sel_model, sel_effort, sel_tier = None, None, None, None
     if choice:
         o = candidates[choice]
@@ -516,14 +598,20 @@ def route(tid, apply=False, opener=urllib.request.urlopen, today=None):
         reason = f"{jev_choice} is not eligible ({excluded.get(jev_choice, 'unconfigured')}); {choice} is the pick"
     else:
         reason = "Jev named no option; the policy order selected"
+    if choice and choice != jev_choice and sel_cap < HIGH:
+        reason += f"; Jev priced it {sel_prob:.2f}: not an automatic choice"
     rec.update({"floor": _floor_record(cfg), "prefer": cfg.get("prefer") or [],
                 "recommended": recommended_order(cfg, required["effort"]),
                 "required": required, "inadequate": inadequate, "adequateHeld": held,
                 "candidates": order, "jevChoice": jev_choice, "choice": choice,
                 "probabilities": probs, "confidence": conf, "band": band(conf),
+                "selectedProbability": probs.get(choice) if choice else None,
                 "optionConfidence": option_conf, "effortConfidence": effort_conf,
                 "jevEffort": effort_answer.get("choice"), "complexity": cx_score,
-                "complexityConfidence": cx.get("confidence"), "selectionReason": reason,
+                "complexityConfidence": cx.get("confidence"),
+                "complexityPolicy": "binding where an option declares max_complexity "
+                                    "(the option is inadequate above its cap); advisory otherwise",
+                "selectionReason": reason,
                 "selected": selected, "tool": (selected or {}).get("tool"), "model": sel_model,
                 "effort": sel_effort, "resolvedEffort": sel_tier, "backup": backup,
                 "backupChoice": (backup or {}).get("option"), "backupTool": (backup or {}).get("tool"),
@@ -573,6 +661,52 @@ def route(tid, apply=False, opener=urllib.request.urlopen, today=None):
         rec["applied"] = True
         print(f"  applied to {Path(t['file']).name}")
     _log(tid, rec)
+    return OK
+
+
+def confirm(tid):
+    """Apply the latest persisted assessment when - and only when - it is a medium-band record bound to
+    the current Task File. This is the explicit confirmation the medium band asks for: it confirms THIS
+    assessment of THIS contract (requirementsHash must still match, the record must be usable evidence),
+    writes the Task File header like --apply, and logs a 'confirmation' event."""
+    t = gate.parse(tid)
+    text = Path(t["file"]).read_text(encoding="utf-8-sig")
+    req = gate.requirements_hash(text)
+    try:
+        rec = latest_assessment(tid)
+    except ValueError as e:
+        print(f"{tid}: the routing record is unreadable: {e}")
+        return NO_DECISION
+    problems = _evidence_problems(rec, req)
+    if problems:
+        for p in problems:
+            print(f"{tid}: {p}")
+        return NO_DECISION
+    if rec.get("band") != "medium":
+        print(f"{tid}: the recorded assessment is band '{rec.get('band')}': --confirm applies only a "
+              "medium-band assessment (a high band applies with --apply, a low band is no evidence)")
+        return NO_DECISION
+    sel = rec.get("selected") or {}
+    if not sel.get("tool"):
+        print(f"{tid}: the recorded assessment selected no option")
+        return NO_DECISION
+    status = gate.ledger_rows().get(tid, {}).get("Status")
+    if status not in (None, "", "ready", "blocked"):
+        print(f"{tid} is '{status}': confirmation changes only a task that has not started")
+        return NO_DECISION
+    backup = rec.get("backup") or {}
+    set_header(t["file"], sel["tool"], sel.get("model"), sel.get("effort"),
+               (backup.get("tool"), backup.get("model"), backup.get("effort")) if backup else None)
+    if status:
+        subprocess.run([sys.executable, str(FLOW_ROOT / "tools" / "ledger.py"), "set", tid,
+                        "--tool", sel["tool"]], check=True, capture_output=True)
+    _log(tid, {"event": "confirmation", "task": tid, "at": now_iso(), "requirementsHash": req,
+               "band": "medium", "assessment": rec.get("at"),
+               "jevRequestId": rec.get("requestId") or (rec.get("jev") or {}).get("requestId"),
+               "confirmed": {"option": sel.get("option"), "tool": sel.get("tool"),
+                             "model": sel.get("model"), "effort": sel.get("effort")}})
+    print(f"{tid}: confirmed the medium-band assessment of {rec.get('at')} "
+          f"(Tool: {sel.get('tool')}, Model: {sel.get('model')})")
     return OK
 
 
@@ -767,6 +901,22 @@ def admission(t, tool, rt_dir=None):
         env_model, env_effort = env_selected(tool)
         model, effort = t.get("model") or env_model, t.get("effort") or env_effort
         _name, o = quota_groups.option_for(tool, model)
+        # launch-time recheck of the contract restrictions, not only the recorded numbers: the
+        # option the resolved identity names must still pass role, availability windows and
+        # tester independence on the day of the launch.
+        if o is not None and t.get("role"):
+            avoid = None
+            if t.get("role") == "tester" and t.get("checked"):
+                try:
+                    checked_text = Path(t["checked"]["file"]).read_text(encoding="utf-8-sig")
+                    checked_tool = gate.field(gate.header(checked_text), "Tool")
+                    prefer = (_config().get("prefer") or [])
+                except (OSError, NoDecision):
+                    checked_tool, prefer = None, []
+                avoid = checked_tool if checked_tool not in prefer else None
+            reason = static_reason(o, t["role"], avoid, date.today().isoformat())
+            if reason:
+                return [f"the admitted option {_name} fails the launch-time recheck: {reason}"], None
         evidence = dict(evidence)
         evidence["admitted"] = {"tool": tool, "model": model, "effort": effort,
                                 "tier": identity_tier(o, model, effort),
@@ -822,12 +972,14 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("id")
-    ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--apply", action="store_true", help="write the selection into the Task File (high band only)")
+    ap.add_argument("--confirm", action="store_true",
+                    help="apply the persisted medium-band assessment (explicit confirmation of this contract)")
     a = ap.parse_args()
     try:
-        sys.exit(route(a.id, a.apply))
+        sys.exit(confirm(a.id) if a.confirm else route(a.id, a.apply))
     except (NoDecision, gate.TaskError) as e:
-        print(f"{a.id}: no recommendation: {e}. Decide by .agentflow/roles/tool-routing.md")
+        print(f"{a.id}: no recommendation: {e}. Decide by {FLOW_ROOT.name}/roles/tool-routing.md")
         sys.exit(NO_DECISION)
 
 

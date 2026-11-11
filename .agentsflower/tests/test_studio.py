@@ -1517,6 +1517,92 @@ class TestProviderEngineAndProjectState(StudioApiCase):
             self.assertNotIn("zxcvbnm1", json.dumps(res, ensure_ascii=False))
             self.assertIn("openrouter", res["project_state"]["providers"])
 
+    def test_provider_401_is_not_authenticated_and_catalogue_is_stale(self):
+        """C-04: a stored key rejected by /models (HTTP 401) is NOT authenticated; the
+        cached catalogue is flagged stale and the platform reports catalogue-only."""
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "prov_401")
+            calls = {"n": 0}
+
+            def fake_req(url, api_key, timeout=None):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    return OPENROUTER_MODELS_PAYLOAD
+                raise urllib.error.HTTPError(url, 401, "Unauthorized", {}, None)
+
+            from unittest.mock import patch
+            with patch.object(studio, "_provider_request", side_effect=fake_req), \
+                    patch.object(studio.shutil, "which", return_value=None), \
+                    patch.object(studio, "_fetch_ollama_json", return_value=None):
+                code, res = self.api("/api/capacity/provider/add", method="POST", body={
+                    "project": str(proj), "name": "openrouter",
+                    "api_key": "sk-or-v1-zxcvbnm1"})
+                self.assertEqual(code, 200, res)
+                code, res = self.api("/api/capacity/probe?" + self.q({"project": str(proj)}))
+            self.assertEqual(code, 200, res)
+            prov = next(p for p in res["platforms"] if p["key"] == "openrouter")
+            self.assertFalse(prov["authenticated"], prov)
+            self.assertEqual(prov["status"], "limited")
+            self.assertTrue(prov["catalogue_only"], prov)
+            self.assertIn("rejected", prov["note"])
+            self.assertTrue(prov["models"])
+            self.assertTrue(all(m.get("stale") for m in prov["models"]))
+            conf = studio.load_project_state(proj)["providers"]["openrouter"]
+            self.assertIs(conf["reachable"], False)
+            self.assertFalse(any(m.get("stale") for m in conf["models"]),
+                             "the persisted catalogue is not mutated - only the served view flags stale")
+
+    def test_provider_failed_refresh_serves_stale_catalogue_only(self):
+        """C-04: a non-auth live refresh failure keeps the stored credential's status but
+        serves stale-flagged models and catalogue_only, never a live backend claim."""
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "prov_500")
+            calls = {"n": 0}
+
+            def fake_req(url, api_key, timeout=None):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    return OPENROUTER_MODELS_PAYLOAD
+                raise urllib.error.HTTPError(url, 500, "Server Error", {}, None)
+
+            from unittest.mock import patch
+            with patch.object(studio, "_provider_request", side_effect=fake_req), \
+                    patch.object(studio.shutil, "which", return_value=None), \
+                    patch.object(studio, "_fetch_ollama_json", return_value=None):
+                code, res = self.api("/api/capacity/provider/add", method="POST", body={
+                    "project": str(proj), "name": "openrouter",
+                    "api_key": "sk-or-v1-zxcvbnm1"})
+                self.assertEqual(code, 200, res)
+                code, res = self.api("/api/capacity/probe?" + self.q({"project": str(proj)}))
+            self.assertEqual(code, 200, res)
+            prov = next(p for p in res["platforms"] if p["key"] == "openrouter")
+            self.assertTrue(prov["authenticated"], prov)
+            self.assertTrue(prov["catalogue_only"], prov)
+            self.assertIn("live model refresh failed", prov["note"])
+            self.assertTrue(all(m.get("stale") for m in prov["models"]))
+            conf = studio.load_project_state(proj)["providers"]["openrouter"]
+            self.assertIs(conf["reachable"], False)
+
+    def test_catalogue_only_provider_is_not_an_executable_fallback(self):
+        """C-04: project_model_fallback skips a provider whose last live probe failed
+        (reachable: False) - its stale stored models are not executable worker/chat
+        backends; a live provider with the same catalogue still qualifies."""
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "prov_cat")
+            studio.save_project_state(proj, {
+                "platforms": {}, "models": {},
+                "providers": {"openrouter": {
+                    "id": "openrouter", "name": "OpenRouter", "kind": "openrouter",
+                    "base_url": studio.OPENROUTER_BASE_URL, "reachable": False,
+                    "models": [{"id": "openai/gpt-4o", "label": "GPT-4o"}]}}})
+            tool, model = studio.project_model_fallback(proj, "devin", "gone-model")
+            self.assertNotEqual(tool, "openrouter")
+            state = studio.load_project_state(proj)
+            state["providers"]["openrouter"]["reachable"] = True
+            studio.save_project_state(proj, state)
+            tool, model = studio.project_model_fallback(proj, "devin", "gone-model")
+            self.assertEqual((tool, model), ("openrouter", "openai/gpt-4o"))
+
     def test_project_toggle_rejects_bad_input(self):
         code, res = self.api("/api/capacity/project-toggle", method="POST", body={
             "project": str(studio.REPO_ROOT), "platform": "x; rm -rf /"})
@@ -3586,6 +3672,41 @@ class TestProjectNamingAndDashboardPlaceholder(StudioApiCase):
                          if Path(p["path"]).resolve() == proj.resolve())
             self.assertEqual(entry["name"], "AntiBrowser / code")
             self.assertTrue(entry["has_framework"])
+
+    def test_parent_and_code_entries_dedupe_to_one_entry_with_git_context(self):
+        """C-05: a parent folder whose install lives under code/ plus the code dir itself are
+        the same repository - the cockpit lists a single entry and keeps its Git context."""
+        with tempfile.TemporaryDirectory() as td:
+            outer = Path(td) / "Outer"
+            repo = outer / "code"
+            (repo / ".agentsflower" / "state").mkdir(parents=True)
+            (repo / ".git").mkdir()
+            studio.save_attached_project(str(outer))
+            studio.save_attached_project(str(repo))
+            code_, res = self.api("/api/projects")
+            self.assertEqual(code_, 200, res)
+            hits = [p for p in res["projects"]
+                    if Path(p["path"]).resolve() in (outer.resolve(), repo.resolve())]
+            self.assertEqual(len(hits), 1, hits)
+            self.assertEqual(Path(hits[0]["path"]).resolve(), repo.resolve())
+            self.assertTrue(hits[0]["is_git"])
+
+    def test_dedupe_keeps_git_root_not_the_flow_child(self):
+        """C-05: when the outer folder holds .git and code/ only holds the install, the
+        surviving entry is the Git root - context wins over the child alias."""
+        with tempfile.TemporaryDirectory() as td:
+            outer = Path(td) / "OuterRepo"
+            (outer / ".git").mkdir(parents=True)
+            (outer / "code" / ".agentsflower" / "state").mkdir(parents=True)
+            studio.save_attached_project(str(outer / "code"))
+            studio.save_attached_project(str(outer))
+            code_, res = self.api("/api/projects")
+            self.assertEqual(code_, 200, res)
+            hits = [p for p in res["projects"]
+                    if Path(p["path"]).resolve() in (outer.resolve(), (outer / "code").resolve())]
+            self.assertEqual(len(hits), 1, hits)
+            self.assertEqual(Path(hits[0]["path"]).resolve(), outer.resolve())
+            self.assertTrue(hits[0]["is_git"])
 
     def test_dashboard_placeholder_for_unbuilt_project(self):
         with tempfile.TemporaryDirectory() as td:

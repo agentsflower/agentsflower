@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Opt-in adapters from a tool's own lifecycle hooks to AgentFlow's bounded completion check.
 
-  python .agentflow/tools/hooks.py enable codex            # validate the runtime, print the manual steps
-  python .agentflow/tools/hooks.py enable codex --write    # ...and write project-local .codex/hooks.json
-  python .agentflow/tools/hooks.py codex-stop              # the Stop hook: runs `gate.py done`, advisory only
+  python .agentsflower/tools/hooks.py enable codex            # validate the runtime, print the manual steps
+  python .agentsflower/tools/hooks.py enable codex --write    # ...and write project-local .codex/hooks.json
+  python .agentsflower/tools/hooks.py codex-stop              # the Stop hook: runs `gate.py done`, advisory only
 
 Codex CLI exposes lifecycle hooks since 0.114.0 ([features] codex_hooks; renamed [features] hooks
 around 0.129.0). `enable` never trusts a docs page: it asks the installed binary for its version and
@@ -157,7 +157,7 @@ def cmd_stop():
     try:
         outcome = gate.result_field(gate.parse(tid), "Outcome")
     except (gate.TaskError, OSError) as e:
-        print(f"{tid}: cannot read the Task File ({e}); check .agentflow/tools/gate.py done {tid}")
+        print(f"{tid}: cannot read the Task File ({e}); check {gate.FLOW_NAME}/tools/gate.py done {tid}")
         return 0
     if outcome == "blocked":
         print(f"{tid}: Result Outcome is 'blocked' - the Orchestrator decides the successor; "
@@ -168,16 +168,16 @@ def cmd_stop():
         with contextlib.redirect_stdout(buf):
             ok = gate.done(tid)
     except Exception as e:  # an advisory hook degrades to bounded text, never to a crash or a claim
-        print(f"{tid}: the completion check errored ({e}); run: python .agentflow/tools/gate.py "
+        print(f"{tid}: the completion check errored ({e}); run: python {gate.FLOW_NAME}/tools/gate.py "
               f"done {tid}")
         return 0
     for ln in buf.getvalue().splitlines()[:20]:
         print(ln)
     print(f"{tid}: gate done -> {'PASS' if ok else 'FAIL'}")
     if ok:
-        print(f"next step: python .agentflow/tools/accept.py {tid}")
+        print(f"next step: python {gate.FLOW_NAME}/tools/accept.py {tid}")
     else:
-        print(f"investigate, then re-run: python .agentflow/tools/gate.py done {tid}")
+        print(f"investigate, then re-run: python {gate.FLOW_NAME}/tools/gate.py done {tid}")
     return 0
 
 
