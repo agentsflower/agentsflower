@@ -2,6 +2,12 @@
 
 What changed in each AgentsFlower version. Why it changed: `.agentsflower/state/decisions.md`. The version of an installed project: `.agentsflower/VERSION` (2.1.x: `AgentsFlower version:` in its `AGENTS.md`).
 
+## 2.18.1 - 2026-11-11
+
+Guarded install entry against ambiguous layouts (T-212): `install.py` now refuses two unsafe targets before Git initialization, project registration or any file write. A plain install on a project that holds only a legacy `.agentflow/` installation is refused with a pointer to `--update` (previously it created a parallel `.agentsflower/` next to the legacy layout). Any install or update on a target holding both `.agentsflower/` and `.agentflow/` installations is refused, naming both directories — including with `--git-init`. The legacy migration itself stays in T-210; until it lands, `--update` on a legacy-only project keeps updating `.agentflow/` in place.
+
+Migration: projects already on `.agentsflower/` need no action. A project still on `.agentflow/` must run `install.py --update` (plain install now refuses). A project that holds both layouts must remove one directory before installing or updating.
+
 ## 2.18.0 - 2026-10-29
 
 Migrated-history graph fix and usage/cost analytics (T-186):
