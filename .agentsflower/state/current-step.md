@@ -1,15 +1,19 @@
 # Current Step
 
-2026-11-11 - Stage 9 repair in progress under the Devin Orchestrator session
-solid-aardvark (heartbeat `devin`). Main is 2.18.1 at a9df6e9. T-225 attempt 1
-timed out at the 3600s bound with its draft preserved (uncommitted, session
-mewing-writer); T-225 is `blocked` waiting on T-227. T-227 removes mandatory
-task time limits (unlimited default, bounded opt-in) per the human directive of
-2026-11-11 and is running on devin swe-2-high (Jev ok, no exception). Next:
-when T-227 is verified and accepted, resume T-225 attempt 2 in the SAME native
-session (`-r mewing-writer` via launch-scoped AGENTFLOW_DEVIN_ARGS) with no
-deadline; then independent exact-SHA Tester, gate, acceptance, Stage 9
-validation and release evidence. No push or external rollout authorized.
+2026-11-11 (late) - Stage 9 repair in verification under the Devin
+Orchestrator session solid-aardvark (heartbeat `devin`). Main is 2.18.2:
+T-227 (unlimited worker/task time default, bounded opt-in) was verified by
+T-228 and merged at 3fc9bba. T-225 attempt 4 - the SAME native session
+mewing-writer resumed with `AGENTFLOW_WORKER_TIMEOUT=0` launch-scoped after a
+stale inherited User-level 2400s bound was found and overridden - completed
+with Result `Outcome: completed` on d6b4e759c0e1b25e3310500b1374d09c43455051
+(60 files, +2272/-553; claimed: 696 tests 0 failed, check_package and
+check_mcp green, diff --check clean, C-01..C-07 pass). Ledger: review.
+T-229, the independent exact-SHA tester, is running attempt 1 on devin
+swe-2-max (human Stage 9 exception - Jev low 0.38; fresh session, detached
+checkout, unbounded). Next: on T-229 verdict, accept T-229 + T-225 (gate
+verify on d6b4e75), then `gate.py stage 9` and local release evidence. No
+push or external rollout authorized.
 
 2026-10-26 (T-183/T-184 done on main@434aed6 - conductor chat tools unblock + fresh-project resilience merged; ledger fully clean - new scope waits for the human):
 

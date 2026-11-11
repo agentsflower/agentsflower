@@ -28,6 +28,12 @@
    - T-227 was assessed by Jev: devin swe-2-high (option confidence 1.00,
      overall medium 0.57) - no human exception needed; the Stage 9 Devin-max
      exception stays reserved for low-confidence assessments.
+   - T-227 merged at 3fc9bba after independent T-228 pass. Resuming T-225
+     exposed a persistent User-level `AGENTFLOW_WORKER_TIMEOUT=2400` (T-223-era
+     scaffold) that bounded attempts 2-3; it was removed, and because the
+     running Devin host inherited the old value, launches from this session
+     pass `AGENTFLOW_WORKER_TIMEOUT=0` (documented unlimited) until the host
+     restarts. Attempt 4 runs unbounded with `-r mewing-writer`.
 
 ## 2026-10-24: Stage 7 Studio Local Web UI, Graft On-Demand Auto-Installation and Specialized Skills Ecosystem
 

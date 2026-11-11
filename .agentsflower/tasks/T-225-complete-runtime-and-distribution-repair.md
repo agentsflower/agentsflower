@@ -113,3 +113,46 @@ Original detailed contracts are under E:/Projects/AgentFlow/code/.agentsflower/t
 - `git diff --check`
 
 ## Result
+
+Outcome: completed
+Change: d6b4e759c0e1b25e3310500b1374d09c43455051 on t-225-complete-runtime-and-distribution-repair
+Files:
+- .agentsflower/tools/route.py - a divergent policy selection (pick != Jev's named choice) caps decision confidence at max(medium, the selected candidate's own probability-derived confidence); replaces the MIN_SELECTION_PROB <2% cutoff so valid 1%/2%/4% picks can never borrow another candidate's confidence, preserving --confirm and preferences
+- .agentsflower/tools/plan_route.py - same selected-probability cap applied on the planning recommendation path
+- .agentsflower/tools/run_task.py - managed-tree snapshot with start identity persisted before taskkill /T (taskkill orphans deep descendants mid-kill, verified on this host); identity-verified survivor sweep + leftover detection + lease release for watchdog, --stop and timeouts; LaunchError.kind classification; concrete model/effort probe; exit-0 error-payload rejection; denied/hold/unavailable/capacity launch outcomes; independently probed backup admission; layout-aware routing-recovery command
+- .agentsflower/tools/tick.py - backup admission requires the backup's own probe; refused-primary -> tested adequate unheld backup switch; capacity waits stay waits
+- .agentsflower/tools/conductor.ps1 - layout-aware prompt paths (.agentsflower/.agentflow resolved from the install), -DryRun creates no tasks/.runtime and writes no reportedFinish
+- .agentsflower/tools/conductor-panel.ps1 - registration verifies the script exists; status reports a disabled scheduled action as disabled; PowerShell BOM restored for Windows PowerShell 5.1
+- .agentsflower/tools/studio.py - provider 401/403 = unauthenticated; failed refresh serves cached models flagged stale with catalogue_only; reachable persisted; project_model_fallback skips non-executable providers; project discovery deduplicates parent/child roots with aliases kept resolvable; version fallback no longer fabricates 2.18.0
+- .agentsflower/tools/mcp_server.py - opt-in --enable-graft-tools actually registers read-only graft_query/graft_impact/graft_symbols; mutability annotations correct; missing-SDK diagnostic names agentsflower-sdlc[mcp]
+- .agentsflower/tools/machine_capacity.py - project_flow_dir resolves canonical then legacy; capacity rules and known_projects cover both layouts
+- .agentsflower/tools/dispatch.py, .agentsflower/tools/route_report.py - tick/report scripts resolved per project layout; no-layout projects report not-installed instead of a phantom .agentflow path
+- .agentsflower/tools/upstream.py - drift check resolves both layouts; a check error exits 2 (drift stays 1, clean 0) and is not counted as drift
+- .agentsflower/tools/gate.py - inherited flow-dir prompt/criteria work preserved; comment path corrected
+- .agentsflower/tools/cli.py - canonical docstring/package names; --project documented in the leading position it actually requires for pass-through subcommands; error text uses the real layout; compat alias kept
+- .agentsflower/tools/{accept,hooks,ledger,quota_groups,tick}.py, run-task.ps1 - docstrings, the ledger HEAD template and all printed recovery/next-step commands name the live layout (FLOW_ROOT.name) instead of hardcoded .agentflow
+- .agentsflower/tools/local_adapter.py - User-Agent follows VERSION
+- .agentsflower/docs/ai-handoff-protocol.md, typesafe.md, release-validation.md, project-rules.md - canonical .agentsflower/ paths, agentsflower-sdlc name, existing-file references; legacy/migration/historical references preserved
+- .agentsflower/commands/*.md, roles/{orchestrator,tool-routing}.md, tasks/_template.md - slash commands and role instructions point at existing .agentsflower files; AGENTS.md run-task.py -> run_task.py
+- GUIDE.md, GUIDE.ru.md - --project shown before the subcommand; leading-position rule documented
+- CHANGELOG.md - 2.18.2 entry extended to the full repair scope with migration notes
+- .agentsflower/state/decisions.md - dated 2026-11-11 T-225 entry
+- tests: test_scenarios.py fixture on .agentsflower (+roles/protocol files so generated prompts resolve) with LegacyScenarioFixture keeping .agentflow coverage and an A-03 prompt-path-existence check; test_dashboard.py golden synced to canonical DEFINITIONS; check_package.py/check_mcp.py verify the real agentsflower-sdlc layout/CLI/stdio handshake; routing/scheduler/tick/run_task/machine_capacity/studio/dispatch/upstream/route_report/install/conductor tests extended per contract
+Checks:
+- `python -m unittest discover -s .agentsflower/tests` -> pass (696 ran / 0 failed / 6 skipped - skips are documented opt-ins: real platform CLI, real Task Scheduler, absent MCP SDK)
+- `python .agentsflower/tests/check_package.py` -> pass (wheel+sdist build, clean install outside source, installed agentsflower/agentflow CLI 2.18.2, canonical layout install, empty-project dashboard; disposable venvs)
+- `python .agentsflower/tests/check_mcp.py` -> pass (missing-SDK diagnostic, stdio handshake, exact default/orchestrator tool surface, mutability hints, packaged CLI, disposable venvs)
+- `git diff --check` -> pass (clean)
+- focused: watchdog tests 14/14 (test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease passes); routing core+route+plan_route+scheduler; conductor 18/18 incl. real Task Scheduler registration; studio 129/129; scenarios 13/13; install 23/23; upstream 13/13
+Criteria:
+- C-01: pass - check_package.py/check_mcp.py exercise real paths/resources for agentsflower-sdlc: wheel/sdist, outside-source install, installed CLI (agentsflower + agentflow alias), canonical layout install, empty dashboard, real stdio MCP handshake; evidence above is actual local runs
+- C-02: pass - run_task.py probes the concrete model/effort (argv + env-args tables), rejects exit-0 error payloads, masks secrets; LaunchError.kind distinguishes denied/hold/unavailable/capacity; backups probed independently and refused when unusable; exact-SHA admission preserved; 68 run_task + 60 tick + 13 routing_scheduler tests green
+- C-03: pass - conductor prompts/status use the actual layout dir; scheduled action validated against a live script; disabled shown as disabled; -Once -DryRun creates no .runtime and writes no reportedFinish, leaving completion for the next real tick; isolated Windows fixtures only (18/18)
+- C-04: pass - 401/403 probes report unauthenticated; failed refresh labels cached models stale; catalogue_only providers excluded from executable fallback; MCP tool names/mutability accurate and graft tools registered when opted in (studio 129/129, mcp 15 + 5 SDK-skips)
+- C-05: pass - registry/capacity/dispatch/metrics/upstream see both layouts with per-project limits; check error exits 2 vs drift 1; Studio dedups parent/child keeping Git context and resolvable aliases
+- C-06: pass - manual instructions, recovery commands and --project examples repaired to canonical names across protocol/commands/roles/guides/tool docstrings and printed text; deliberate .agentflow/agentflow aliases and historical records kept; release metadata updated (VERSION/AGENTS.md markers 2.18.2, CHANGELOG entry + migration notes, dated decision); suite green; one scoped commit
+- C-07: pass - T-224 core preserved (install migration, Jev validation, exact-SHA) and corrected (selected-candidate confidence in both routers; watchdog fixed via process-identity tree cleanup + lease release, test unweakened); final suite has zero failures
+Found, not fixed:
+- nothing remaining: the pre-existing watchdog failure recorded by T-224 is fixed at the root cause (taskkill /T kills mid-tree parents first, orphaning deeper descendants invisible to live parent-chain walks; Job Objects are inert on this host); the managed-tree snapshot + identity-verified sweep now reaps them and the lease is released
+Proposed memory updates:
+- the dated 2.18.2 T-225 decision entry is committed with this change (.agentsflower/state/decisions.md); no further memory writes (worker role writes no Canonical Memory)

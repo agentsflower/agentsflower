@@ -1,35 +1,42 @@
 # Session Handoff
 
-## Compact continuation checkpoint - 2026-11-11 (Devin Orchestrator, solid-aardvark)
+## Compact continuation checkpoint - 2026-11-11 ~14:55Z (Devin Orchestrator, solid-aardvark)
 
-- Orchestrator ownership moved to this Devin native session per the human's
-  explicit instruction of 2026-11-11 ("Remove task time limits entirely and
-  resume T-225"). Heartbeat claimed as `devin`. The chat is out of the loop.
-- Main: a9df6e9, version 2.18.1. Only T-212 is accepted on Stage 9 so far.
-- T-225 attempt 1: `error`, `stopReason: timeout` at the 3600s bound
-  (11:04:32Z), exit 1, pid 20572 gone. Recovery record captured: worktree
-  E:/Projects/AgentFlow/worktrees/t-225-complete-runtime-and-distribution-repair
-  holds ~30 modified files uncommitted (C-01..C-04 done, mid C-05). Ledger:
-  `blocked` waiting on T-227. Its native session `mewing-writer` must be
-  resumed (launch-scoped `AGENTFLOW_DEVIN_ARGS="-r mewing-writer"`), work and
-  history preserved - never discarded, never a fresh survey.
-- UNLIMITED TIME: the human directive removes mandatory/default per-attempt
-  and cumulative task time limits (T-227 implements: unlimited default,
-  user-selected positive env bound stays an opt-in). The continued T-225
-  attempt must have NO deadline. project-rules.md carries the directive.
-- T-227 (developer, devin swe-2-high, Jev medium 0.57 - no exception needed):
-  attempt 1 running, pid 89488, worktree
-  E:/Projects/AgentFlow/worktrees/t-227-remove-task-time-limits.
-- Next sequence: T-227 completes -> new exact-SHA tester (T-228) -> accept
-  both -> resume T-225 attempt 2 under the updated launcher with no deadline
-  -> independent Tester on its final SHA -> gate + accept -> Stage 9
-  validation + release evidence. Do not reactivate cancelled T-226.
-- Unsandboxed execution via require_escalated works. The scoped human-exception
-  launcher stays available: .agentsflower/tasks/.runtime/stage9-human-launch.py
-  (Stage 9 devin swe-2-max only) for any low-confidence Jev assessment.
-- No push/tag/publication/deploy/other-project rollout is authorized.
-- scan_checks.py: unexpected untracked file at repo root - owner/purpose
-  unknown; do not touch.
+- Main is 2.18.2. T-227 (unlimited worker/task time default) verified by
+  T-228 `pass` and merged at 3fc9bba. T-212 done earlier at a9df6e9.
+- T-225 attempt 4 COMPLETED: `exited 0`, `stopReason: completed`, 14:44:58Z.
+  It was the SAME native session mewing-writer resumed launch-scoped
+  (`-r mewing-writer`) with `AGENTFLOW_WORKER_TIMEOUT=0` after a stale
+  User-level `AGENTFLOW_WORKER_TIMEOUT=2400` (inherited by this host
+  process; User var deleted but running processes keep old env) bounded
+  attempts 2 and 3 - both stopped honestly before their deadlines.
+  Attempts 2/3 records show `error`/`stopped`, not failures of the work.
+- T-225 Result: `Outcome: completed`, Change
+  d6b4e759c0e1b25e3310500b1374d09c43455051 on
+  t-225-complete-runtime-and-distribution-repair - one scoped commit,
+  60 files +2272/-553, worktree clean. Claimed: 696 tests / 0 failed /
+  6 opt-in skips; check_package.py and check_mcp.py green in disposable
+  venvs; diff --check clean; C-01..C-07 all pass. Branch base is a9df6e9
+  (pre-T-227) - merge will combine both run_task.py/watchdog edits.
+- T-225 ledger: `review`, commit d6b4e75. Its Result was written into the
+  canonical task file on main (worktree branch predates the task-file
+  commit) - committed by the Orchestrator as a task record.
+- T-229 = independent exact-SHA tester (fresh session, detached checkout at
+  d6b4e75, verdicts V-01..V-07, evidence folder .runtime/T-229.evidence/).
+  Launched attempt 1 pid 61880 on devin swe-2-max via
+  .runtime/stage9-human-launch.py - Jev rolled low (option 0.96 devin-swe-2,
+  overall 0.38), human Stage 9 exception recorded, `workerTimeout/deadline`
+  null (unbounded; launch env AGENTFLOW_WORKER_TIMEOUT=0 to beat the
+  inherited 2400).
+- Next: T-229 verdict -> accept T-229 then T-225 (gate verify on d6b4e75,
+  accept.py merges; expect run_task.py/watchdog/decisions/CHANGELOG touch
+  overlap with T-227 - resolve keeping both changes) -> `gate.py stage 9`
+  -> local release evidence only.
+- UNLIMITED TIME stands: unlimited default since T-227; positive env bound
+  is a documented opt-in. Never reintroduce default deadlines.
+- Unsandboxed execution via require_escalated works. scan_checks.py at repo
+  root: owner/purpose still unknown - do not touch. Do not reactivate
+  cancelled T-226. No push/tag/publication/deploy/other-project rollout.
 
 ## 2026-11-11 - Stage 9 completion running on Devin max
 
