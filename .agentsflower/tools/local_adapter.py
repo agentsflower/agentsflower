@@ -25,6 +25,9 @@ except ImportError:
     FLOW_ROOT = TOOLS_DIR.parent
     REPO_ROOT = FLOW_ROOT.parent
 
+_v = FLOW_ROOT / "VERSION"
+_VERSION = _v.read_text(encoding="utf-8").strip() if _v.is_file() else "0.0.0"
+
 # Default local inference runtime endpoints
 DEFAULT_RUNTIMES = [
     {
@@ -81,7 +84,7 @@ def check_port(host: str, port: int, timeout: float = 0.5) -> bool:
 
 def _safe_get_json(url: str, timeout: float = 1.0) -> dict | None:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "AgentsFlower/2.18.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": f"AgentsFlower/{_VERSION}"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status == 200:
                 return json.loads(resp.read().decode("utf-8"))
@@ -218,7 +221,7 @@ def chat_completion(
     req = urllib.request.Request(
         url,
         data=body,
-        headers={"Content-Type": "application/json", "User-Agent": "AgentsFlower/2.18.0"},
+        headers={"Content-Type": "application/json", "User-Agent": f"AgentsFlower/{_VERSION}"},
     )
 
     try:

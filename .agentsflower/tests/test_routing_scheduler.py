@@ -17,6 +17,7 @@ FLOW = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FLOW / "tools"))
 import gate  # noqa: E402
 import route  # noqa: E402
+import run_task  # noqa: E402
 import tick  # noqa: E402
 
 AT = datetime(2026, 10, 18, 12, 0, tzinfo=timezone.utc)
@@ -219,7 +220,7 @@ class SchedulerBackupTests(unittest.TestCase):
         extra = f"Backup Tool: {backup}\nBackup Model: {backup_model}\n"
         return task_file(self.tmp.name, tid, "codex", "gpt-6-astra", extra, role)
 
-    def run_backup(self, tid, path, rec=None):
+    def run_backup(self, tid, path, rec=None, probe=None):
         if rec is not None:
             (Path(self.tmp.name) / f"{tid}.route.json").write_text(
                 json.dumps([rec]), encoding="utf-8")
@@ -229,7 +230,7 @@ class SchedulerBackupTests(unittest.TestCase):
                 patch.object(tick, "limited", return_value=False), \
                 patch.object(tick, "py", return_value=(0, "")), \
                 patch.object(tick.route, "_log"):
-            return tick.use_backup(tid, "codex")
+            return tick.use_backup(tid, "codex", probe=probe or (lambda *a: {"ok": True}))
 
     def test_adequate_backup_switches_and_rewrites_the_header(self):
         path, text = self.backup_task("T-1")
@@ -261,6 +262,31 @@ class SchedulerBackupTests(unittest.TestCase):
         # the unrelated group hold does not change the devin refusal - scoping is preserved
         switched, why = self.run_backup("T-1", path, rec)
         self.assertFalse(switched)
+
+    def test_backup_probe_runs_and_its_refusal_keeps_the_primary(self):
+        """The backup is assessed, adequate and unheld - and still must pass its own resource probe
+        (the same check its launch performs) before the header may be rewritten."""
+        path, text = self.backup_task("T-1")
+        rec = assessment(text, "T-1", required={"effort": "high", "complexity": 0.4})
+        calls = []
+
+        def probe(tool, model, effort):
+            calls.append((tool, model, effort))
+            return {"ok": True}
+
+        switched, tool = self.run_backup("T-1", path, rec, probe=probe)
+        self.assertTrue(switched)
+        self.assertEqual(calls, [("devin", "swe-2-high", None)])  # the backup's own concrete identity
+        path.write_text(text, encoding="utf-8")
+        path2, text2 = self.backup_task("T-1")
+
+        def refusing(*a):
+            raise run_task.LaunchError("devin access check failed (exit 3)", kind="denied")
+
+        switched, why = self.run_backup("T-1", path2, rec, probe=refusing)
+        self.assertFalse(switched)
+        self.assertIn("failed its own probe", why)
+        self.assertEqual(path2.read_text(encoding="utf-8"), text2)  # the primary stays
 
     def test_no_ok_assessment_means_no_backup_switch(self):
         path, text = self.backup_task("T-1")

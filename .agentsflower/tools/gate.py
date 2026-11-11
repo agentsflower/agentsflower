@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """Task gates: Task File parsing, launch preflight, acceptance verify, Stage check.
 
-  python .agentflow/tools/gate.py verify T-007      acceptance evidence for one task; appends to .agentflow/tasks/.runtime/T-007.verify.json
-  python .agentflow/tools/gate.py done T-007        the completion gate: 'done' per the protocol, structured pass/fail (--out json)
-  python .agentflow/tools/gate.py stage 2           every Stage 2 task done and its Checks pass on the main branch
+  python .agentsflower/tools/gate.py verify T-007      acceptance evidence for one task; appends to .agentsflower/tasks/.runtime/T-007.verify.json
+  python .agentsflower/tools/gate.py done T-007        the completion gate: 'done' per the protocol, structured pass/fail (--out json)
+  python .agentsflower/tools/gate.py stage 2           every Stage 2 task done and its Checks pass on the main branch
 
-Used by .agentflow/tools/run-task.ps1 (pure logic here, side effects there):
-  python .agentflow/tools/gate.py task T-007 --out f.json
-  python .agentflow/tools/gate.py preflight T-007 [--manual] [--live T-1,T-2] [--tool codex] --out f.json
-  python .agentflow/tools/gate.py endcheck T-007 --out f.json
+Used by .agentsflower/tools/run-task.ps1 (pure logic here, side effects there):
+  python .agentsflower/tools/gate.py task T-007 --out f.json
+  python .agentsflower/tools/gate.py preflight T-007 [--manual] [--live T-1,T-2] [--tool codex] --out f.json
+  python .agentsflower/tools/gate.py endcheck T-007 --out f.json
 
-Rules: .agentflow/docs/ai-handoff-protocol.md. Exit code: 0 pass, 1 fail, 2 gate error.
+Rules: .agentsflower/docs/ai-handoff-protocol.md. Exit code: 0 pass, 1 fail, 2 gate error.
+The same commands run under a legacy .agentflow/ layout: every path above follows the installed layout directory.
 
-Single repository: the repository holding .agentflow/ is the product repository. Workspace: .agentflow/workspace.json
-lists product repositories (folders under the workspace root, which is a small memory repository); a Task File names
-its repositories in `Repo:`, and commits are written `<repo>@<sha>, ...`.
+Single repository: the repository holding .agentsflower/ is the product repository. Workspace:
+.agentsflower/workspace.json lists product repositories (folders under the workspace root, which is a small
+memory repository); a Task File names its repositories in `Repo:`, and commits are written `<repo>@<sha>, ...`.
 """
 import argparse
 import contextlib
@@ -35,6 +36,7 @@ import quota_groups  # noqa: E402
 from paths import FLOW_ROOT, REPO_ROOT, WORKSPACE_FILE  # noqa: E402
 
 ROOT = REPO_ROOT
+FLOW_NAME = FLOW_ROOT.name  # ".agentsflower" or ".agentflow": the layout this install actually uses
 TASKS = FLOW_ROOT / "tasks"
 RUNTIME = TASKS / ".runtime"
 SHA = r"[0-9a-fA-F]{7,40}"
@@ -138,7 +140,7 @@ def overlap(a, b):  # same file, one folder contains the other, or a glob matche
 def task_file(tid):
     hits = sorted(TASKS.glob(f"{tid}-*.md"))
     if not hits:
-        raise TaskError(f"Task File .agentflow/tasks/{tid}-*.md not found")
+        raise TaskError(f"Task File {FLOW_NAME}/tasks/{tid}-*.md not found")
     return hits[0]
 
 
@@ -172,7 +174,7 @@ def task_repos(head, role, checked_repos=None):
     raw = field(head, "Repo")
     if not ws:
         if raw:
-            raise TaskError("Repo: is for a workspace; this project has no .agentflow/workspace.json")
+            raise TaskError(f"Repo: is for a workspace; this project has no {FLOW_NAME}/workspace.json")
         return [""]
     if not raw:
         if checked_repos:  # a tester inherits the repositories of the task it checks
@@ -183,7 +185,7 @@ def task_repos(head, role, checked_repos=None):
     repos = [r.strip().replace("\\", "/").strip("/") for r in raw.split(",") if r.strip()]
     unknown = [r for r in repos if r not in ws]
     if unknown:
-        raise TaskError(f"Repo {', '.join(unknown)} is not in .agentflow/workspace.json ({', '.join(ws)})")
+        raise TaskError(f"Repo {', '.join(unknown)} is not in {FLOW_NAME}/workspace.json ({', '.join(ws)})")
     return repos
 
 
@@ -244,8 +246,10 @@ def parse(tid):
          "headerHash": sha256(header(text)), "requirementsHash": requirements_hash(text),
          "routingException": field(head, "Routing exception"), "result": section(text, "Result")}
     t["criteria"] = criteria_ids(t["acceptance"])[0]
-    t["prompt"] = (f"Your role: .agentflow/roles/{t['role']}.md. Your task: {f}. "
-                   "Follow .agentflow/docs/ai-handoff-protocol.md, section 'Starting a role session'. "
+    # absolute paths: a workspace worker launches inside a product repository, where no relative
+    # layout path resolves; a single-repository worker reads the same files either way.
+    t["prompt"] = (f"Your role: {FLOW_ROOT / 'roles' / (str(t['role']) + '.md')}. Your task: {f}. "
+                   f"Follow {FLOW_ROOT / 'docs' / 'ai-handoff-protocol.md'}, section 'Starting a role session'. "
                    f"Write your Result into exactly this file ({f}), not into a copy inside your worktree, and do not commit it.")
     setup = section(text, "Setup") + "\n" + section(text, "Port")
     for m in re.finditer(r"(?m)^[ \t]*-[ \t]*(link|copy|env)[ \t]*:[ \t]*(.+?)[ \t]*$", setup):
@@ -373,7 +377,7 @@ def preflight(tid, manual, live, tool=None):
     role, pre_merge = t["role"], t["role"] == "tester" and t["target"] == "local"
 
     if (led.get(tid, {}).get("Notes") or "").startswith("awaiting approval"):
-        bad.append(f"{tid} awaits the human's approval of the plan: python .agentflow/tools/ledger.py approve {tid} once approved")
+        bad.append(f"{tid} awaits the human's approval of the plan: python {FLOW_NAME}/tools/ledger.py approve {tid} once approved")
     if status.get(tid) not in ("ready", "in progress", "review", "blocked"):
         bad.append(f"{tid}: missing or final ledger status; cannot launch")
     if not manual and role == "deployer":
@@ -447,7 +451,7 @@ def preflight(tid, manual, live, tool=None):
         if oid in live and t["env"].get("PORT") and t["env"].get("PORT") == o["env"].get("PORT"):
             bad.append(f"PORT={t['env']['PORT']} is used by running {oid}")
 
-    # project rules: "## Preflight" in .agentflow/docs/engineering-rules.md and/or AGENTS.md
+    # project rules: "## Preflight" in <flow>/docs/engineering-rules.md and/or AGENTS.md
     #   - deny: <regex>                  no Checks command or Setup line may match (local tasks)
     #   - require: <regex> => <regex>    a Checks command matching the first must match the second (local tasks)
     #   - parallel: <tool>=<n>           at most n running attempts of that tool on this machine (any task)
@@ -485,11 +489,14 @@ def preflight(tid, manual, live, tool=None):
 
 
 def worktree_copy_problems(t):
-    """A developer wrote its Result into the Task File copy inside its worktree, or committed Task Files on its branch.
-    The main Task File is the only one read at acceptance; a commit under .agentflow/tasks/ moves the branch past
-    Change and would merge memory through a product branch. The product _template.md is template-owned, not a
-    Task File, so the audit excludes it; Task Files and .runtime/ state stay flagged."""
+    """A developer wrote its Result into the Task File copy inside its worktree, or committed Task Files on its
+    branch. The main Task File is the only one read at acceptance; a commit under tasks/ - either layout -
+    moves the branch past Change and would merge memory through a product branch. The audit covers both
+    `.agentsflower/tasks/` and `.agentflow/tasks/` so a canonical-layout branch cannot smuggle a Task File
+    commit past it (and a legacy worktree copy is still caught). The product _template.md is template-owned,
+    not a Task File, so it is excluded under both layouts; Task Files and .runtime/ state stay flagged."""
     bad = []
+    layouts = (".agentsflower/tasks", ".agentflow/tasks")
     for c in t["checkouts"]:
         copy = Path(c["path"]) / t["rel"]
         if copy.is_file() and section(copy.read_text(encoding="utf-8-sig"), "Result").strip() and not t["result"].strip():
@@ -507,8 +514,8 @@ def worktree_copy_problems(t):
                     continue
                 args = (("show", "--remerge-diff", "--format=", "--name-only", sha) if len(parents) == 2
                         else ("diff-tree", "-r", "--root", "--no-commit-id", "--name-only", sha))
-                result = subprocess.run(["git", *args, "--", ".agentflow/tasks",
-                                         ":(exclude).agentflow/tasks/_template.md"], cwd=c["path"],
+                result = subprocess.run(["git", *args, "--", *layouts,
+                                         *(f":(exclude){d}/_template.md" for d in layouts)], cwd=c["path"],
                                         capture_output=True, text=True, encoding="utf-8", errors="replace")
                 if result.returncode:
                     bad.append(f"cannot audit Task Files in {sha}: {result.stderr.strip()}")
@@ -632,7 +639,7 @@ def evidence_problems(t, outcomes):
                     bad.append(f"criterion {cid}: evidence '{tok}' is outside the task's scope "
                                f"(.runtime file {name} belongs to another task)")
                 elif not (ROOT / rel).exists():
-                    bad.append(f"criterion {cid}: evidence '{tok}' not found under .agentflow/")
+                    bad.append(f"criterion {cid}: evidence '{tok}' not found under {FLOW_NAME}/")
             elif not any(overlap(a, rel.lower()) for a in scope):
                 bad.append(f"criterion {cid}: evidence '{tok}' is outside the task's scope")
             elif where is None:
@@ -774,7 +781,7 @@ def evaluate(tid):
     bad, flagged = [], []
 
     if not att:
-        bad.append("no attempt in runtime state (every attempt starts through .agentflow/tools/run-task.ps1)")
+        bad.append(f"no attempt in runtime state (every attempt starts through {FLOW_NAME}/tools/run-task.ps1)")
     elif att.get("status") != "exited":
         bad.append(f"last attempt {att.get('n')} is '{att.get('status')}', needs 'exited'")
     if att and att.get("baseline", {}).get("taskHash") != t["headerHash"]:
@@ -819,7 +826,7 @@ def evaluate(tid):
                 flagged = [p for p in changed if any(p in c.replace("\\", "/").lower() for c in t["checks"])]
                 ind = t["independent"] or ""
                 if ind.startswith("tester"):
-                    want = (tid, sha_text(shas, short=True))
+                    want = (tid, sha_text(shas))
                     ok_testers = [k for k, row in ledger_rows().items() if row.get("Status") == "done" and row.get("Role") == "tester"
                                   and _verifies(k) == want]
                     if not ok_testers:
@@ -920,14 +927,61 @@ def done(tid, out=None):
     return rec["ok"]
 
 
-def _verifies(tid):  # (checked id, short commits) of a tester task whose Result Verdict is pass, else None
+def full_shas(shas):
+    """{repo: sha} with every (possibly short) SHA resolved to its full commit id, so two spellings of
+    the same commit compare equal - and two different commits never do."""
+    return {r: (git("rev-parse", "--verify", "--quiet", f"{v}^{{commit}}", cwd=repo_dir(r)) or v).lower()
+            for r, v in (shas or {}).items()}
+
+
+def _verifies(tid):  # (checked id, exact commits) of a tester task whose Result Verdict is pass, else None
     try:
         t = parse(tid)
     except TaskError:
         return None
     if t["role"] != "tester" or field(t["result"], "Verdict") != "pass":
         return None
-    return t["checked"]["id"], sha_text(t["shas"], short=True)
+    return t["checked"]["id"], sha_text(full_shas(t["shas"]))
+
+
+def stage_equivalents():
+    """Explicitly reviewed check-command equivalents: {original command: command to run today} in
+    state/stage-check-equivalents.json - project memory a template update never touches. Entries are
+    written by a human review of a historical contract, never guessed by the gate."""
+    p = FLOW_ROOT / "state" / "stage-check-equivalents.json"
+    if not p.exists():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as e:
+        raise TaskError(f"cannot read {p.name}: {e}")
+    if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+        raise TaskError(f"{p.name} must be a JSON object mapping the original check command to its equivalent")
+    return data
+
+
+CHECK_PATH = re.compile(r"[A-Za-z0-9_./\\-]*\.agent(?:sflower|flow)[/\\][\w./\\-]+")
+
+
+def stage_check_equivalent(cmd):
+    """The command a Stage revalidation actually runs for a contract check written against another
+    layout -> (command, note). Order: an explicit reviewed equivalent from state/stage-check-equivalents.json,
+    then the mechanical layout rewrite when every layout path the rewritten command names exists on disk.
+    -> (None, reason) when neither holds: layout drift without a reviewed equivalent."""
+    explicit = stage_equivalents().get(cmd)
+    if explicit:
+        return explicit, f"explicit equivalent of '{cmd}'"
+    other = ".agentflow/" if FLOW_NAME == ".agentsflower" else ".agentsflower/"
+    if other not in cmd.replace("\\", "/") + "/" and FLOW_NAME + "/" not in cmd.replace("\\", "/") + "/":
+        return cmd, None  # names no layout path: run the contract verbatim
+    rewritten = cmd.replace(other, FLOW_NAME + "/").replace(other.replace("/", "\\"), FLOW_NAME + "\\")
+    if rewritten == cmd:
+        return cmd, None
+    missing = [m.group(0) for m in CHECK_PATH.finditer(rewritten)
+               if not (ROOT / m.group(0).replace("\\", "/")).exists()]
+    if missing:
+        return None, f"no current-layout equivalent for '{cmd}' (missing: {', '.join(sorted(set(missing)))})"
+    return rewritten, f"current-layout equivalent of '{cmd}'"
 
 
 def stage(n):
@@ -938,14 +992,31 @@ def stage(n):
     log = RUNTIME / f"stage-{n}.log"
     RUNTIME.mkdir(parents=True, exist_ok=True)
     log.write_text("", encoding="utf-8")
-    for r in rows:
-        try:
-            t = parse(r["ID"])
-        except TaskError as e:
-            bad.append(f"{r['ID']}: {e}")
-            continue
-        if t["role"] == "developer":
-            bad += [f"{r['ID']} check failed on {main_branch()} (exit {c['exit']}): {c['cmd']}" for c in run_checks(t, ROOT, log) if c["exit"]]
+    with open(log, "a", encoding="utf-8") as fh:
+        for r in rows:
+            try:
+                t = parse(r["ID"])
+            except TaskError as e:
+                bad.append(f"{r['ID']}: {e}")
+                continue
+            if t["role"] != "developer":
+                continue
+            cmds, notes = [], []
+            for c in t["checks"]:
+                run_as, note = stage_check_equivalent(c)
+                if run_as is None:
+                    bad.append(f"{r['ID']} check is layout drift without a reviewed equivalent: {note}")
+                else:
+                    cmds.append(run_as)
+                    if note:
+                        notes.append(f"{r['ID']} equivalent: {run_as} <- {note}")
+            for line in notes:
+                fh.write(f"# {line}\n")
+            t_run = {**t, "checks": cmds}
+            for c in run_checks(t_run, ROOT, fh.name):
+                if c["exit"]:
+                    label = " (equivalent of the contract check)" if c["cmd"] not in t["checks"] else ""
+                    bad.append(f"{r['ID']} check failed on {main_branch()} (exit {c['exit']}): {c['cmd']}{label}")
     print(f"Stage {n}: {'PASS' if not bad else 'FAIL'} ({len(rows)} tasks, log {log})")
     for b in bad:
         print(f"  - {b}")

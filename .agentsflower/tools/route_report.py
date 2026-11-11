@@ -182,11 +182,11 @@ def _tester_verdict(tid):
 
 
 DEFINITIONS = {
-    "firstPassGateRate": "First recorded `gate.py verify` result per task (.agentflow/tasks/.runtime/T-NNN.verify.json "
+    "firstPassGateRate": "First recorded `gate.py verify` result per task (.agentsflower/tasks/.runtime/T-NNN.verify.json "
                          "record #1, field `ok`). A later PASS never rewrites the first attempt. Denominator: only tasks "
                          "with at least one verify record; tasks without records are counted in tasksWithoutEvidence, "
                          "never as failures.",
-    "attempts": "Launcher attempts recorded in .agentflow/tasks/.runtime/T-NNN.json.",
+    "attempts": "Launcher attempts recorded in .agentsflower/tasks/.runtime/T-NNN.json.",
     "routingOutcomes": "Jev route recommendations (T-NNN.route.json) vs the tool of the last recorded attempt and the "
                        "final ledger Status. Descriptive only; no causal model-quality or efficiency claim.",
     "leadSeconds": "Last attempt finishedAt minus first attempt startedAt. null (N/A) when attempt history or "
@@ -250,8 +250,9 @@ def report_all(projects=None, runner=subprocess.run):
     tasks, errors = [], {}
     for root in roots:
         project = Path(root).resolve()
-        script = project / ".agentflow" / "tools" / "route_report.py"
-        if not script.is_file():
+        flow = machine_capacity.project_flow_dir(project)
+        script = (flow / "tools" / "route_report.py") if flow else None
+        if not script or not script.is_file():
             errors[str(project)] = "route_report.py is not installed"
             continue
         try:

@@ -201,12 +201,23 @@ def _clean(state):
     dispatch.setdefault("last_served", {})
 
 
+def project_flow_dir(project):
+    """The installed workflow dir under <project>: canonical .agentsflower first, then the legacy
+    .agentflow name an old install still holds. None when the project holds neither."""
+    root = Path(project)
+    for name in (".agentsflower", ".agentflow"):
+        if (root / name).is_dir():
+            return root / name
+    return None
+
+
 def project_capacity(tool, project):
     """Project-specific cap, or zero when the project did not set one."""
     root = Path(project)
+    flow = project_flow_dir(root)
     value = 0
-    rules = (root / ".agentflow" / "docs" / "engineering-rules.md",
-             root / ".agentflow" / "docs" / "project-rules.md", root / "AGENTS.md")
+    rules = ((flow / "docs" / "engineering-rules.md", flow / "docs" / "project-rules.md")
+             if flow else ()) + (root / "AGENTS.md",)
     for path in rules:
         if not path.is_file():
             continue
@@ -341,10 +352,11 @@ def move_limit(tool, group):
 
 
 def known_projects():
-    """Project roots that claimed a slot or were installed here (existing AgentFlow installs only)."""
+    """Project roots that claimed a slot or were installed here (any install layout:
+    canonical .agentsflower or legacy .agentflow)."""
     with _locked() as state:
         projects = dict(state.get("projects", {}))
-    return sorted(p for p in projects if (Path(p) / ".agentflow").is_dir())
+    return sorted(p for p in projects if project_flow_dir(p) is not None)
 
 
 def register_project(project):

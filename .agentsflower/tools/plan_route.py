@@ -363,11 +363,15 @@ def recommend(goal, config, current_tool=None, current_model=None, asker=route.a
             f" This is a {kind} decision: judge the effort the decision itself needs, not the task's."
     answers, meta = asker(state, qs, key or route.api_key(),
                           config.get("jev_model", route.JEV_MODEL))
+    problems = route.validate_answers(answers, set(options), meta)
+    if problems:
+        raise route.NoDecision("invalid Jev response: " + "; ".join(problems))
     option_answer, effort_answer, complexity = (answers["option"], answers.get("effort", {}),
                                                  answers.get("complexity", {}))
     effort = effort_answer.get("choice")
     probabilities = option_answer.get("probabilities", {})
-    required = {"effort": effort, "complexity": complexity.get("score")}
+    # the floor-adjusted requirement: the project floor lifts Jev's effort, never lowers it
+    required = route._required(effort, complexity.get("score"), config)
     candidates = {n: o for n, o in options.items() if route.adequate_reason(o, required) is None}
     if not candidates:
         raise route.NoDecision("no usable option can meet the assessed planning requirement")
@@ -380,6 +384,12 @@ def recommend(goal, config, current_tool=None, current_model=None, asker=route.a
                                     if backup else (None, None, None))
     confidence = min(float(option_answer.get("confidence", 0)),
                      float(effort_answer.get("confidence", 0)) if route.supported_efforts(options[chosen]) else 1)
+    # same rule as route.py: when the policy order picks a different option than Jev named, the
+    # reported option confidence priced another answer - the selected candidate's own probability
+    # bounds the decision band (floored at medium so the pick stays confirmable, never automatic)
+    sel_prob = float(probabilities.get(chosen, 0))
+    if chosen != option_answer.get("choice"):
+        confidence = min(confidence, route.decision_confidence(sel_prob, len(probabilities)))
     budget = estimate_task_budget(
         prompt_text=goal,
         blast_files=blast_files,
@@ -395,6 +405,7 @@ def recommend(goal, config, current_tool=None, current_model=None, asker=route.a
               "jevModel": meta.get("model"), "requestId": meta.get("requestId"),
               "usage": meta.get("usage"), "complexity": complexity.get("score"), "confidence": confidence,
               "band": route.band(confidence), "eligibleOptions": sorted(options), "choice": chosen,
+              "jevChoice": option_answer.get("choice"), "selectedProbability": probabilities.get(chosen),
               "tool": options[chosen]["tool"], "model": model, "effort": flag, "resolvedEffort": resolved,
               "planned_input_tokens": budget["planned_input_tokens"],
               "planned_output_tokens": budget["planned_output_tokens"],

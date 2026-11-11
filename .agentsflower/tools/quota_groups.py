@@ -1,10 +1,10 @@
 """Model quota groups: which observed provider holds block which configured models.
 
-  python .agentflow/tools/quota_groups.py <tool> [model]   # print the model's quota group ('' = tool-wide only)
+  python .agentsflower/tools/quota_groups.py <tool> [model]   # print the model's quota group ('' = tool-wide only)
 
 One tool stays one CLI identity: one machine slot, one executable. Its models can still be billed
 independently by the provider (Antigravity: Gemini apart from the shared Claude/GPT pool). An option
-in .agentflow/docs/model-options.json marks that with "quota_group"; a hold is then recorded under
+in .agentsflower/docs/model-options.json marks that with "quota_group"; a hold is then recorded under
 "<tool>:<group>" and blocks only options in that group. Holds on the bare "<tool>" key stay tool-wide,
 and account/access failures are always recorded there.
 

@@ -109,17 +109,17 @@ Wheel содержит весь шаблон установщика в `agentsfl
 
 ```bash
 agentsflower install <project> [--update] [--dry-run] [--inside-repo] [--workspace] [--repos a,b] [--git-init] [--mcp [--mcp-client claude|cursor]]
-agentsflower run T-NNN --role <developer|tester|deployer> [--project <dir>]
-agentsflower gate <task|preflight|endcheck|verify|stage> <args> [--project <dir>]
-agentsflower done T-NNN [--project <dir>]
-agentsflower accept T-NNN [--project <dir>]
-agentsflower ledger <add|set|approve|show> [--project <dir>]
-agentsflower mcp [--enable-orchestrator-tools] [--project <dir>]
-agentsflower hooks <args> [--project <dir>]
-agentsflower dashboard [--open] [--project <dir>]
+agentsflower --project <dir> run T-NNN --role <developer|tester|deployer>
+agentsflower --project <dir> gate <task|preflight|endcheck|verify|stage> <args>
+agentsflower --project <dir> done T-NNN
+agentsflower --project <dir> accept T-NNN
+agentsflower --project <dir> ledger <add|set|approve|show>
+agentsflower --project <dir> mcp [--enable-orchestrator-tools]
+agentsflower --project <dir> hooks <args>
+agentsflower --project <dir> dashboard [--open]
 ```
 
-`--project` принимает любую папку внутри проекта: команда поднимается до установленного `.agentsflower` и запускает собственные скрипты этого проекта. Без пакета у каждой подкоманды есть прямой эквивалент: `python .agentsflower/tools/<tool>.py` из корня проекта.
+`--project <dir>` ставится перед подкомандой (`run`, `done`, `dashboard` и `studio` принимают его и после своих опций); это может быть любая папка внутри проекта: команда поднимается до установленного `.agentsflower` и запускает собственные скрипты этого проекта. Без пакета у каждой подкоманды есть прямой эквивалент: `python .agentsflower/tools/<tool>.py` из корня проекта.
 
 ## E. MCP-сервер (необязательно)
 

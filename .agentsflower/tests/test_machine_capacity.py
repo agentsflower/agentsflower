@@ -56,6 +56,38 @@ class MachineCapacityTests(unittest.TestCase):
             finally:
                 machine.release(first)
 
+    def test_canonical_layout_reads_project_rules_and_lists_registry(self):
+        """C-05: a canonical .agentsflower install participates in the shared registry and its
+        per-project parallel rules are enforced exactly like a legacy .agentflow install."""
+        canon = Path(self.tmp.name) / "project-canon"
+        (canon / ".agentsflower" / "docs").mkdir(parents=True)
+        (canon / ".agentsflower" / "docs" / "project-rules.md").write_text(
+            "# Rules\n\n- parallel: devin=1\n", encoding="utf-8")
+        self.assertEqual(machine.project_flow_dir(canon), canon / ".agentsflower")
+        self.assertEqual(machine.project_capacity("devin", canon), 1)
+        machine.register_project(canon)
+        self.assertIn(str(canon.resolve()), machine.known_projects())
+        # the second devin slot for this same project is refused while devin=1 is occupied;
+        # another project's slot is unaffected (per-project, not machine-wide)
+        with patch.dict(os.environ, {"AGENTFLOW_MACHINE_DEVIN_MAX": "2",
+                                     "AGENTFLOW_SHARED_DISPATCHER": "active"}):
+            first, reason = machine.claim("devin", canon, "T-001", pid=os.getpid())
+            self.assertTrue(first, reason)
+            try:
+                self.assertFalse(machine.has_capacity("devin", canon))
+                self.assertTrue(machine.has_capacity("devin", self.projects[0]))
+            finally:
+                machine.release(first)
+
+    def test_legacy_layout_project_rules_still_apply(self):
+        """The legacy .agentflow name keeps participating: same rule file, same enforcement."""
+        legacy = Path(self.tmp.name) / "project-legacy"
+        (legacy / ".agentflow" / "docs").mkdir(parents=True)
+        (legacy / ".agentflow" / "docs" / "project-rules.md").write_text(
+            "# Rules\n\n- parallel: devin=1\n", encoding="utf-8")
+        self.assertEqual(machine.project_flow_dir(legacy), legacy / ".agentflow")
+        self.assertEqual(machine.project_capacity("devin", legacy), 1)
+
     def test_port_is_shared_even_when_tools_differ(self):
         first, _ = machine.claim("devin", self.projects[0], "T-002", port="4348", pid=os.getpid())
         second, reason = machine.claim("claude", self.projects[1], "T-002", port="4348", pid=os.getpid())

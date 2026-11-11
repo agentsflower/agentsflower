@@ -47,7 +47,7 @@ Routing exception: disposable evaluation fixture - no real model exists
 {allowed}
 ## Do not touch
 
-- `.agentflow/`
+- `{flow_name}/`
 
 ## Acceptance criteria
 
@@ -78,20 +78,26 @@ def write_result(files, criteria):
 
 
 class ScenarioFixture(unittest.TestCase):
-    """A disposable project: git repo + real .agentflow/tools, one ready developer task, a fake devin CLI."""
+    """A disposable project: git repo + real <flow>/tools, one ready developer task, a fake devin CLI."""
+
+    flow_name = ".agentsflower"  # the canonical layout; the legacy subclass keeps .agentflow covered
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
         self.root, self.wt = base / "p", base / "wt" / "p-t-001-task"
-        self.flow = self.root / ".agentflow"
+        self.flow = self.root / self.flow_name
         shutil.copytree(FLOW / "tools", self.flow / "tools",
                         ignore=shutil.ignore_patterns("__pycache__"))
         (self.flow / "tasks").mkdir(parents=True)
         shutil.copy(FLOW / "tasks/_template.md", self.flow / "tasks" / "_template.md")
-        (self.root / ".gitignore").write_text("__pycache__/\n.agentflow/tasks/.runtime/\n",
+        (self.root / ".gitignore").write_text(f"__pycache__/\n{self.flow_name}/tasks/.runtime/\n",
                                               encoding="utf-8")
         (self.flow / "docs").mkdir(exist_ok=True)
+        # the files every generated worker instruction names (T-213): the prompt-path check fails on a missing one
+        (self.flow / "roles").mkdir(exist_ok=True)
+        (self.flow / "roles" / "developer.md").write_text("# fixture developer role\n", encoding="utf-8")
+        (self.flow / "docs" / "ai-handoff-protocol.md").write_text("# fixture protocol\n", encoding="utf-8")
         (self.flow / "docs" / "model-options.json").write_text(
             json.dumps(test_endcheck.MODEL_OPTIONS), encoding="utf-8")
         test_endcheck.git(base, "init", "-q", "-b", "main", str(self.root))
@@ -150,7 +156,7 @@ class ScenarioFixture(unittest.TestCase):
             p.write_text(text, encoding="utf-8")
         self.task_file().write_text(TASK.format(
             slug=slug, title=title, goal=goal, wt=self.wt, allowed=allowed,
-            criteria=criteria, checks=checks), encoding="utf-8")
+            flow_name=self.flow_name, criteria=criteria, checks=checks), encoding="utf-8")
         # local Jev evidence bound to this contract; the 'Routing exception' header stays a note (T-194)
         test_endcheck.route_ok(self.flow, "T-001", self.task_file())
         test_endcheck.git(self.root, "add", "-A")
@@ -393,6 +399,27 @@ class ScenarioTests(ScenarioFixture):
         self.assertEqual(kept["merged"], [""])
         self.assertTrue((self.root / "src/fix.txt").exists())
 
+    def test_generated_instructions_name_existing_files(self):
+        """T-213 A-03: every path the generated worker prompt names resolves in this layout -
+        a missing role, protocol or Task File path fails the check."""
+        self.make_task("paths", "Instruction path probe", "probe the generated prompt paths",
+                       allowed="- `src/x.txt`\n",
+                       criteria="- [ ] P-01: paths resolve\n",
+                       checks="- `python -c \"print(1)\"`\n",
+                       files={"src/x.txt": "x\n"})
+        out = self.flow / "tasks" / ".runtime" / "probe-task.json"
+        self.tool("gate.py", "task", "T-001", "--out", str(out))
+        prompt = json.loads(out.read_text(encoding="utf-8"))["prompt"]
+        named = re.findall(r"\S+\.md", prompt)
+        self.assertGreaterEqual(len(named), 3, "prompt must name role, task and protocol files")
+        for p in named:
+            self.assertTrue(Path(p.strip("(',.\"")).exists(), f"prompt path must be readable: {p}")
+        self.assertIn(self.flow_name, prompt, "the prompt uses the actual installed layout")
+        # prove the check bites: a missing named file must be reported
+        (self.flow / "docs" / "ai-handoff-protocol.md").unlink()
+        missing = [p for p in re.findall(r"\S+\.md", prompt) if not Path(p.strip("(',.\"")).exists()]
+        self.assertTrue(missing, "deleting a named file must be observable")
+
     @unittest.skipUnless(
         os.environ.get("AGENTFLOW_REAL_PLATFORM") == "1",
         "needs a real authenticated worker CLI and provider quota: set AGENTFLOW_REAL_PLATFORM=1 "
@@ -404,6 +431,26 @@ class ScenarioTests(ScenarioFixture):
         self.assertIsNotNone(exe, "opted in but no devin CLI is available")
         r = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+class LegacyScenarioFixture(ScenarioFixture):
+    """T-213 A-03 compatibility: the same disposable project on the legacy `.agentflow/` layout."""
+
+    flow_name = ".agentflow"
+
+    def test_legacy_layout_generates_readable_instructions(self):
+        """A disposable legacy install still resolves the prompt's role/protocol/task paths."""
+        self.make_task("legacy", "Legacy layout probe", "probe the legacy prompt paths",
+                       allowed="- `src/x.txt`\n",
+                       criteria="- [ ] P-01: paths resolve\n",
+                       checks="- `python -c \"print(1)\"`\n",
+                       files={"src/x.txt": "x\n"})
+        out = self.flow / "tasks" / ".runtime" / "legacy-task.json"
+        self.tool("gate.py", "task", "T-001", "--out", str(out))
+        prompt = json.loads(out.read_text(encoding="utf-8"))["prompt"]
+        for p in re.findall(r"\S+\.md", prompt):
+            self.assertTrue(Path(p.strip("(',.\"")).exists(), f"prompt path must be readable: {p}")
+        self.assertIn(".agentflow", prompt)
 
 
 OLD_VERSION = "2.12.0"
@@ -500,16 +547,19 @@ class OpenTaskMigrationTests(unittest.TestCase):
 
     def test_update_preserves_open_tasks_and_delivers_the_template(self):
         plan = install.install(self.repo, update=True, dry=False)
+        self.assertFalse((self.repo / ".agentflow").exists(),
+                         "the legacy layout moved to .agentsflower")
         same = self.snapshot.get  # project-owned bytes must be identical to before
-        for rel in (".agentflow/state/tasks.md", ".agentflow/state/handoff.md",
-                    ".agentflow/state/decisions.md", ".agentflow/state/known-issues.md",
-                    ".agentflow/state/session-log.md", ".agentflow/state/current-step.md",
-                    ".agentflow/state/questions.md", ".agentflow/docs/project-rules.md",
-                    ".agentflow/docs/project-plan.md", ".agentflow/docs/model-options.json",
-                    ".agentflow/tasks/T-007-open-bugfix.md", ".agentflow/tasks/T-009-open-docs.md",
-                    "runbook/deploy.md"):
-            self.assertEqual((self.repo / rel).read_bytes(), same(rel),
-                             f"project-owned {rel} must survive the update byte-for-byte")
+        for rel in ("state/tasks.md", "state/handoff.md", "state/decisions.md",
+                    "state/known-issues.md", "state/session-log.md", "state/current-step.md",
+                    "state/questions.md", "docs/project-rules.md", "docs/project-plan.md",
+                    "docs/model-options.json", "tasks/T-007-open-bugfix.md",
+                    "tasks/T-009-open-docs.md"):
+            self.assertEqual((self.repo / ".agentsflower" / rel).read_bytes(),
+                             same(f".agentflow/{rel}"),
+                             f"project-owned {rel} must survive the migration byte-for-byte")
+        self.assertEqual((self.repo / "runbook/deploy.md").read_bytes(),
+                         same("runbook/deploy.md"))
         # the template side moved forward: every owned file now equals the shipped template
         for rel in ("VERSION", "README.md", "docs/ai-handoff-protocol.md", "docs/typesafe.md",
                     "roles/developer.md", "commands/start-role.md", "tasks/_template.md",
@@ -518,12 +568,12 @@ class OpenTaskMigrationTests(unittest.TestCase):
                     "tools/quota_groups.py", "tools/hooks.py", "dashboard/build.py",
                     "dashboard/roadmap_template.html", "dashboard/roadmap.css", "dashboard/roadmap.js",
                     "tests/test_install.py", "tests/test_scenarios.py"):
-            self.assertEqual((self.repo / ".agentflow" / rel).read_bytes(),
+            self.assertEqual((self.repo / ".agentsflower" / rel).read_bytes(),
                              (FLOW / rel).read_bytes(), f"template-owned {rel} not updated")
-        self.assertEqual((self.repo / ".agentflow/VERSION").read_text().strip(),
+        self.assertEqual((self.repo / ".agentsflower/VERSION").read_text().strip(),
                          install.version())
         # a file the project added inside an owned directory is kept and reported, not deleted
-        self.assertTrue((self.repo / ".agentflow/tools/local-helper.py").exists())
+        self.assertTrue((self.repo / ".agentsflower/tools/local-helper.py").exists())
         self.assertTrue(any("local-helper.py" in n for n in plan.notes))
         # entry points: own text preserved, the block carries the new version
         agents = (self.repo / "AGENTS.md").read_text(encoding="utf-8")
@@ -537,23 +587,23 @@ class OpenTaskMigrationTests(unittest.TestCase):
         self.assertTrue((self.repo / ".gitignore").read_text(encoding="utf-8").startswith("/own/"))
         self.assertEqual((self.repo / ".claude/commands/start-role.md").read_text(encoding="utf-8"),
                          install.command_pointer("start-role"))
-        src = json.loads((self.repo / ".agentflow" / "template-source.json").read_text())
+        src = json.loads((self.repo / ".agentsflower" / "template-source.json").read_text())
         self.assertEqual(src["version"], install.version())
         # the migration notes' task-side steps apply to operable state: the new tools still read
         # the preserved ledger statuses and parse the preserved open Task File
         env = {k: v for k, v in os.environ.items() if not k.startswith("AGENTFLOW_")}
         env["PYTHONUTF8"] = "1"
-        show = subprocess.run([sys.executable, str(self.repo / ".agentflow/tools/ledger.py"),
+        show = subprocess.run([sys.executable, str(self.repo / ".agentsflower/tools/ledger.py"),
                                "show", "T-007"], cwd=self.repo, env=env,
                               capture_output=True, text=True)
         self.assertEqual(show.returncode, 0, show.stdout + show.stderr)
         self.assertIn("in progress", show.stdout)
-        show9 = subprocess.run([sys.executable, str(self.repo / ".agentflow/tools/ledger.py"),
+        show9 = subprocess.run([sys.executable, str(self.repo / ".agentsflower/tools/ledger.py"),
                                 "show", "T-009"], cwd=self.repo, env=env,
                                capture_output=True, text=True)
         self.assertIn("ready", show9.stdout)
         out = Path(self.tmp.name) / "task.json"
-        r = subprocess.run([sys.executable, str(self.repo / ".agentflow/tools/gate.py"),
+        r = subprocess.run([sys.executable, str(self.repo / ".agentsflower/tools/gate.py"),
                             "task", "T-007", "--out", str(out)], cwd=self.repo, env=env,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -566,7 +616,7 @@ class OpenTaskMigrationTests(unittest.TestCase):
         old-format plan (State:/Exit criteria: prose) parses with no migration, and
         the delivered build.py produces the full page set offline."""
         install.install(self.repo, update=True, dry=False)
-        flow = self.repo / ".agentflow"
+        flow = self.repo / ".agentsflower"
         self.assertFalse((flow / "dashboard" / "mockups").exists(),
                          "dashboard mockups are repository-only and never installed")
         self.assertEqual((flow / "docs/project-plan.md").read_bytes(),
@@ -583,6 +633,95 @@ class OpenTaskMigrationTests(unittest.TestCase):
         self.assertIn('"schemaVersion": 1', roadmap)
         for stage_id in ('"id": "1"', '"id": "2"'):
             self.assertIn(stage_id, roadmap)
+
+    def test_legacy_update_moves_the_layout_and_a_second_update_is_a_no_op(self):
+        """T-210 I-03: --update on a legacy-only project moves .agentflow to .agentsflower -
+        state, open Task Files and active .runtime records move with it - and a repeated
+        update finds the canonical layout and is a no-op."""
+        (self.repo / ".agentflow/tasks/.runtime").mkdir(parents=True)
+        (self.repo / ".agentflow/tasks/.runtime/T-007.json").write_text(
+            '{"attempts": []}\n', encoding="utf-8")
+        plan = install.install(self.repo, update=True, dry=False)
+        self.assertTrue(any("migrate" in a for a in plan.actions))
+        new = self.repo / ".agentsflower"
+        self.assertFalse((self.repo / ".agentflow").exists(), "the legacy layout moved")
+        self.assertTrue((new / "docs/ai-handoff-protocol.md").exists())
+        self.assertEqual((new / "state/tasks.md").read_bytes(),
+                         self.snapshot[".agentflow/state/tasks.md"])
+        self.assertTrue((new / "tasks/T-007-open-bugfix.md").exists())
+        self.assertTrue((new / "tasks/.runtime/T-007.json").exists(),
+                        "runtime records move with the layout and stay ignored")
+        with self.assertRaises(SystemExit,
+                               msg="an uncommitted migration is protected like any update"):
+            install.install(self.repo, update=True, dry=False)
+        test_endcheck.git(self.repo, "add", "-A")
+        test_endcheck.git(self.repo, "commit", "-qm", "migrated to .agentsflower")
+        self.assertEqual(install.install(self.repo, update=True, dry=False).actions, [],
+                         "a repeated update on the committed migrated layout is a no-op")
+
+    def test_an_interrupted_migration_recovers_without_data_loss(self):
+        """T-210 I-03: a crashed earlier migration left a partial .agentsflower beside the
+        legacy layout; the next --update moves what is missing, keeps canonical content on
+        conflicts and preserves leftovers - nothing is deleted."""
+        partial = self.repo / ".agentsflower"
+        (partial / "docs").mkdir(parents=True)
+        (partial / "docs/typesafe.md").write_text("# partially delivered new typesafe\n",
+                                                encoding="utf-8")
+        plan = install.install(self.repo, update=True, dry=False)
+        new = self.repo / ".agentsflower"
+        self.assertEqual((new / "docs/ai-handoff-protocol.md").read_bytes(),
+                         (FLOW / "docs/ai-handoff-protocol.md").read_bytes())
+        self.assertEqual((new / "state/tasks.md").read_bytes(),
+                         self.snapshot[".agentflow/state/tasks.md"],
+                         "project-owned state missing from the partial layout moved across")
+        self.assertEqual((new / "docs/typesafe.md").read_bytes(),
+                         (FLOW / "docs/typesafe.md").read_bytes(),
+                         "a template-owned file in the partial layout is refreshed, not kept stale")
+        self.assertFalse((self.repo / ".agentflow").exists())
+        leftover = self.repo / ".agentflow-migrated-leftover"
+        self.assertTrue((leftover / "docs/project-plan.md").exists(),
+                        "the conflicting legacy docs/ survives as a kept leftover, never deleted")
+        self.assertTrue(any("leftover" in n for n in plan.notes))
+
+    def test_migration_repoints_a_managed_mcp_entry_and_refuses_a_foreign_one(self):
+        """The installer-written agentflow MCP entry follows the layout to .agentsflower with
+        unrelated config preserved; a foreign 'agentsflower' entry stops the migration before
+        the rename or any other write."""
+        cfg = self.repo / ".mcp.json"
+        managed = {"command": sys.executable,
+                   "args": [str(self.repo.resolve() / ".agentflow" / "tools" / "mcp_server.py")]}
+        cfg.write_text(json.dumps({"mcpServers": {"agentflow": managed,
+                                                  "other": {"command": "x"}},
+                                   "keep": 1}), encoding="utf-8")
+        install.install(self.repo, update=True, dry=False)
+        data = json.loads(cfg.read_text(encoding="utf-8"))
+        self.assertNotIn("agentflow", data["mcpServers"])
+        self.assertEqual(data["mcpServers"]["agentsflower"],
+                         install.mcp_entry(self.repo.resolve()))
+        self.assertEqual(data["mcpServers"]["other"], {"command": "x"})
+        self.assertEqual(data["keep"], 1)
+        # a second project seeded the same way but with a foreign entry: refused before writes
+        foreign_repo = Path(self.tmp.name) / "foreign"
+        foreign_repo.mkdir()
+        test_endcheck.git(foreign_repo, "init", "-q", "-b", "master")
+        test_endcheck.git(foreign_repo, "config", "user.name", "t")
+        test_endcheck.git(foreign_repo, "config", "user.email", "t@example.invalid")
+        legacy = foreign_repo / ".agentflow" / "docs"
+        legacy.mkdir(parents=True)
+        (legacy / "ai-handoff-protocol.md").write_text("legacy\n", encoding="utf-8")
+        test_endcheck.git(foreign_repo, "add", "-A")
+        test_endcheck.git(foreign_repo, "commit", "-qm", "legacy install")
+        cfg2 = foreign_repo / ".mcp.json"
+        cfg2.write_text(json.dumps({"mcpServers": {"agentsflower":
+                                                 {"command": "other", "args": ["serve"]}}}),
+                        encoding="utf-8")
+        before = cfg2.read_bytes()
+        with self.assertRaises(SystemExit):
+            install.install(foreign_repo, update=True, dry=False)
+        self.assertTrue((legacy / "ai-handoff-protocol.md").exists(),
+                        "the legacy layout is untouched: the refusal precedes the rename")
+        self.assertFalse((foreign_repo / ".agentsflower").exists())
+        self.assertEqual(cfg2.read_bytes(), before)
 
     def test_stage5_changelog_entries_carry_migration_notes(self):
         """Every Stage 5 release (2.12.1 .. current, the improvement-plan releases) records what

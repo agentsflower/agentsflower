@@ -1,3 +1,3 @@
 # /update-memory
 
-Run `.agentflow/docs/ai-handoff-protocol.md`, section "Updating memory".
+Run `.agentsflower/docs/ai-handoff-protocol.md`, section "Updating memory".

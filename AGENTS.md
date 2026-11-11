@@ -29,7 +29,7 @@ Workflow and instruction authority: `.agentsflower/docs/ai-handoff-protocol.md`.
 
 - The main IDE / chat session functions EXCLUSIVELY as the Conductor / Single-window Cockpit for communication, architectural discussion, task contract formalization, and human approvals.
 - Modifying, writing, or hacking production/project code directly in this chat session is STRICTLY FORBIDDEN.
-- All code implementation, refactoring, and bug fixes MUST be executed exclusively by autonomous AgentsFlower worker roles (`developer`, `tester`, etc.) dispatched via `.agentsflower/tools/run-task.py` or `.agentsflower/tools/dispatch.py` in isolated task worktrees.
+- All code implementation, refactoring, and bug fixes MUST be executed exclusively by autonomous AgentsFlower worker roles (`developer`, `tester`, etc.) dispatched via `.agentsflower/tools/run_task.py` or `.agentsflower/tools/dispatch.py` in isolated task worktrees.
 - No task can be marked done without independent verification by the `tester` role and gate validation.
 
 - Repository parameters: [.agentsflower/docs/project-rules.md](.agentsflower/docs/project-rules.md).

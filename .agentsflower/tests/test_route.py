@@ -217,12 +217,18 @@ class RouteTests(unittest.TestCase):
         Fake.answers = {"option": option("devin-high", 0.95, {"devin-high": 0.96, "devin-max": 0.04}),
                         "effort": effort("xhigh"), "complexity": complexity(1.8)}
         r = self.route("T-001", "--apply")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("escalated to devin-max", r.stdout)
+        rec = self.log()[-1]
+        self.assertEqual((rec["jevChoice"], rec["choice"]), ("devin-high", "devin-max"))
+        self.assertEqual(rec["band"], "medium",
+                         "the escalated pick at 4% never borrows the inadequate pick's confidence")
+        self.assertIn("not an automatic choice", rec["selectionReason"])
+        self.assertEqual(rec["resolvedEffort"], "max")
+        self.assertIsNone(rec["effort"], "Devin's concrete model id already contains the effort")
+        r = self.route("T-001", "--confirm")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("Tool: devin\nModel: swe-2-max\n", self.task())
-        self.assertEqual((self.log()[-1]["jevChoice"], self.log()[-1]["choice"]), ("devin-high", "devin-max"))
-        self.assertEqual(self.log()[-1]["resolvedEffort"], "max")
-        self.assertIsNone(self.log()[-1]["effort"], "Devin's concrete model id already contains the effort")
 
     def test_moderate_task_stays(self):
         Fake.answers = {"option": option("devin-high", 0.95, {"devin-high": 0.96, "devin-max": 0.04}),
@@ -335,20 +341,23 @@ class RouteTests(unittest.TestCase):
         Fake.answers = {"option": option("codex-max", 0.95, {"codex-max": 0.9, "devin-high": 0.1}),
                         "effort": effort("high"), "complexity": complexity(0.4)}
         r = self.route("T-001")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         rec = self.log()[-1]
         self.assertEqual((rec["role"], rec["choice"], rec["tool"]), ("developer", "devin-high", "devin"),
                          "developer selection: the Devin floor leads an adequate field")
+        self.assertEqual(rec["band"], "medium",
+                         "the 10% divergent pick is confirmed-not-automatic, not high")
         tester = TASK.replace("T-001", "T-002").replace("Role: developer", "Role: tester") \
             .replace("Tool: claude", "Tool: agy") \
             .replace("Depends on: none", "Depends on: T-001\nVerifies: T-001 @ " + "a" * 40)
         (self.root / ".agentflow" / "tasks" / "T-002-check.md").write_text(tester, encoding="utf-8")
         r = self.route("T-002")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         rec = json.loads((self.root / ".agentflow" / "tasks" / ".runtime" / "T-002.route.json")
                          .read_text(encoding="utf-8"))[-1]
         self.assertEqual((rec["role"], rec["choice"], rec["tool"]), ("tester", "devin-high", "devin"),
                          "tester selection prefers Devin too when the checked task ran elsewhere")
+        self.assertEqual(rec["band"], "medium")
 
     def test_tester_never_gets_the_developer_tool(self):
         sys.path.insert(0, str(self.root / ".agentflow" / "tools"))

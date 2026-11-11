@@ -6,7 +6,7 @@ never presented as a green macOS run.
 
 ## What exists
 
-- `.github/workflows/ci.yml` runs `python -m unittest discover -s .agentflow/tests`
+- `.github/workflows/ci.yml` runs `python -m unittest discover -s .agentsflower/tests`
   on a matrix of `ubuntu-latest`, `macos-latest`, `windows-latest` crossed with
   Python `3.10`, `3.11`, `3.12` — nine test jobs, plus the `package` and `mcp`
   jobs below (thirteen jobs per run).
@@ -15,18 +15,18 @@ never presented as a green macOS run.
   models, and performs no deployment or publishing.
 - `fail-fast: false`, so one failing cell does not hide results from the others;
   each job is bounded by `timeout-minutes: 20` (30 for the integration jobs).
-- A second job `package` runs `python .agentflow/tests/check_package.py` on
+- A second job `package` runs `python .agentsflower/tests/check_package.py` on
   `ubuntu-latest` and `windows-latest` (Python 3.12): it provisions `build`/`setuptools`
-  into disposable venvs, builds the `agentflow-sdlc` wheel and sdist, and exercises the
+  into disposable venvs, builds the `agentsflower-sdlc` wheel and sdist, and exercises the
   installed CLI outside the source tree. The unit-test job stays stdlib-only and offline.
-- A third job `mcp` (`needs: tests`) runs `python .agentflow/tests/check_mcp.py` on
+- A third job `mcp` (`needs: tests`) runs `python .agentsflower/tests/check_mcp.py` on
   `ubuntu-latest` and `windows-latest` (Python 3.12): it provisions the released `mcp` SDK
   (`>=2.3,<3`) and the packaged wheel into disposable venvs and drives a real stdio MCP
   session against an installed project. The core unit-test job stays stdlib-only and offline.
 - `AGENTFLOW_MACHINE_STATE_DIR` is pointed into `${{ runner.temp }}`, so the machine
   registry is isolated per job and no real AgentFlow credentials or host machine
   state are touched. Platform-specific tests keep their existing skips
-  (`@unittest.skipUnless` guards in `.agentflow/tests/`); a skip is reported as a
+  (`@unittest.skipUnless` guards in `.agentsflower/tests/`); a skip is reported as a
   skip, not as a pass or a masked failure.
 
 ## Evidence status
@@ -50,7 +50,7 @@ Improvement-plan section 6 asks for reproducible scenarios and a migration
 proof. What that work actually verified, and what it did not:
 
 - **Locally verified (this machine, Windows 10 / Python 3.13):**
-  `.agentflow/tests/test_scenarios.py` drives the real `run_task.py`,
+  `.agentsflower/tests/test_scenarios.py` drives the real `run_task.py`,
   `gate.py`, `accept.py`, `tick.py` and `ledger.py` in disposable git
   repositories through four named cases — a bug-fix task, a contract-change
   task (a passed verify does not carry to a moved artifact or a moved base),
@@ -58,7 +58,7 @@ proof. What that work actually verified, and what it did not:
   `install.py --update` fixture proving open Task Files, ledger statuses and
   project-owned docs/settings survive an update byte-for-byte and stay
   operable under the new tools. The full suite
-  (`python -m unittest discover -s .agentflow/tests`) passes including these.
+  (`python -m unittest discover -s .agentsflower/tests`) passes including these.
 - **Simulation-only:** every worker in the scenario fixtures is a fake CLI
   script; no real model, account or provider is contacted. The provider-limit
   line, the hold expiry and the accept crash are simulated (marked `_simulated`

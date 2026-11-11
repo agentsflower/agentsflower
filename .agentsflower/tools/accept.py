@@ -1,9 +1,9 @@
 """Accept one task after its Result: verify, merge, ledger, cleanup - stopping at the first failure.
 
-  python .agentflow/tools/accept.py T-007            # accept a developer or tester task
-  python .agentflow/tools/accept.py T-007 --dry-run  # print the steps without changing anything
+  python .agentsflower/tools/accept.py T-007            # accept a developer or tester task
+  python .agentsflower/tools/accept.py T-007 --dry-run  # print the steps without changing anything
 
-Rules: .agentflow/docs/ai-handoff-protocol.md, "Task lifecycle" and "Git rules". Only the Orchestrator (or a
+Rules: .agentsflower/docs/ai-handoff-protocol.md, "Task lifecycle" and "Git rules". Only the Orchestrator (or a
 Single Mode session) runs this, from the main folder with every repository on its main branch.
 
 Developer: gate.py verify -> a trial merge in every repository (`git merge-tree`, writes nothing) -> the
@@ -13,7 +13,7 @@ Developer: gate.py verify -> a trial merge in every repository (`git merge-tree`
 Tester:    gate.py verify -> ledger review/done with the Verifies commits (nothing to merge).
 Every step runs only when the previous one succeeded; a conflict found by the trial merge or a Check failing
 on the integrated result stops before any repository is merged, and a failed merge is aborted. The printed
-log says exactly which steps ran, and .agentflow/tasks/.runtime/<id>.accept.json durably records which
+log says exactly which steps ran, and .agentsflower/tasks/.runtime/<id>.accept.json durably records which
 repositories were integrated/merged: an interrupted multi-repository run is resumed from git state and that
 file, never claimed atomic. Nothing is force-deleted: worktree removal and `git branch -d` refuse unmerged
 or dirty state, and that refusal is reported, not overridden.
@@ -110,7 +110,7 @@ def accept_progress(tid):
 
 
 def dirty(repo):
-    """Tracked changes that could mix into a merge. Not counted: untracked files, the memory under .agentflow/, and in
+    """Tracked changes that could mix into a merge. Not counted: untracked files, the flow memory (either layout name), and in
     the memory repository the workspace repositories themselves (each is checked on its own). Reads `git status
     --porcelain -z` raw: a trimmed porcelain line loses its leading space and shifts every path by one character."""
     p = subprocess.run(["git", "-C", str(gate.repo_dir(repo)), "status", "--porcelain", "-z"],

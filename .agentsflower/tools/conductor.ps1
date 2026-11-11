@@ -4,19 +4,19 @@
   session on the first tool that is not limited when a step needs judgment.
 
 .EXAMPLE
-  .agentflow\tools\conductor.ps1                 # every 3 minutes until stopped (a hidden console unless you run it in your own terminal)
-  .agentflow\tools\conductor.ps1 -Once -DryRun   # one look: what would it do now? changes nothing
-  .agentflow\tools\conductor.ps1 -IntervalMinutes 5 -CooldownMinutes 90
-  .agentflow\tools\conductor-panel.ps1           # status window; autostart at logon, desktop shortcut
+  .agentsflower\tools\conductor.ps1                 # every 3 minutes until stopped (a hidden console unless you run it in your own terminal)
+  .agentsflower\tools\conductor.ps1 -Once -DryRun   # one look: what would it do now? changes nothing
+  .agentsflower\tools\conductor.ps1 -IntervalMinutes 5 -CooldownMinutes 90
+  .agentsflower\tools\conductor-panel.ps1           # status window; autostart at logon, desktop shortcut
 
 .DESCRIPTION
-  Rules: .agentflow/docs/ai-handoff-protocol.md, section "Autonomous orchestration". The human starts the conductor;
+  Rules: .agentsflower/docs/ai-handoff-protocol.md, section "Autonomous orchestration". The human starts the conductor;
   it starts background Orchestrator sessions with full access, as a Developer worker has.
   Each round:
-   1. python .agentflow/tools/run_task.py --watchdog - stops non-manual workers past their recorded
+   1. python .agentsflower/tools/run_task.py --watchdog - stops non-manual workers past their recorded
       deadline (the launcher's wall clock, enforced from outside; also while an Orchestrator is live).
    2. A background Orchestrator session started earlier is still running: wait for it.
-   3. python .agentflow/tools/tick.py run - accepts and launches what needs no judgment (report only while an
+   3. python .agentsflower/tools/tick.py run - accepts and launches what needs no judgment (report only while an
       Orchestrator heartbeat is fresh: the human's session or a background one owns the project then).
    4. tick.json lists needs and no Orchestrator is live: start a background Orchestrator session in a hidden
       console process (no window, taskbar entry or focus theft; its stdin is closed so a prompt could never
@@ -24,7 +24,7 @@
       not know as limited. The same needs are not handed over again before -CooldownMinutes, unless the last
       session hit a limit.
    5. A Windows notification for: acceptances and launches, a background session started or finished, every tool
-      limited, a change in .agentflow/state/questions.md.
+      limited, a change in .agentsflower/state/questions.md.
   Tool command lines are the developer ones of run-task.ps1 (the Orchestrator merges and writes memory). Machine
   settings: AGENTFLOW_<TOOL> (executable), AGENTFLOW_ORCHESTRATOR_<TOOL>_ARGS (arguments for an Orchestrator session;
   default AGENTFLOW_<TOOL>_ARGS), AGENTFLOW_ORCHESTRATORS, AGENTFLOW_PYTHON.
@@ -44,6 +44,7 @@ $ErrorActionPreference = 'Stop'
 try { [Security.Cryptography.ProtectedData] | Out-Null } catch { Add-Type -AssemblyName System.Security }  # WinPS 5.1
 $flowRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $root = (Resolve-Path (Join-Path $flowRoot '..')).Path
+$flowName = Split-Path $flowRoot -Leaf   # .agentsflower (canonical) or .agentflow (legacy install)
 $rtDir = Join-Path $flowRoot 'tasks\.runtime'
 $machine = Join-Path $PSScriptRoot 'machine_capacity.py'
 $detector = Join-Path $PSScriptRoot 'limit_detection.py'
@@ -55,7 +56,7 @@ $questions = Join-Path $flowRoot 'state\questions.md'
 # and the preferred tool is retried after the recorded reset/backoff time.
 # Whether log wording is a real provider limit: limit_detection.py, shared with
 # run_task.py and tick.py.
-New-Item -ItemType Directory -Force $rtDir | Out-Null
+if (-not $DryRun) { New-Item -ItemType Directory -Force $rtDir | Out-Null }   # a dry run only looks
 $env:PYTHONUTF8 = '1'
 [Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)   # tick.py prints UTF-8
 
@@ -174,9 +175,9 @@ if ($Orchestrate) {
   } catch { if ($log) { "console setup skipped: $($_.Exception.Message)" | Out-File -FilePath $log -Append -Encoding utf8 } }
   $ErrorActionPreference = 'Continue'   # native stderr must not abort the session
   $holder = "$Orchestrate-background"
-  $prompt = "You are the Orchestrator in background mode, holder name '$holder'. Your role: .agentflow/roles/orchestrator.md. " +
-    "First read .agentflow/docs/ai-handoff-protocol.md, section 'Autonomous orchestration': its limits override everything else. " +
-    "The conductor started you because no Orchestrator was live; the open needs are in .agentflow/tasks/.runtime/tick.json."
+  $prompt = "You are the Orchestrator in background mode, holder name '$holder'. Your role: $flowName/roles/orchestrator.md. " +
+    "First read $flowName/docs/ai-handoff-protocol.md, section 'Autonomous orchestration': its limits override everything else. " +
+    "The conductor started you because no Orchestrator was live; the open needs are in $flowName/tasks/.runtime/tick.json."
   $code = 1
   try {
     if ($s.session.machineLease) {
@@ -267,7 +268,8 @@ while ($true) {
     $s = $state.session
     if ($s -and $s.finishedAt -and $state.reportedFinish -ne $s.n) {
       Send-Notice 'AgentFlow' ("Background Orchestrator ($($s.tool)) finished" + $(if ($s.limitHit) { ': usage limit, the next tool takes over' } else { " (exit $($s.exitCode))" }))
-      Set-Prop $state 'reportedFinish' $s.n; Write-State $state
+      # a dry run shows the notice but keeps it unreported: the next real tick reports it for real
+      if (-not $DryRun) { Set-Prop $state 'reportedFinish' $s.n; Write-State $state }
     }
     if (Test-Alive $s) {
       Write-Host "[$((Get-Date).ToString('HH:mm'))] background Orchestrator $($s.tool) is working (pid $($s.pid))"
@@ -331,7 +333,7 @@ while ($true) {
       $qh = Get-Hash (Get-Content $questions -Raw -Encoding utf8)
       $state = Read-State
       if ($state.questionsHash -and $state.questionsHash -ne $qh) {
-        Send-Notice 'AgentFlow: a question for you' 'New entry in .agentflow/state/questions.md'
+        Send-Notice 'AgentFlow: a question for you' "New entry in $flowName/state/questions.md"
       }
       if ($state.questionsHash -ne $qh) { Set-Prop $state 'questionsHash' $qh; Write-State $state }
     }
@@ -343,7 +345,7 @@ while ($true) {
         Set-Prop $state 'upstreamCheck' $today; Write-State $state
         Invoke-Upstream @('--check', '--project', $root) | Out-Null
         if ($LASTEXITCODE -eq 1) {
-          Send-Notice 'AgentFlow: template drift' 'This project differs from its AgentFlow template; run .agentflow\tools\upstream.py for the report'
+          Send-Notice 'AgentFlow: template drift' "This project differs from its AgentFlow template; run $flowName\tools\upstream.py for the report"
         }
       }
     }

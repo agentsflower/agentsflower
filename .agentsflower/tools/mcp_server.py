@@ -5,12 +5,12 @@ Exposes deterministic project operations over the Model Context Protocol
 using the official `mcp` SDK (PyPI `mcp` 2.x). The core template stays
 stdlib-only: without the SDK this script exits with a clear diagnostic
 instead of falling back to a homegrown protocol. Install it with
-`pip install "agentflow-sdlc[mcp]"` or `pip install "mcp>=2.3,<3"`.
+`pip install "agentsflower-sdlc[mcp]"` or `pip install "mcp>=2.3,<3"`.
 
-  python .agentflow/tools/mcp_server.py
-  python .agentflow/tools/mcp_server.py --enable-orchestrator-tools
+  python .agentsflower/tools/mcp_server.py
+  python .agentsflower/tools/mcp_server.py --enable-orchestrator-tools
 
-The script's own location inside <project>/.agentflow/tools/ defines the
+The script's own location inside <project>/.agentsflower/tools/ defines the
 project root it serves; it reads task contracts, the ledger and VERSION in
 place and runs gate.py / accept.py as argument-list subprocesses (no shell).
 
@@ -43,7 +43,7 @@ LOG_LIMIT = 20000  # bounded tool output: a gate/accept log tail, not a stream
 
 SDK_MISSING = (
     "the optional MCP SDK is not installed. Install it with "
-    "`pip install \"agentflow-sdlc[mcp]\"` or `pip install \"mcp>=2.3,<3\"` "
+    "`pip install \"agentsflower-sdlc[mcp]\"` or `pip install \"mcp>=2.3,<3\"` "
     "(the core AgentFlow tools do not need it; there is no fallback server)."
 )
 
@@ -100,7 +100,7 @@ def status() -> dict:
 
 
 def get_task(task_id) -> dict:
-    """Read one Task File (.agentflow/tasks/T-NNN-*.md) verbatim."""
+    """Read one Task File (.agentsflower/tasks/T-NNN-*.md) verbatim."""
     if not _valid_task_id(task_id):
         return _err(f"bad task id {task_id!r}: expected T-NNN")
     f = _task_file(task_id)
@@ -219,6 +219,22 @@ def build_server(enable_orchestrator: bool = False, enable_graft: bool = False):
             --enable-orchestrator-tools (an operator control, not a role check)."""
             return accept_task(task_id)
 
+    if enable_graft:
+        @server.tool(name="graft_query", annotations=ro)
+        def _graft_query(question: str, path_scope: str = "") -> dict:
+            """Ask a question or locate code in the codebase knowledge graph (read-only)."""
+            return graft_query(question, path_scope)
+
+        @server.tool(name="graft_impact", annotations=ro)
+        def _graft_impact(symbol_or_path: str) -> dict:
+            """Blast radius for a symbol or file in the codebase graph (read-only)."""
+            return graft_impact(symbol_or_path)
+
+        @server.tool(name="graft_symbols", annotations=ro)
+        def _graft_symbols(file: str) -> dict:
+            """API skeleton (signatures and spans) for one file (read-only)."""
+            return graft_symbols(file)
+
     return server
 
 
@@ -232,7 +248,7 @@ def main(argv=None) -> int:
     try:
         server = build_server(a.enable_orchestrator_tools, a.enable_graft_tools)
     except SdkMissing as e:
-        print(f"agentflow mcp: {e}", file=sys.stderr)
+        print(f"agentsflower mcp: {e}", file=sys.stderr)
         return 2
     server.run("stdio")
     return 0

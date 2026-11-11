@@ -3,17 +3,17 @@
   The human's window onto the conductor: is it running, does it start at logon, who orchestrates, limits, questions.
 
 .EXAMPLE
-  .agentflow\tools\conductor-panel.ps1             # the window (also what the desktop shortcut opens)
-  .agentflow\tools\conductor-panel.ps1 -Install    # autostart at logon + desktop shortcut + start the conductor now
-  .agentflow\tools\conductor-panel.ps1 -Status     # one line each; exit 0 when the conductor runs
-  .agentflow\tools\conductor-panel.ps1 -Start      # start the conductor (hidden, no window) unless it runs
-  .agentflow\tools\conductor-panel.ps1 -Register | -Unregister | -Shortcut | -Stop
+  .agentsflower\tools\conductor-panel.ps1             # the window (also what the desktop shortcut opens)
+  .agentsflower\tools\conductor-panel.ps1 -Install    # autostart at logon + desktop shortcut + start the conductor now
+  .agentsflower\tools\conductor-panel.ps1 -Status     # one line each; exit 0 when the conductor runs
+  .agentsflower\tools\conductor-panel.ps1 -Start      # start the conductor (hidden, no window) unless it runs
+  .agentsflower\tools\conductor-panel.ps1 -Register | -Unregister | -Shortcut | -Stop
 
 .DESCRIPTION
-  Rules: .agentflow/docs/ai-handoff-protocol.md, section "Autonomous orchestration". Autostart is a Windows Task
+  Rules: .agentsflower/docs/ai-handoff-protocol.md, section "Autonomous orchestration". Autostart is a Windows Task
   Scheduler task in the folder \AgentFlow\ for the current user, at logon, without a time limit; the conductor itself
   refuses a second instance. Runs in Windows PowerShell 5.1 and PowerShell 7. The window is in Russian: it is for the
-  human. It reads .agentflow/tasks/.runtime/*.json and changes nothing but the conductor process and the task.
+  human. It reads .agentsflower/tasks/.runtime/*.json and changes nothing but the conductor process and the task.
 #>
 param([switch]$Install, [switch]$Status, [switch]$Start, [switch]$Stop, [switch]$Register, [switch]$Unregister, [switch]$Shortcut)
 $ErrorActionPreference = 'Stop'
@@ -67,6 +67,7 @@ function Test-ProcessIs($procId, $start) {   # pid reuse guard, as in run-task.p
 function Get-Autostart { Get-ScheduledTask -TaskPath $taskPath -TaskName $taskName -ErrorAction SilentlyContinue }
 
 function Invoke-Register {
+  if (-not (Test-Path $conductor)) { throw "conductor script not found: $conductor" }
   $user = "$env:USERDOMAIN\$env:USERNAME"
   $action = New-ScheduledTaskAction -Execute $pwsh -WorkingDirectory $root `
     -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$conductor`""
@@ -75,7 +76,7 @@ function Invoke-Register {
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
   $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
   Register-ScheduledTask -TaskPath $taskPath -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings `
-    -Principal $principal -Description "AgentFlow conductor for $root (.agentflow\tools\conductor-panel.ps1)" -Force | Out-Null
+    -Principal $principal -Description "AgentsFlower conductor for $root ($PSCommandPath)" -Force | Out-Null
   return "Автозапуск включён: Планировщик заданий > AgentFlow > $taskName"
 }
 function Invoke-Unregister {
@@ -112,7 +113,15 @@ function Invoke-Shortcut {
 function Get-Rows {
   $rows = @()
   $a = Get-Autostart
-  $rows += , @('Автозапуск при входе', $(if ($a) { "включён ($($a.State))" } else { 'выключен' }), $(if ($a) { 'ok' } else { 'warn' }))
+  # the stored action must still point at an existing script in this installation, and 'Disabled' is off
+  $target = $null
+  if ($a -and $a.Actions -and "$($a.Actions[0].Arguments)" -match '-File\s+"([^"]+)"') { $target = $Matches[1] }
+  $rows += , @('Автозапуск при входе',
+    $(if (-not $a) { 'выключен' }
+      elseif ($a.State -eq 'Disabled') { 'выключен (Disabled)' }
+      elseif ($target -and -not (Test-Path $target)) { "включён ($($a.State)), но файл не найден: $target" }
+      else { "включён ($($a.State))" }),
+    $(if ($a -and $a.State -ne 'Disabled' -and (-not $target -or (Test-Path $target))) { 'ok' } else { 'warn' }))
   $cs = Read-Json 'conductor.json'
   $c = $cs.conductor
   if (Test-Running) {

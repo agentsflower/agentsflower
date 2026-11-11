@@ -64,12 +64,12 @@ Workflow, role ownership and communication: [protocol](ai-handoff-protocol.md).
 ## Mandatory assessed-adequacy routing (human, 2026-10-17)
 
 Supersedes the default-only worker routing above. Full text:
-`.agentflow/tasks/.runtime/required-routing-policy-2026-10-17.md` (imported as
+`.agentsflower/tasks/.runtime/required-routing-policy-2026-10-17.md` (imported as
 durable rules below; the runtime file stays the handover record).
 
 - Every task (Developer/Tester/Deployer) needs a persisted Jev assessment via
   `route.py` before execution. Requirements are evaluated independently of
-  availability. `.agentflow/docs/model-options.json` is the live config
+  availability. `.agentsflower/docs/model-options.json` is the live config
   (created 2026-10-17; TypeSafe key via AGENTFLOW_TYPESAFE_KEY_FILE, never
   printed or committed).
 - swe-2-high is the project floor and preference, not permission to run tasks
@@ -133,5 +133,5 @@ progress; rationale and scoped routing exceptions are in state/decisions.md.
 
 - The main IDE / chat session functions EXCLUSIVELY as the Conductor / Cockpit for communication, architectural discussion, task contract formalization, and human approvals.
 - Modifying, writing, or hacking production/project code directly in this chat session is STRICTLY FORBIDDEN.
-- All code implementation, refactoring, and bug fixes MUST be executed exclusively by autonomous AgentsFlower worker roles (`developer`, `tester`, etc.) dispatched via `.agentsflower/tools/run-task.py` or `.agentsflower/tools/dispatch.py` in isolated task worktrees.
+- All code implementation, refactoring, and bug fixes MUST be executed exclusively by autonomous AgentsFlower worker roles (`developer`, `tester`, etc.) dispatched via `.agentsflower/tools/run_task.py` or `.agentsflower/tools/dispatch.py` in isolated task worktrees.
 - No task can be marked done without independent verification by the `tester` role and gate validation.

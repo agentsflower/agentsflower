@@ -1,14 +1,14 @@
 """Optional-SDK MCP integration, run explicitly:
 
-  python .agentflow/tests/check_mcp.py
+  python .agentsflower/tests/check_mcp.py
 
 Not part of `python -m unittest discover` (name has no test_ prefix): it needs
 network access to provision the official `mcp` SDK and the `build` package into
 disposable virtual environments. Core runtime stays stdlib-only.
 
 What it proves (task criteria M-01..M-05):
-- the packaged agentflow-sdlc wheel installs alongside `mcp>=2.3,<3`;
-- `python .agentflow/tools/mcp_server.py` without the SDK fails with the
+- the packaged agentsflower-sdlc wheel installs alongside `mcp>=2.3,<3`;
+- `python .agentsflower/tools/mcp_server.py` without the SDK fails with the
   install-extra diagnostic and exit code 2 (no homegrown fallback);
 - a real MCP stdio handshake against the installed project's mcp_server.py:
   initialize, list_tools (read-only set only), agentflow_status,
@@ -16,7 +16,7 @@ What it proves (task criteria M-01..M-05):
   error instead of crashing;
 - the privileged agentflow_accept_task is absent by default and present only
   with --enable-orchestrator-tools;
-- the packaged `agentflow --project <dir> mcp` entry reaches the same server
+- the packaged `agentsflower --project <dir> mcp` entry reaches the same server
   through the CLI (packaged resources exercised end to end).
 No LLM/API calls: the only third-party traffic is pip installing released
 packages.
@@ -140,8 +140,8 @@ def main() -> int:
             return report()
 
         step("missing-SDK diagnostic (build venv has no mcp)")
-        p = run([bld, str(ROOT / ".agentflow" / "tools" / "mcp_server.py")], ok=False, timeout=30)
-        check(p.returncode == 2 and "pip install" in p.stderr and "agentflow-sdlc[mcp]" in p.stderr,
+        p = run([bld, str(ROOT / ".agentsflower" / "tools" / "mcp_server.py")], ok=False, timeout=30)
+        check(p.returncode == 2 and "pip install" in p.stderr and "agentsflower-sdlc[mcp]" in p.stderr,
               f"no SDK -> exit 2 with install-extra diagnostic on stderr ({p.returncode}; {p.stderr.strip()[:120]})")
 
         step("mcp venv: install released SDK + the packaged wheel")
@@ -152,11 +152,11 @@ def main() -> int:
                             "import importlib.metadata as m; print(m.version('mcp'))"]).stdout.strip()
         check(meta.startswith("2."), f"installed mcp SDK is the released 2.x line ({meta})")
 
-        step("install AgentFlow into a disposable project")
+        step("install AgentsFlower into a disposable project")
         proj = make_project(tmp)
-        af = venv_exe(tmp / "venv mcp", "agentflow")
+        af = venv_exe(tmp / "venv mcp", "agentsflower")
         run([af, "install", str(proj)])
-        server_py = proj / ".agentflow" / "tools" / "mcp_server.py"
+        server_py = proj / ".agentsflower" / "tools" / "mcp_server.py"
         check(server_py.is_file(), "installed project carries tools/mcp_server.py")
 
         driver = tmp / "mcp_driver.py"
@@ -178,10 +178,10 @@ def main() -> int:
         check("agentflow_accept_task" in names,
               f"--enable-orchestrator-tools exposes accept ({names})")
 
-        step("packaged entry: agentflow --project <dir> mcp")
+        step("packaged entry: agentsflower --project <dir> mcp")
         out = session(af, ["--project", proj, "mcp"], [("agentflow_status", {})])
         r = out["calls"][0]["payload"]
-        check(r.get("ok") is True, f"agentflow mcp through the packaged CLI -> {r}")
+        check(r.get("ok") is True, f"agentsflower mcp through the packaged CLI -> {r}")
     finally:
         if os.environ.get("AGENTFLOW_MCP_KEEP") != "1":
             shutil.rmtree(tmp, ignore_errors=True)
