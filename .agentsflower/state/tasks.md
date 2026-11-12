@@ -301,3 +301,5 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-315 | T-315: Review jev JSON type safety (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:10 |
 | T-316 | T-316: Verify positive inference evidence (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:16 |
 | T-317 | T-317: Review positive inference evidence (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:17 |
+| T-318 | T-318: Verify git fixture isolation (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:26 |
+| T-319 | T-319: Review git fixture isolation (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:27 |

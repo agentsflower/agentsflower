@@ -77,3 +77,20 @@ and do not skip or delete tests.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: eaf6b23 on t-303-isolate-git-fixtures
+Files:
+- .agentsflower/tests/test_install.py - both temp-dir fixture setUps (InstallTests, WorkspaceInstallTests) now patch.dict GIT_CEILING_DIRECTORIES to the resolved temp root alongside AGENTFLOW_MACHINE_STATE_DIR, with the existing addCleanup stop
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_install.py"` -> pass (23 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> pass (700 passed / 0 failed, 6 skipped)
+- `git diff --check` -> pass (clean, no output)
+Criteria:
+- G-01: pass - test_git_init_dry_run_creates_nothing failed before the change on this host (enclosing C:\Users\Win10Pro repo HEAD found, "git commit" missing from the dry-run plan) and passes after it; the whole file also passes with TEMP/TMP pointed at a folder outside any repository
+- G-02: pass - .agentsflower/tests/test_install.py adds GIT_CEILING_DIRECTORIES to the existing patch.dict(os.environ, ...) in setUp; cleanup comes from the already-registered addCleanup(self.machine_env.stop); no product, assertion, or skip changes
+- G-03: pass - the same isolation went into both classes whose fixtures run git inside temp dirs (InstallTests, WorkspaceInstallTests); TemplateEntryPointTests has no temp/git fixture; nested-repo tests still pass because inner .git is found before the ceiling (test_refusals sub-folder, workspace api/web)
+- G-04: pass - full suite 700 tests OK (skipped=6), no new failures
+Found, not fixed:
+- The suite is slow on this host (~14 min full run); the git LF->CRLF warnings in test output are harmless chatter from fixture commits, not a defect.
+Proposed memory updates:
+- none
