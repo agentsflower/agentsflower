@@ -666,6 +666,101 @@ class TestTaskSynthesisAndPool(StudioApiCase):
                 except Exception:
                     pass
 
+    def test_batch_register_pool_refuses_conflicting_existing_ids(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / "conflict_pool_proj"
+            flow = proj / ".agentsflower"
+            (flow / "state").mkdir(parents=True)
+            (flow / "tasks").mkdir(parents=True)
+            studio.save_attached_project(str(proj))
+            try:
+                pool = [
+                    {
+                        "id": "T-201",
+                        "title": "Original pool task",
+                        "stage": "7",
+                        "role": "developer",
+                        "tool": "devin",
+                        "model": "swe-2-high",
+                        "effort": "medium",
+                        "goal": "Original goal text.",
+                        "allowed_files": [".agentsflower/tools/studio.py"],
+                        "criteria": ["C-01: Original criterion."],
+                    },
+                ]
+                code, res = self.api(
+                    "/api/task/pool/register",
+                    method="POST",
+                    body={"project": str(proj), "tasks": pool},
+                )
+                self.assertEqual(code, 200, res)
+                t201_file = next((flow / "tasks").glob("T-201-*.md"))
+                ledger_file = flow / "state" / "tasks.md"
+                t201_file.write_text(
+                    t201_file.read_text(encoding="utf-8")
+                    + "Outcome: completed\nChange: deadbeef on t-201-original-pool-task\n",
+                    encoding="utf-8",
+                )
+                task_bytes = t201_file.read_bytes()
+                ledger_bytes = ledger_file.read_bytes()
+
+                conflicting = [
+                    {
+                        "id": "T-201",
+                        "title": "Original pool task",
+                        "stage": "7",
+                        "role": "developer",
+                        "tool": "devin",
+                        "model": "swe-2-high",
+                        "effort": "medium",
+                        "goal": "Different contract content.",
+                        "allowed_files": [".agentsflower/tools/studio.py"],
+                        "criteria": ["C-01: Original criterion."],
+                    },
+                    {
+                        "id": "T-202",
+                        "title": "All-new task",
+                        "stage": "7",
+                        "role": "developer",
+                        "tool": "devin",
+                        "model": "swe-2-high",
+                        "effort": "medium",
+                        "goal": "New task goal.",
+                        "allowed_files": ["new_file.py"],
+                        "criteria": ["C-01: New criterion."],
+                    },
+                ]
+                code, res = self.api(
+                    "/api/task/pool/register",
+                    method="POST",
+                    body={"project": str(proj), "tasks": conflicting},
+                )
+                self.assertEqual(code, 400, res)
+                self.assertFalse(res.get("ok", True))
+                self.assertIn("T-201", res.get("error", ""))
+                self.assertEqual(t201_file.read_bytes(), task_bytes)
+                self.assertEqual(ledger_file.read_bytes(), ledger_bytes)
+                self.assertFalse(list((flow / "tasks").glob("T-202-*")))
+                self.assertNotIn("| T-202 |", ledger_file.read_text(encoding="utf-8"))
+
+                code, res = self.api(
+                    "/api/task/pool/register",
+                    method="POST",
+                    body={"project": str(proj), "tasks": [conflicting[1]]},
+                )
+                self.assertEqual(code, 200, res)
+                self.assertEqual(res.get("registered"), ["T-202"])
+                self.assertTrue(list((flow / "tasks").glob("T-202-*.md")))
+            finally:
+                try:
+                    attached = json.loads(studio.ATTACHED_FILE.read_text(encoding="utf-8"))
+                    attached = [x for x in attached if str(proj.resolve()) != str(Path(x).resolve())]
+                    studio.ATTACHED_FILE.write_text(
+                        json.dumps(attached, indent=2, ensure_ascii=False), encoding="utf-8"
+                    )
+                except Exception:
+                    pass
+
     def test_task_context_endpoint_returns_contract_files_log_and_diff(self):
         code, tasks_res = self.api("/api/tasks?" + self.q({"project": str(studio.REPO_ROOT)}))
         self.assertTrue(tasks_res.get("ok"))

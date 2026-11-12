@@ -1060,6 +1060,8 @@ def synthesize_tasks_from_chat(root: Path, body: dict) -> dict:
         result["registered"] = reg.get("registered", [])
         result["files"] = reg.get("files", [])
         result["plan_files"] = reg.get("plan_files", [])
+        if not reg.get("ok"):
+            result["registration_error"] = reg.get("error")
     return result
 
 
@@ -1074,6 +1076,7 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
     created_files: list[str] = []
     created_plan_files: list[str] = []
     normalized_tasks: list[dict] = []
+    prepared: list[dict] = []
 
     lines, cols, rows, head, end = ledger.load(ledger_file)
     idx_map = {r[0]: i for i, r in enumerate(rows)}
@@ -1225,7 +1228,6 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             "<!-- Worker writes its outcome below this block -->",
             "",
         ]
-        file_path.write_text(nl.join(task_lines), encoding="utf-8")
 
         plan_record = {
             "task_id": tid,
@@ -1249,7 +1251,6 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             "blast_radius": list(allowed),
             "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
-        plan_path.write_text(json.dumps(plan_record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
         row = [""] * len(cols)
         row[cols.index("ID")] = tid
@@ -1264,17 +1265,19 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             notes_str += f"; skills={','.join(skills_list)}"
         row[cols.index("Notes")] = notes_str
         row[cols.index("Updated")] = now_str
-        if tid in idx_map:
-            rows[idx_map[tid]] = row
-        else:
-            idx_map[tid] = len(rows)
-            rows.append(row)
 
         rel_path = file_path.relative_to(target_root).as_posix() if file_path.is_relative_to(target_root) else str(file_path)
         rel_plan_path = plan_path.relative_to(target_root).as_posix() if plan_path.is_relative_to(target_root) else str(plan_path)
-        registered_ids.append(tid)
-        created_files.append(rel_path)
-        created_plan_files.append(rel_plan_path)
+        prepared.append({
+            "tid": tid,
+            "file_path": file_path,
+            "plan_path": plan_path,
+            "task_text": nl.join(task_lines),
+            "plan_text": json.dumps(plan_record, indent=2, ensure_ascii=False) + "\n",
+            "row": row,
+            "rel_path": rel_path,
+            "rel_plan_path": rel_plan_path,
+        })
         normalized_tasks.append({
             "id": tid,
             "title": title,
@@ -1292,6 +1295,46 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             "file": rel_path,
             "plan_file": rel_plan_path,
         })
+
+    conflicting_ids: list[str] = []
+    for item in prepared:
+        tid = item["tid"]
+        existing_files = sorted(tasks_dir.glob(f"{tid}-*.md"))
+        bare_file = tasks_dir / f"{tid}.md"
+        if bare_file.is_file():
+            existing_files.append(bare_file)
+        if not existing_files and tid not in idx_map:
+            continue
+        incoming_header = ledger.header(item["task_text"])
+        if not any(
+            ledger.header(p.read_text(encoding="utf-8-sig")) == incoming_header
+            for p in existing_files
+        ):
+            conflicting_ids.append(tid)
+    if conflicting_ids:
+        return {
+            "ok": False,
+            "error": "Task pool refused: conflicting existing task IDs: " + ", ".join(conflicting_ids),
+            "conflicts": conflicting_ids,
+            "registered": [],
+            "files": [],
+            "plan_files": [],
+            "tasks": [],
+        }
+
+    for item in prepared:
+        item["file_path"].write_text(item["task_text"], encoding="utf-8")
+        item["plan_path"].write_text(item["plan_text"], encoding="utf-8")
+        tid = item["tid"]
+        row = item["row"]
+        if tid in idx_map:
+            rows[idx_map[tid]] = row
+        else:
+            idx_map[tid] = len(rows)
+            rows.append(row)
+        registered_ids.append(tid)
+        created_files.append(item["rel_path"])
+        created_plan_files.append(item["rel_plan_path"])
 
     if registered_ids:
         ledger.save(ledger_file, lines, head, end, rows)
