@@ -771,6 +771,61 @@ def checks_hash(t):
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
+def referenced_artifact(tid):
+    """The artifact a 'none - T-NNN' reason claims as already verified: a tester's Verifies commits (only
+    a 'pass' Verdict verifies anything) or a developer's Result Change. -> {repo: sha} or None."""
+    try:
+        rt = parse(tid)
+    except TaskError:
+        return None
+    if rt["role"] == "tester":
+        return full_shas(rt["shas"]) if field(rt["result"], "Verdict") == "pass" else None
+    if rt["role"] == "developer":
+        sh = parse_shas(field(rt["result"], "Change"), rt["repos"])
+        return full_shas(sh) if sh else None
+    return None
+
+
+def none_ref_problems(ind, shas, changed):
+    """'none - T-NNN' claims the branch lands an artifact an earlier task already verified: every named
+    task must be done, every path the carrier changed (vs its main merge-base) must sit inside a
+    reference's own 'main...<sha>' change set, and the carrier's content there must equal a covering
+    reference's - it only carries, never edits. A 'none - <plain reason>' keeps today's rule."""
+    refs = sorted(set(re.findall(r"T-\d+", ind)))
+    if not refs:
+        return []
+    led = ledger_rows()
+    artifacts, bad = {}, []
+    for ref in refs:
+        st = (led.get(ref) or {}).get("Status")
+        if st != "done":
+            bad.append(f"Independent check 'none' cites {ref}, which is '{st or 'not in the ledger'}', not done")
+        elif (art := referenced_artifact(ref)) is None:
+            bad.append(f"Independent check 'none' cites {ref}, which names no verified artifact: "
+                       "needs a fresh independent check (Independent check: tester)")
+        else:
+            artifacts[ref] = art
+    if bad:
+        return bad
+    for r, rsha in shas.items():
+        main = main_branch(r)
+        covered, differs = {}, {}
+        for ref, art in artifacts.items():
+            if r not in art:
+                continue
+            covered[ref] = set((git("diff", "--name-only", f"{main}...{art[r]}", cwd=repo_dir(r)) or "").splitlines())
+            differs[ref] = set((git("diff", "--name-only", f"{art[r]}..{rsha}", cwd=repo_dir(r)) or "").splitlines())
+        for p in changed.get(r, []):
+            covering = [ref for ref in covered if p in covered[ref]]
+            if not covering:
+                bad.append(f"changed file outside the verified change set of {', '.join(artifacts)}: {p}: "
+                           "needs a fresh independent check (Independent check: tester)")
+            elif all(p in differs[ref] for ref in covering):
+                bad.append(f"merge resolution differs from the verified artifact ({p}): "
+                           "needs a fresh independent check (Independent check: tester)")
+    return bad
+
+
 # --- verify: acceptance evidence for one task (protocol: Acceptance)
 def evaluate(tid):
     """The gates verify and done share, before ## Checks run: attempt state, Task File hash, Outcome
@@ -806,7 +861,7 @@ def evaluate(tid):
             bad.append('Result needs "Change: <commit SHA>"' if t["repos"] == [""] else
                        f'Result needs "Change: {", ".join(r + "@<SHA>" for r in t["repos"])}"')
         else:
-            changed = []
+            changed, changed_by = [], {}
             for r in list(shas):  # a short SHA in the Result: record the full one, as the ledger and testers expect
                 if len(shas[r]) < 40:
                     shas[r] = (git("rev-parse", "--verify", "--quiet", f"{shas[r]}^{{commit}}", cwd=repo_dir(r)) or shas[r]).lower()
@@ -820,7 +875,8 @@ def evaluate(tid):
                     bad.append(f"worktree {wt} must exist, be clean and at {rsha}")
                 else:
                     prefix = f"{r.lower()}/" if r else ""
-                    changed += [prefix + p.lower() for p in (git("diff", "--name-only", f"{main_branch(r)}...{rsha}", cwd=repo_dir(r)) or "").splitlines() if p]
+                    changed_by[r] = [p for p in (git("diff", "--name-only", f"{main_branch(r)}...{rsha}", cwd=repo_dir(r)) or "").splitlines() if p]
+                    changed += [prefix + p.lower() for p in changed_by[r]]
             if not bad:
                 bad += [f"changed file outside Allowed files: {p}" for p in changed if not any(overlap(a, p) for a in t["allowed"])]
                 flagged = [p for p in changed if any(p in c.replace("\\", "/").lower() for c in t["checks"])]
@@ -831,7 +887,9 @@ def evaluate(tid):
                                   and _verifies(k) == want]
                     if not ok_testers:
                         bad.append(f"independent check pending: no done tester task with Verdict pass for {tid} @ {want[1]}")
-                elif not ind.startswith("none"):
+                elif ind.startswith("none"):
+                    bad += none_ref_problems(ind, shas, changed_by)
+                else:
                     bad.append('Task File needs "Independent check: tester | none - <reason>"')
     elif t["role"] == "tester":
         vb, v = verdict_problems(t["result"])
