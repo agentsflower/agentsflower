@@ -829,3 +829,23 @@ recorded deviation, not a compliant judgment call. Outcome: the artifact
 review (T-305) at exact SHA; evidence stands. For all future Stage 10 units
 the Hard-band decomposition rule is applied before launch, and requirements
 are never lowered to fit a model.
+
+## 2026-11-13: Stage 10 incident - tester Results lost, replaced by fresh verification
+
+During contract batch-authoring, a bulk file-normalization step rewrote all
+tracked task files; restoring them via git checkout HEAD -- discarded the
+uncommitted canonical Results of six done testers: T-310, T-312, T-313,
+T-314, T-316, T-318. Their .runtime/T-NNN.evidence directories survive and
+the verdicts were real at acceptance time, but canonical Result text was
+unrecoverable. Recovery: fresh replacement testers T-320..T-326 re-verify
+the same exact SHAs (new sessions, detached checkouts, full procedure);
+damaged rows stay done annotated VERDICT EVIDENCE DAMAGED.
+
+Same sweep exposed a Goal-text defect in four generated tester contracts
+(T-316..T-319): Verifies: carried the correct SHA but the Goal embedded
+T-254's SHA. T-317 detected the mismatch, reviewed the correct artifact and
+documented the superseded block - valid. T-319 reviewed only the wrong
+artifact, so T-303's merge lacked a true independent review; T-326 now
+re-reviews eaf6b23 post-merge (branch ref restored at the artifact commit,
+required by tester preflight). Lesson recorded: verify Goal/Verifies SHA
+consistency at generation; commit canonical Results promptly.
