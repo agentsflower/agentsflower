@@ -83,5 +83,52 @@ class PlanningRouteTests(unittest.TestCase):
                 self.assertAlmostEqual(result["selectedProbability"], sel)
 
 
+class PricingProvenanceTests(unittest.TestCase):
+    """T-267: no arbitrary pricing - a price is reported only with a documented
+    source + as-of date; an unsourced model resolves to the unknown marker."""
+
+    def test_sourced_price_carries_provenance(self):
+        pricing = plan_route.lookup_model_pricing("claude-opus-5.5", tool="claude", config={})
+        self.assertEqual(pricing["rate_per_1m"], 15.0)
+        self.assertTrue(pricing["price_known"])
+        self.assertTrue(pricing["source"])
+        self.assertTrue(pricing["as_of"])
+
+    def test_unsourced_model_resolves_to_unknown_never_a_guess(self):
+        # these used to hit the family heuristics or the flat 2.5 catch-all
+        for name in ("brand-new-model-9", "my-sonnet-clone", "gpt-9-ultra"):
+            with self.subTest(model=name):
+                pricing = plan_route.lookup_model_pricing(name, tool="devin", config={})
+                self.assertFalse(pricing["price_known"])
+                self.assertIsNone(pricing["rate_per_1m"])
+                self.assertIsNone(pricing["input_per_1m"])
+                self.assertIsNone(pricing["output_per_1m"])
+                self.assertIsNone(pricing["source"])
+
+    def test_estimate_distinguishes_unknown_price_from_free(self):
+        unknown = plan_route.estimate_task_budget(
+            prompt_text="x", effort="low", model="brand-new-model-9",
+            tool="devin", config={})
+        self.assertIsNone(unknown["planned_cost_usd"])
+        self.assertFalse(unknown["price_known"])
+
+        free = plan_route.estimate_task_budget(
+            prompt_text="x", effort="low", model="qwen2.5-coder",
+            tool="ollama", config={})
+        self.assertEqual(free["planned_cost_usd"], 0.0)
+        self.assertTrue(free["price_known"])
+        self.assertTrue(free["free"])
+        self.assertTrue(free["price_source"])
+
+    def test_operator_declared_prices_name_their_file_as_source(self):
+        cfg = {"options": {"custom": {"tool": "devin", "model": "m-x",
+                                     "pricing": {"rate_per_1m": 4.0, "as_of": "2026-01-01"}}}}
+        pricing = plan_route.lookup_model_pricing("m-x", tool="devin", config=cfg)
+        self.assertTrue(pricing["price_known"])
+        self.assertEqual(pricing["rate_per_1m"], 4.0)
+        self.assertEqual(pricing["as_of"], "2026-01-01")
+        self.assertIn("model-options.json", pricing["source"])
+
+
 if __name__ == "__main__":
     unittest.main()

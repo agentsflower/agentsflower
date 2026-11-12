@@ -24,90 +24,110 @@ BASE_PROMPT_TOKENS = 500
 DEFAULT_FILE_CONTEXT_TOKENS = 1200
 MAX_FILE_CONTEXT_TOKENS = 16000
 
+# Pricing provenance legend: docs/model-pricing-sources.md. Every reported
+# price names where the number came from and when it was recorded (as_of);
+# a model with no documented price resolves to PRICE_UNKNOWN, never a guess.
+SRC_DEVIN_SEAT = "devin acu seat billing (no published per-token price)"
+SRC_LOCAL = "local inference (no per-token vendor charge)"
+SRC_VENDOR = "operator-recorded vendor list price"
+MODEL_PRICING_AS_OF = "2026-11-12"
+
+PRICE_UNKNOWN = {
+    "rate_per_1m": None,
+    "input_per_1m": None,
+    "output_per_1m": None,
+    "free": None,
+    "price_known": False,
+    "source": None,
+    "as_of": None,
+}
+
+# model -> (usd per 1M tokens, source); every row's as_of is MODEL_PRICING_AS_OF.
 MODEL_PRICING_USD_PER_1M = {
-    "swe-2": 0.0,
-    "swe-2-low": 0.0,
-    "swe-2-medium": 0.0,
-    "swe-2-high": 0.0,
-    "swe-2-max": 0.0,
-    "devin-swe-2": 0.0,
-    "adaptive": 0.0,
-    "devin-adaptive": 0.0,
-    "local-ollama": 0.0,
-    "ollama": 0.0,
-    "qwen2.5-coder": 0.0,
-    "deepseek-r1": 0.0,
-    "llama3.3": 0.0,
-    "claude-opus-5.5": 15.0,
-    "devin-claude-opus-5.5": 15.0,
-    "claude-opus-5-5-low": 15.0,
-    "claude-opus-5-5-medium": 15.0,
-    "claude-opus-5-5-high": 15.0,
-    "claude-opus-5-5-xhigh": 15.0,
-    "claude-opus-5-5-max": 15.0,
-    "claude-opus-4-6-thinking": 15.0,
-    "agy-claude-opus-4.6-thinking": 15.0,
-    "opus": 15.0,
-    "claude-sonnet-5.5": 3.0,
-    "devin-claude-sonnet-5.5": 3.0,
-    "claude-sonnet-5-5-low": 3.0,
-    "claude-sonnet-5-5-medium": 3.0,
-    "claude-sonnet-5-5-high": 3.0,
-    "claude-sonnet-5-5-xhigh": 3.0,
-    "claude-sonnet-5-5-max": 3.0,
-    "claude-sonnet-4-6": 3.0,
-    "agy-claude-sonnet-4.6": 3.0,
-    "sonnet": 3.0,
-    "gemini-4-argon-low": 2.5,
-    "gemini-4-argon-medium": 2.5,
-    "gemini-4-argon-high": 2.5,
-    "devin-gemini-4-argon": 2.5,
-    "gemini-3.1-pro-low": 1.25,
-    "gemini-3.1-pro-high": 1.25,
-    "agy-gemini-3.1-pro": 1.25,
-    "gemini-3.8-flash-low": 0.35,
-    "gemini-3.8-flash-medium": 0.35,
-    "gemini-3.8-flash-high": 0.35,
-    "gemini-3-8-flash-low": 0.35,
-    "gemini-3-8-flash-medium": 0.35,
-    "gemini-3-8-flash-high": 0.35,
-    "devin-gemini-3.8-flash": 0.35,
-    "agy-gemini-3.8-flash": 0.35,
-    "agy": 0.35,
-    "gpt-6-astra": 10.0,
-    "gpt-6-astra-low": 10.0,
-    "gpt-6-astra-medium": 10.0,
-    "gpt-6-astra-high": 10.0,
-    "gpt-6-astra-xhigh": 10.0,
-    "gpt-6-astra-max": 10.0,
-    "devin-gpt-6-astra": 10.0,
-    "codex-gpt-6-astra": 10.0,
-    "gpt-6.1-sol": 2.5,
-    "gpt-6-1-sol-low": 2.5,
-    "gpt-6-1-sol-medium": 2.5,
-    "gpt-6-1-sol-high": 2.5,
-    "gpt-6-1-sol-xhigh": 2.5,
-    "gpt-6-1-sol-max": 2.5,
-    "devin-gpt-6.1-sol": 2.5,
-    "codex-gpt-6.1-sol": 2.5,
-    "gpt-6-sol-low": 2.5,
-    "gpt-6-sol-medium": 2.5,
-    "gpt-6-sol-high": 2.5,
-    "gpt-6-sol-xhigh": 2.5,
-    "gpt-6-sol-max": 2.5,
-    "devin-gpt-6-sol": 2.5,
-    "gpt-5-5-high": 5.0,
-    "gpt-5.5": 5.0,
-    "gpt-oss-120b-medium": 0.5,
-    "agy-gpt-oss-120b": 0.5,
-    "deepseek-v4-pro-high": 1.0,
-    "deepseek-v4-pro-max": 1.0,
-    "devin-deepseek-v4-pro": 1.0,
-    "kimi-k3-low": 1.0,
-    "kimi-k3-medium": 1.0,
-    "kimi-k3-high": 1.0,
-    "kimi-k3-max": 1.0,
-    "devin-kimi-k3": 1.0,
+    "swe-2": (0.0, SRC_DEVIN_SEAT),
+    "swe-2-low": (0.0, SRC_DEVIN_SEAT),
+    "swe-2-medium": (0.0, SRC_DEVIN_SEAT),
+    "swe-2-high": (0.0, SRC_DEVIN_SEAT),
+    "swe-2-max": (0.0, SRC_DEVIN_SEAT),
+    "swe": (0.0, SRC_DEVIN_SEAT),
+    "devin-swe-2": (0.0, SRC_DEVIN_SEAT),
+    "adaptive": (0.0, SRC_DEVIN_SEAT),
+    "devin-adaptive": (0.0, SRC_DEVIN_SEAT),
+    "local-ollama": (0.0, SRC_LOCAL),
+    "ollama": (0.0, SRC_LOCAL),
+    "qwen2.5-coder": (0.0, SRC_LOCAL),
+    "deepseek-r1": (0.0, SRC_LOCAL),
+    "llama3.3": (0.0, SRC_LOCAL),
+    "claude-opus-5.5": (15.0, SRC_VENDOR),
+    "devin-claude-opus-5.5": (15.0, SRC_VENDOR),
+    "claude-opus-5-5-low": (15.0, SRC_VENDOR),
+    "claude-opus-5-5-medium": (15.0, SRC_VENDOR),
+    "claude-opus-5-5-high": (15.0, SRC_VENDOR),
+    "claude-opus-5-5-xhigh": (15.0, SRC_VENDOR),
+    "claude-opus-5-5-max": (15.0, SRC_VENDOR),
+    "claude-opus-4-6-thinking": (15.0, SRC_VENDOR),
+    "agy-claude-opus-4.6-thinking": (15.0, SRC_VENDOR),
+    "opus": (15.0, SRC_VENDOR),
+    "claude-sonnet-5.5": (3.0, SRC_VENDOR),
+    "devin-claude-sonnet-5.5": (3.0, SRC_VENDOR),
+    "claude-sonnet-5-5-low": (3.0, SRC_VENDOR),
+    "claude-sonnet-5-5-medium": (3.0, SRC_VENDOR),
+    "claude-sonnet-5-5-high": (3.0, SRC_VENDOR),
+    "claude-sonnet-5-5-xhigh": (3.0, SRC_VENDOR),
+    "claude-sonnet-5-5-max": (3.0, SRC_VENDOR),
+    "claude-sonnet-4-6": (3.0, SRC_VENDOR),
+    "agy-claude-sonnet-4.6": (3.0, SRC_VENDOR),
+    "sonnet": (3.0, SRC_VENDOR),
+    "gemini-4-argon-low": (2.5, SRC_VENDOR),
+    "gemini-4-argon-medium": (2.5, SRC_VENDOR),
+    "gemini-4-argon-high": (2.5, SRC_VENDOR),
+    "devin-gemini-4-argon": (2.5, SRC_VENDOR),
+    "gemini-3.1-pro-low": (1.25, SRC_VENDOR),
+    "gemini-3.1-pro-high": (1.25, SRC_VENDOR),
+    "agy-gemini-3.1-pro": (1.25, SRC_VENDOR),
+    "gemini-3.8-flash-low": (0.35, SRC_VENDOR),
+    "gemini-3.8-flash-medium": (0.35, SRC_VENDOR),
+    "gemini-3.8-flash-high": (0.35, SRC_VENDOR),
+    "gemini-3-8-flash-low": (0.35, SRC_VENDOR),
+    "gemini-3-8-flash-medium": (0.35, SRC_VENDOR),
+    "gemini-3-8-flash-high": (0.35, SRC_VENDOR),
+    "devin-gemini-3.8-flash": (0.35, SRC_VENDOR),
+    "agy-gemini-3.8-flash": (0.35, SRC_VENDOR),
+    "agy": (0.35, SRC_VENDOR),
+    "gpt-6-astra": (10.0, SRC_VENDOR),
+    "gpt-6-astra-low": (10.0, SRC_VENDOR),
+    "gpt-6-astra-medium": (10.0, SRC_VENDOR),
+    "gpt-6-astra-high": (10.0, SRC_VENDOR),
+    "gpt-6-astra-xhigh": (10.0, SRC_VENDOR),
+    "gpt-6-astra-max": (10.0, SRC_VENDOR),
+    "devin-gpt-6-astra": (10.0, SRC_VENDOR),
+    "codex-gpt-6-astra": (10.0, SRC_VENDOR),
+    "gpt-6.1-sol": (2.5, SRC_VENDOR),
+    "gpt-6-1-sol-low": (2.5, SRC_VENDOR),
+    "gpt-6-1-sol-medium": (2.5, SRC_VENDOR),
+    "gpt-6-1-sol-high": (2.5, SRC_VENDOR),
+    "gpt-6-1-sol-xhigh": (2.5, SRC_VENDOR),
+    "gpt-6-1-sol-max": (2.5, SRC_VENDOR),
+    "devin-gpt-6.1-sol": (2.5, SRC_VENDOR),
+    "codex-gpt-6.1-sol": (2.5, SRC_VENDOR),
+    "gpt-6-sol-low": (2.5, SRC_VENDOR),
+    "gpt-6-sol-medium": (2.5, SRC_VENDOR),
+    "gpt-6-sol-high": (2.5, SRC_VENDOR),
+    "gpt-6-sol-xhigh": (2.5, SRC_VENDOR),
+    "gpt-6-sol-max": (2.5, SRC_VENDOR),
+    "devin-gpt-6-sol": (2.5, SRC_VENDOR),
+    "gpt-5-5-high": (5.0, SRC_VENDOR),
+    "gpt-5.5": (5.0, SRC_VENDOR),
+    "gpt-oss-120b-medium": (0.5, SRC_VENDOR),
+    "agy-gpt-oss-120b": (0.5, SRC_VENDOR),
+    "deepseek-v4-pro-high": (1.0, SRC_VENDOR),
+    "deepseek-v4-pro-max": (1.0, SRC_VENDOR),
+    "devin-deepseek-v4-pro": (1.0, SRC_VENDOR),
+    "kimi-k3-low": (1.0, SRC_VENDOR),
+    "kimi-k3-medium": (1.0, SRC_VENDOR),
+    "kimi-k3-high": (1.0, SRC_VENDOR),
+    "kimi-k3-max": (1.0, SRC_VENDOR),
+    "devin-kimi-k3": (1.0, SRC_VENDOR),
 }
 
 
@@ -167,6 +187,31 @@ def _parse_pricing_entry(raw_pricing) -> dict | None:
     return None
 
 
+def _rate(rate: float, source: str, as_of: str = MODEL_PRICING_AS_OF) -> dict:
+    """A documented price: the rate per 1M tokens plus its provenance fields."""
+    return {
+        "rate_per_1m": rate,
+        "input_per_1m": rate,
+        "output_per_1m": rate,
+        "free": rate == 0.0,
+        "price_known": True,
+        "source": source,
+        "as_of": as_of,
+    }
+
+
+def _with_provenance(parsed: dict, raw=None, fallback_source: str | None = None) -> dict:
+    """Stamp provenance onto an operator-declared price; `source`/`as_of` fields
+    declared on the entry itself win over the lookup's fallback label."""
+    extra = raw if isinstance(raw, dict) else {}
+    return {
+        **parsed,
+        "price_known": True,
+        "source": extra.get("source") or fallback_source,
+        "as_of": extra.get("as_of"),
+    }
+
+
 def lookup_model_pricing(
     model: str | None,
     tool: str | None = None,
@@ -174,11 +219,15 @@ def lookup_model_pricing(
     flow_root: Path | None = None,
     catalog_pricing: str = "",
 ) -> dict:
-    """Resolve per-1M token pricing in USD from model-options.json or catalog rates."""
+    """Resolve per-1M token pricing in USD from model-options.json or catalog rates.
+
+    Every returned price carries its provenance (`source`, `as_of`). A model with
+    no documented price resolves to the explicit unknown marker (`price_known`
+    False, rate fields None) - never an invented tariff."""
     if catalog_pricing:
         parsed = _parse_pricing_entry(catalog_pricing)
         if parsed is not None:
-            return parsed
+            return _with_provenance(parsed, catalog_pricing, "catalog pricing")
 
     cfg = config
     if cfg is None:
@@ -199,7 +248,8 @@ def lookup_model_pricing(
                 if candidate and candidate in top_pricing:
                     parsed = _parse_pricing_entry(top_pricing[candidate])
                     if parsed is not None:
-                        return parsed
+                        return _with_provenance(
+                            parsed, top_pricing[candidate], "model-options.json pricing")
         for opt_name, opt in (cfg.get("options") or {}).items():
             if not isinstance(opt, dict):
                 continue
@@ -212,40 +262,22 @@ def lookup_model_pricing(
                     if field in opt:
                         parsed = _parse_pricing_entry(opt[field])
                         if parsed is not None:
-                            return parsed
+                            return _with_provenance(
+                                parsed, opt[field],
+                                f"model-options.json '{opt_name}.{field}'")
 
     if t_key == "ollama" or "ollama" in m_key or "local" in m_key or "free" in m_key:
-        return {"rate_per_1m": 0.0, "input_per_1m": 0.0, "output_per_1m": 0.0, "free": True}
+        return _rate(0.0, SRC_LOCAL)
 
     if m_key in MODEL_PRICING_USD_PER_1M:
-        rate = MODEL_PRICING_USD_PER_1M[m_key]
-        return {"rate_per_1m": rate, "input_per_1m": rate, "output_per_1m": rate, "free": rate == 0.0}
+        rate, source = MODEL_PRICING_USD_PER_1M[m_key]
+        return _rate(rate, source)
 
-    if "swe-2" in m_key or m_key in ("swe", "adaptive"):
-        return {"rate_per_1m": 0.0, "input_per_1m": 0.0, "output_per_1m": 0.0, "free": True}
-    if "opus" in m_key:
-        return {"rate_per_1m": 15.0, "input_per_1m": 15.0, "output_per_1m": 15.0, "free": False}
-    if "sonnet" in m_key:
-        return {"rate_per_1m": 3.0, "input_per_1m": 3.0, "output_per_1m": 3.0, "free": False}
-    if "argon" in m_key:
-        return {"rate_per_1m": 2.5, "input_per_1m": 2.5, "output_per_1m": 2.5, "free": False}
-    if "gemini-3.1-pro" in m_key or "gemini-3-1-pro" in m_key:
-        return {"rate_per_1m": 1.25, "input_per_1m": 1.25, "output_per_1m": 1.25, "free": False}
-    if "flash" in m_key:
-        return {"rate_per_1m": 0.35, "input_per_1m": 0.35, "output_per_1m": 0.35, "free": False}
-    if "astra" in m_key:
-        return {"rate_per_1m": 10.0, "input_per_1m": 10.0, "output_per_1m": 10.0, "free": False}
-    if "gpt-5-5" in m_key or "gpt-5.5" in m_key:
-        return {"rate_per_1m": 5.0, "input_per_1m": 5.0, "output_per_1m": 5.0, "free": False}
-    if "sol" in m_key:
-        return {"rate_per_1m": 2.5, "input_per_1m": 2.5, "output_per_1m": 2.5, "free": False}
-    if "gpt-oss" in m_key:
-        return {"rate_per_1m": 0.5, "input_per_1m": 0.5, "output_per_1m": 0.5, "free": False}
-    if "deepseek-v4" in m_key or "kimi-k3" in m_key:
-        return {"rate_per_1m": 1.0, "input_per_1m": 1.0, "output_per_1m": 1.0, "free": False}
+    if "swe-2" in m_key:
+        return _rate(0.0, SRC_DEVIN_SEAT)
     if t_key == "devin" and not m_key:
-        return {"rate_per_1m": 0.0, "input_per_1m": 0.0, "output_per_1m": 0.0, "free": True}
-    return {"rate_per_1m": 2.5, "input_per_1m": 2.5, "output_per_1m": 2.5, "free": False}
+        return _rate(0.0, SRC_DEVIN_SEAT)
+    return dict(PRICE_UNKNOWN)
 
 
 def estimate_output_tokens(effort: str | None = None, complexity=None) -> int:
@@ -332,10 +364,13 @@ def estimate_task_budget(
         flow_root=flow_root,
         catalog_pricing=catalog_pricing,
     )
-    cost_usd = round(
-        (planned_input * pricing["input_per_1m"] + planned_output * pricing["output_per_1m"]) / 1_000_000,
-        6,
-    )
+    if pricing["price_known"]:
+        cost_usd = round(
+            (planned_input * pricing["input_per_1m"] + planned_output * pricing["output_per_1m"]) / 1_000_000,
+            6,
+        )
+    else:
+        cost_usd = None  # price unknown: N/A, never a silent $0.00 or a guess
     return {
         "planned_input_tokens": planned_input,
         "planned_output_tokens": planned_output,
@@ -345,6 +380,9 @@ def estimate_task_budget(
         "input_per_1m": pricing["input_per_1m"],
         "output_per_1m": pricing["output_per_1m"],
         "free": pricing["free"],
+        "price_known": pricing["price_known"],
+        "price_source": pricing["source"],
+        "price_as_of": pricing["as_of"],
     }
 
 
