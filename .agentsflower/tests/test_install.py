@@ -26,7 +26,10 @@ def sh(cwd, *cmd):
 class InstallTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.machine_env = patch.dict(os.environ, {"AGENTFLOW_MACHINE_STATE_DIR": self.tmp.name})
+        self.machine_env = patch.dict(os.environ, {
+            "AGENTFLOW_MACHINE_STATE_DIR": self.tmp.name,
+            "GIT_CEILING_DIRECTORIES": str(Path(self.tmp.name).resolve()),
+        })
         self.machine_env.start()
         self.addCleanup(self.machine_env.stop)
         self.repo = Path(self.tmp.name) / "project"
@@ -359,7 +362,10 @@ class WorkspaceInstallTests(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.machine_env = patch.dict(os.environ, {"AGENTFLOW_MACHINE_STATE_DIR": self.tmp.name})
+        self.machine_env = patch.dict(os.environ, {
+            "AGENTFLOW_MACHINE_STATE_DIR": self.tmp.name,
+            "GIT_CEILING_DIRECTORIES": str(Path(self.tmp.name).resolve()),
+        })
         self.machine_env.start()
         self.addCleanup(self.machine_env.stop)
         self.ws = Path(self.tmp.name) / "workspace"
