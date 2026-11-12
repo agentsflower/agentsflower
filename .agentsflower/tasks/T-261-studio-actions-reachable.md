@@ -64,3 +64,25 @@ the frontend files; do not redesign the UI.
 - `git diff --check`
 
 ## Result
+
+Outcome: completed
+Change: 39f9afab7d952f13f9c65d1aa0598c4f57f3190b on t-261-studio-actions-reachable
+Files:
+- .agentsflower/studio/index.html - renders the synthesize control `<button class="btn-synthesize" id="btnSynthesizePool">` in the composer toolbar and the `#taskBoardSearch` filter input in the kanban board header (both under new ids; the T-149-retired `btnSynthesizeTasks`/`globalSearchInput`/`.search-box` ids and class stay out of the markup per test contract)
+- .agentsflower/studio/studio.js - `getElementById` lookups repointed to the new ids so the existing guarded bindings attach: `btnSynthesizePool` click -> `synthesizeTasksFromDiscussion` -> POST `/api/task/synthesize`; `taskBoardSearch` input -> `state.searchQuery` -> `renderKanban()`; `renderKanban` now renders the explicit `.kanban-empty` "No tasks match this filter" state on a zero-match search
+- .agentsflower/studio/studio.css - `.board-search` input styling and `.kanban-empty` grid-span rule (style adjustment required so the restored control is not an unstyled white box - flagged per Allowed files)
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_studio.py"` -> pass (129 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> fail (699 passed / 1 failed, 6 skipped): the single failure is `test_install.InstallTests.test_git_init_dry_run_creates_nothing`, verified to fail identically on base commit 787f042 with this change stashed - pre-existing install.py dry-run plan defect in an unrelated module; see Found, not fixed
+- `git diff --check` -> pass
+Criteria:
+- A-01: pass - the rendered `.btn-synthesize` control is bound to `synthesizeTasksFromDiscussion`, which POSTs `{project, thread, model, messages}` to the real `/api/task/synthesize` endpoint; a live POST against a booted StudioHandler returned 200 with a synthesized task pool, and the pool card's "Approve & Register Pool in Ledger" button POSTs `/api/task/pool/register` (both endpoints exist in tools/studio.py)
+- A-02: pass - `#taskBoardSearch`'s input handler sets `state.searchQuery` and calls `renderKanban()`, which filters cards by id/title/role/tool and, on zero matches, renders the explicit "No tasks match this filter" empty state spanning the board grid
+- A-03: pass - audited every rendered interactive element in index.html: nav pills, modals, drawer, resizers, analytics subtabs/toggles, capacity controls, composer, thread dropdown (incl. its own working `threadSearchInput` filter) and task cards are all bound; graft/creator/guide view controls are bound to real endpoints but their views have no nav tab (the 4-tab layout is test-pinned - flagged below); the remaining `getElementById` misses are either ids injected later by `renderInspector`/drawer/iframe markup or the T-149 leftovers that are T-262's cleanup scope, none a rendered-but-dead control
+- A-04: pass - no JS test runner in the stack; a light DOM + endpoint check (temp script booting StudioHandler on an ephemeral port, not committed) verified the served HTML contains both controls, studio.js binds both to handlers containing the real fetch paths, all retired ids stay absent, and POST /api/task/synthesize answers 200; `node --check .agentsflower/studio/studio.js` is clean
+Found, not fixed:
+- `test_install.InstallTests.test_git_init_dry_run_creates_nothing` fails identically on base 787f042 (change stashed): the dry-run `install(..., git_init=True)` plan lists `git init` + `add:` actions but no `git commit` action; .agentsflower/tools/install.py and .agentsflower/tests/test_install.py are outside Allowed files (install.py pool tasks T-237..T-241 territory)
+- Orphaned guarded bindings for the T-149-removed elements (`btnChatNew`, `btnChatPlus`, `btnChatRefresh`, `btnQuickCreate`, `activeProjectChip`) remain in studio.js - explicitly T-262 scope, not cleaned here
+- `view-graft`, `view-creator` and `view-guide` panels have controls bound to real handlers/endpoints but no nav route (tests pin exactly 4 `data-tab` entries and forbid graft/creator/guide tabs); their reachability is a navigation design question, not wiring
+Proposed memory updates:
+- known-issues.md (2026-11-12): pre-existing deterministic failure `test_install.test_git_init_dry_run_creates_nothing` - dry-run plan omits the `git commit` action although the real install performs it; observed on base 787f042 while running T-261's full-suite Check; candidate for the install.py Stage-10 pool

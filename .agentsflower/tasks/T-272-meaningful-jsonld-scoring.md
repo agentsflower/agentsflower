@@ -61,3 +61,23 @@ verified/trustworthy signal into a heuristic estimate.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: 2892dcc68787f37bc5aa8a16993c0138d9ad8ad1 on t-272-meaningful-jsonld-scoring
+Files:
+- .agentsflower/skills/geo-seo-audit/scripts/geo_audit.py - new jsonld_entities() flattens top-level dicts, top-level arrays and @graph items; structured-data loop credits only entities with a truthy @type, notes typeless blocks; report gains score_basis "heuristic estimate..."; CLI score line labeled "(heuristic estimate)"
+- .agentsflower/skills/geo-seo-audit/SKILL.md - scoring section states the composite score is a heuristic estimate; Structured Data row describes @type/@graph/array crediting
+- .agentsflower/tests/test_geo_audit.py - new, 8 regression cases over the structured-data category
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_geo_audit.py"` -> pass (8 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> fail (707 passed / 1 failed, 6 skipped): only test_install.InstallTests.test_git_init_dry_run_creates_nothing; pre-existing environmental failure, reproduces identically on main without this change - see Found, not fixed
+- `git diff --check` -> pass
+Criteria:
+- J-01: pass - {} and a typeless dict score 5/25, a dict with @type scores 25/25 (.agentsflower/tests/test_geo_audit.py)
+- J-02: pass - top-level array of two @type entities and a {"@graph": [...]} block each score 25/25 with per-entity notes (.agentsflower/tests/test_geo_audit.py)
+- J-03: pass - malformed JSON-LD logs "JSON-LD parse error", scores 5/25, no crash; missing JSON-LD keeps score 0 (.agentsflower/tests/test_geo_audit.py)
+- J-04: pass - report field score_basis = "heuristic estimate from rule-based presence checks, not a verified quality measurement"; CLI header "(heuristic estimate)"; SKILL.md scoring section labels the basis
+- J-05: pass - test_geo_audit.py executes 8 nonzero cases: positive entity, empty object, typeless object, array, @graph, malformed, missing, heuristic label
+Found, not fixed:
+- test_install.InstallTests.test_git_init_dry_run_creates_nothing fails on this machine on both this branch and main: %TEMP% sits inside the C:/Users/Win10Pro git repository, so `git -C <tmp> rev-parse --verify HEAD` succeeds for the dry-run target and install.py omits the planned "git commit" action. Environmental; install.py and test_install.py are outside Allowed files.
+Proposed memory updates:
+- known-issues.md: 2026-11-12 - test_git_init_dry_run_creates_nothing fails whenever %TEMP% is inside a git worktree (here C:/Users/Win10Pro); install.py plans the initial "git commit" from rev-parse of the target, which a dry run cannot isolate. Recheck if install.py learns to gate on an actually-empty repo.

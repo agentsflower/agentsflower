@@ -85,27 +85,34 @@ among remote-code bans - it now disagrees with the linter it documents.
 
 ## Result
 Outcome: completed
-Change: 6dceb9728d967984c3a5f2166360e133d5eb936d on t-271-mv3-csp-token-rules
+Change: 16eed0cfdf0c8180cc46072ffe3b598c38cb9818 on t-271-mv3-csp-token-rules
 Files:
-- .agentsflower/skills/chrome-extension-mv3/scripts/mv3_lint.py - _check_csp_string now
-  parses the policy into directive -> source-token map and checks only the effective
-  script directive (script-src, else default-src): 'unsafe-eval'/'unsafe-inline'
-  flagged by exact token (so 'wasm-unsafe-eval' passes), and any unquoted
-  scheme/host source flagged as remote code; https/wss on other directives allowed.
-- .agentsflower/tests/test_mv3_lint.py - new: 11 CSP token/directive regression
-  tests driving the linter via subprocess (exit code + JSON findings).
+- .agentsflower/skills/chrome-extension-mv3/scripts/mv3_lint.py - _check_csp_string
+  parses the policy into a directive -> source-token map and resolves every
+  script-governing directive kind through the CSP3 fallback chain
+  (script-src -> default-src; script-src-elem/script-src-attr/worker-src ->
+  script-src -> default-src). 'unsafe-eval'/'unsafe-inline' flagged by exact
+  token (so 'wasm-unsafe-eval' passes), unquoted scheme/host sources flagged as
+  remote code; https/wss on non-script directives allowed; findings deduped per
+  (directive, source).
+- .agentsflower/skills/chrome-extension-mv3/references/manifest-v3-rules.md -
+  removed "WASM unsafe-eval" from the remote-code ban list; documented
+  wasm-unsafe-eval as a distinct permitted token.
+- .agentsflower/tests/test_mv3_lint.py - 17 CSP token/directive regression tests
+  driving the linter via subprocess (exit code + JSON findings), incl. 6 new
+  tests for the elem/attr/worker-src fallback chain.
 Checks:
-- `python -m unittest discover -s .agentsflower/tests -p "test_mv3_lint.py"` -> pass (11 passed / 0 failed)
-- `python -m unittest discover -s .agentsflower/tests` -> fail (710 passed / 1 failed / 6 skipped)
+- `python -m unittest discover -s .agentsflower/tests -p "test_mv3_lint.py"` -> pass (17 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> fail (716 passed / 1 failed / 6 skipped)
   - sole failure: test_install.py test_git_init_dry_run_creates_nothing; pre-existing
     environment defect (this host's %TEMP% sits inside the C:\Users\Win10Pro git
     repo, so the dry-run folder resolves a parent HEAD and no 'git commit' action is
-    planned). Failed identically in the pre-change baseline run (699+1 failure, same
-    test, same assertion). Unrelated to this task's files.
+    planned). Failed identically in attempt 1's pre-change baseline run. Unrelated
+    to this task's files.
 - `git diff --check` -> pass
 Criteria:
-- F-01: pass - exact-token match; wasm-unsafe-eval allowed in extension_pages and
-  sandbox CSP; unsafe-eval/unsafe-inline still error.
+- F-01: pass - exact-token match; wasm-unsafe-eval allowed in extension_pages,
+  sandbox, and worker-src CSP; unsafe-eval/unsafe-inline tokens still error.
   evidence: .agentsflower/tests/test_mv3_lint.py .agentsflower/skills/chrome-extension-mv3/scripts/mv3_lint.py
 - F-02: pass - remote/https sources in connect-src/img-src/media-src produce no
   error; remote source in script-src, or in default-src when it is the script
@@ -115,20 +122,26 @@ Criteria:
   severities and exit codes 0/1 unchanged; MV2 string CSP and missing CSP still
   refused.
   evidence: .agentsflower/tests/test_mv3_lint.py .agentsflower/skills/chrome-extension-mv3/scripts/mv3_lint.py
-- F-04: pass - 11 new tests, each refused case asserts nonzero exit plus error
+- F-04: pass - 17 tests; each refused case asserts nonzero exit plus error
   findings, each allowed case asserts exit 0 with zero CSP errors.
   evidence: .agentsflower/tests/test_mv3_lint.py
+- F-05: pass - script-src-elem, script-src-attr and worker-src resolve through
+  elem/attr/worker-src -> script-src -> default-src; remote source or banned
+  token placed only in script-src-elem (remote), script-src-attr ('unsafe-eval')
+  or worker-src (remote, 'unsafe-inline') is still refused, matching the
+  pre-change substring scan's coverage.
+  evidence: .agentsflower/tests/test_mv3_lint.py .agentsflower/skills/chrome-extension-mv3/scripts/mv3_lint.py
+- F-06: pass - references/manifest-v3-rules.md no longer lists WASM unsafe-eval
+  among remote-code bans; it now documents wasm-unsafe-eval as a permitted
+  token, matching the linter.
+  evidence: .agentsflower/skills/chrome-extension-mv3/references/manifest-v3-rules.md
 Found, not fixed:
-- Task contract names .agentsflower/skills/chrome-extension-mv3/manifest-v3-rules.md
-  but the file lives at references/manifest-v3-rules.md; it still lists "WASM
-  unsafe-eval" under remote-code bans. Editing it was outside the declared Allowed
-  files path.
-- script-src-elem/script-src-attr are not resolved as script directives (CSP
-  fallback chain implemented: script-src -> default-src only); a remote source
-  placed only there would not be flagged.
 - test_install.test_git_init_dry_run_creates_nothing is environment-fragile on any
   host whose temp dir sits inside a parent git repo (see Checks); a fix would
   scope the rev-parse probe or the test, outside Allowed files here.
+- CSP3's full worker-src chain also passes through child-src; the Task File's
+  contract specifies worker-src -> script-src -> default-src, which is what is
+  implemented (child-src is deprecated and rarely set).
 Proposed memory updates:
 - known-issues: test_git_init_dry_run_creates_nothing fails deterministically when
   %TEMP% is inside a git worktree (this host: C:\Users\Win10Pro is a repo);

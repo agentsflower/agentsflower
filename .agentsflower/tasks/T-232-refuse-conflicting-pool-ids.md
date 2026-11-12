@@ -54,3 +54,22 @@ path and preserved existing state.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: 0bc6a02353746317f2c964fe6f0303477ea104b2 on t-232-refuse-conflicting-pool-ids
+Files:
+- .agentsflower/tools/studio.py - register_task_pool restructured into normalize -> conflict-check -> write phases; a pool reusing an existing task ID whose generated contract header (ledger.header, the requirements-hash domain) differs from the existing T-NNN*.md file, or whose ID has a ledger row but no comparable file, returns ok:False naming the conflicted IDs before any file write or ledger mutation; identical re-registration unchanged (T-233); synthesize caller surfaces registration_error
+- .agentsflower/tests/test_studio.py - test_batch_register_pool_refuses_conflicting_existing_ids covers refusal, preserved record, clean registration
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_studio.py"` -> pass (130 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> fail (700 passed / 1 failed, 6 skipped) - only test_install.test_git_init_dry_run_creates_nothing; fails identically on the unmodified main checkout, pre-existing and outside Allowed files
+- `git diff --check` -> pass
+Criteria:
+- P-01: pass - conflicting pool refused before any write; endpoint returns 400 with ok:False and "Task pool refused: conflicting existing task IDs: T-201"; non-conflicting sibling T-202 in the same pool not written (test_studio.py test_batch_register_pool_refuses_conflicting_existing_ids)
+- P-02: pass - test asserts byte-identical task file (including appended Outcome/Change SHA lines) and byte-identical ledger after refusal
+- P-03: pass - all-new pool registers 200 with registered=[T-202] and task file created
+- P-04: pass - nonzero refusal, preserved existing record, and clean all-new registration all exercised in the new test
+Found, not fixed:
+- test_install.test_git_init_dry_run_creates_nothing fails on this machine's baseline (dry-run plan lists git init/add/create actions but no "git commit" action); unrelated to register_task_pool and outside Allowed files - candidate for known-issues.md
+Proposed memory updates:
+- .agentsflower/state/known-issues.md - 2026-11-12: test_install.test_git_init_dry_run_creates_nothing fails pre-existing on Windows baseline (dry-run plan lacks "git commit" action); observed while T-232 full-suite check
+

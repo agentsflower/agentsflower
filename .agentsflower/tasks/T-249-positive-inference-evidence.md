@@ -69,23 +69,27 @@ network timeouts.
 - `git diff --check`
 
 ## Result
-Outcome: blocked
-Change: d854280 on t-249-positive-inference-evidence
+Outcome: completed
+Change: aa8ac6d on t-249-positive-inference-evidence
 Files:
-- .agentsflower/tools/run_task.py - exit-0 output of the built-in model inference probe must now carry a positive answer: probe_answer_missing() rejects empty stdout, a mirrored prompt, usage/help text, or output without the requested word (denied LaunchError); MODEL_PROBE_PROMPT constant feeds MODEL_PROBE_ARGS and the check
-- .agentsflower/tests/test_run_task.py - fake devin (x2) and fake codex answer the probe with "ok"; mocked capture returns an answer; new test_probe_answer_missing_shapes and test_model_probe_needs_a_positive_answer_not_a_clean_exit cover E-01..E-04
+- .agentsflower/tools/run_task.py - the account probe (PROBE_ARGS/AGENTFLOW_<TOOL>_PROBE) now obeys the same positive-evidence rule as the model probe: probe_answer_missing() gained answer_re (None for the account probe, which asks for no particular word - any substantive output counts), and resource_check rejects silent, self-echoing or help-text exit-0 output with a denied "no positive evidence" LaunchError; built-in and operator probes alike; probe argv still never reaches diagnostics
+- .agentsflower/tests/test_run_task.py - new test_account_probe_needs_positive_evidence_not_a_clean_exit covers E-05 reject/accept rows plus unchanged nonzero-exit and error-payload classes; every fake-CLI probe branch that exits 0 (auth x~20, --token, --probe-ok, codex login) now prints an answer
+- .agentsflower/tests/test_scenarios.py - fake devin answers the auth and model-probe branches with "ok"
+- .agentsflower/tests/test_worker_watchdog.py - same: model-probe "ok" branch echoes; auth branches echo ok
+- .agentsflower/tests/test_power_guard.py - same
+- .agentsflower/tests/test_launcher_lifecycle.py - the three fake-worker scripts answer auth and model-probe branches before any worker behaviour
 Checks:
-- `python -m unittest discover -s .agentsflower/tests -p "test_run_task.py"` -> pass (70 passed / 0 failed)
-- `python -m unittest discover -s .agentsflower/tests` -> fail (691 passed / 11 failed / 2 errors / 6 skipped): 10 failures + 1 error are fake-CLI fixtures outside Allowed files that exit 0 with empty stdout for the model probe (test_scenarios.py x4, test_worker_watchdog.py x3, test_launcher_lifecycle.py x2F+1E, test_power_guard.py x1); test_install.py test_git_init_dry_run_creates_nothing fails identically on the unmodified base (pre-existing) and one error matches the documented Windows temp-fixture flake class
+- `python -m unittest discover -s .agentsflower/tests -p "test_run_task.py"` -> pass (71 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> fail (696 passed / 1 failed / 6 skipped): the single failure is test_install.py test_git_init_dry_run_creates_nothing, which attempt 1 verified fails identically on the unmodified base - untouched scope, pre-existing; all 11 fixture failures and both errors from attempt 1 are resolved
 - `git diff --check` -> pass
 Criteria:
-- E-01: pass - empty stdout at exit 0 raises denied "no positive answer (empty)"; covered by the new regression test (rejects.empty)
-- E-02: pass - echoed prompt -> (echo), argv mirror -> (no-answer), usage/--help text -> (help); all denied at exit 0
-- E-03: pass - "ok", "OK.", stream-json result and a transcript echoing the prompt WITH an answer all record modelProbe.result ok
-- E-04: pass - missing CLI (unavailable), hold, nonzero exit, timeout and error-payload classifications unchanged; the new test re-executes nonzero-exit and error-payload rows
-Question or reason: E-01 cannot hold while fake-CLI fixtures in test_scenarios.py, test_worker_watchdog.py, test_power_guard.py and test_launcher_lifecycle.py exit 0 silently for the built-in model probe - those files are outside Allowed files. Widen Allowed files so the four fakes can print an answer (one `echo ok`-equivalent line per probe branch), or state a narrower intent (e.g. only env-override probes). The committed change is correct and green in scope; a successor can amend.
+- E-01: pass - empty stdout at exit 0 is denied "no positive evidence (empty)" on the account probe and "no positive answer (empty)" on the model probe; covered by the new account-probe test (rejects.empty, builtin and env argv)
+- E-02: pass - a mirrored invocation -> (echo), usage/--help text -> (help) on both probes; for the model probe also an echoed prompt (echo) and answer-less output (no-answer)
+- E-03: pass - "ok", "OK.", stream-json result and transcript-with-answer record modelProbe.result ok; "authenticated" and "Logged in (via Devin)." pass the account probe (verified real `devin auth status` prints substantive non-ok output, so no word is required there)
+- E-04: pass - missing CLI (unavailable), hold, nonzero exit, timeout and error-payload classifications unchanged and re-executed in the new tests for both probe levels; the 45/60s probe bounds are untouched
+- E-05: pass - the account-probe branch applies the rule for the built-in argv and AGENTFLOW_<TOOL>_PROBE overrides; silent/help exit 0 is denied; the fake CLIs in all four added files plus test_run_task.py print an answer for every exit-0 probe branch and the suite is green except the pre-existing install failure
+- E-06: pass - the model probe still requires the requested answer word: answer_re defaults to PROBE_ANSWER_RE and only the account-probe call passes answer_re=None; test_probe_answer_missing_shapes and test_model_probe_needs_a_positive_answer_not_a_clean_exit still hold
 Found, not fixed:
 - test_install.py test_git_init_dry_run_creates_nothing fails on the base commit too (pre-existing, unrelated to this change)
-- The same positive-evidence gap still exists for the account probe (`AGENTFLOW_<TOOL>_PROBE`/PROBE_ARGS): silent exit-0 remains accepted there; not widened because criteria speak of the probe that asks the model to respond
 Proposed memory updates:
-- known-issues: model-probe fake CLIs are duplicated per launch-test file (test_run_task, test_scenarios, test_worker_watchdog, test_power_guard, test_launcher_lifecycle); any positive-evidence change to resource_check must update all copies - centralize the fixture or include those files in the contract scope
+- known-issues: the probe-answering fake CLIs are still duplicated per launch-test file (test_run_task, test_scenarios, test_worker_watchdog, test_power_guard, test_launcher_lifecycle); any further probe-contract change must update all copies - worth centralizing the fixture

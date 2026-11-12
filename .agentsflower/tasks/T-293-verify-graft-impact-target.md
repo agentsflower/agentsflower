@@ -57,3 +57,24 @@ target/missing graft -> same classified failure shape as before;
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_graft.py"` -> pass (13 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> fail (703 ran: 695 passed / 2 failed / 6 skipped); both failures unrelated to this artifact - see V-07 and "New defects"
+- `git diff --check` -> pass (clean working tree; commit diff `git diff HEAD^ HEAD --check` also clean)
+Criteria:
+- V-01: pass - real subprocess argv captured via a stub graft CLI on PATH: `src/a.py` -> `[graft.cmd] --dir <rdir> callers src/a.py --depth all --json` and `src/b.py` -> `[...] callers src/b.py --depth all --json` - two distinct calls each carrying its own target - evidence: .agentsflower/tasks/.runtime/T-293.evidence
+- V-02: pass - each result's target and data.query fields echo the requested file (target-scoped, not repo-wide); a symbol target still issues callers with --depth all --json - evidence: .agentsflower/tasks/.runtime/T-293.evidence
+- V-03: pass - same classified failure shape on new and parent code: graft CLI rc=1 -> `{ok:false, exit_code:1, data:null, target:<t>, raw:<cli error>}`; missing graft -> identical `{ok:false, exit_code:1, raw:"[graft error] graft is not installed and npm is not found..."}` on both (same dir) - evidence: .agentsflower/tasks/.runtime/T-293.evidence
+- V-04: pass - 13/13 tests pass on this checkout - evidence: .agentsflower/tasks/.runtime/T-293.evidence
+- V-05: pass - mutation: dropping `target` from the argv line made exactly 3 tests fail - test_graft_impact_file_target_carries_target_in_argv, test_graft_impact_distinct_file_targets_distinct_calls, test_graft_impact_symbol; restored via `git checkout HEAD --`, suite green again, `git status` clean - evidence: .agentsflower/tasks/.runtime/T-293.evidence
+- V-06: pass - parent commit 787f042 driven the same way (graft.py extracted via `git show HEAD^:`): `src/a.py` and `src/b.py` both produced the IDENTICAL argv `[--dir <rdir>, blast, --format, json]` with no file argument - the defect; after the fix the same two targets produce distinct `callers <file>` argvs (v01-argv-new.log) - evidence: .agentsflower/tasks/.runtime/T-293.evidence
+- V-07: pass - the lone whole-suite failure is the documented environmental defect (temp fixtures sit inside the user-profile git work tree; reproduced identically on the unmodified base per the T-258 Result), not a defect of this artifact; git diff --check and the commit-range diff check are both clean - evidence: .agentsflower/tasks/.runtime/T-293.evidence
+- V-08: pass - end-to-end through both real callers with the stub graft CLI capturing subprocess argv: the agentsflower cli graft-impact passthrough driven on a fixture file, and an in-process mcp_server graft_impact call on a second fixture file, both produced callers argv carrying the file target - the forwarded target reaches the subprocess argv end-to-end - evidence: .agentsflower/tasks/.runtime/T-293.evidence
+New defects (outside the task):
+- test_run_task.RunTaskTests.test_failed_attempt_captures_drafts_and_hands_over failed once inside the full suite: the fake-devin attempt was still `running` when wait_state("exited") polled - a timing flake under suite load; it passed on an isolated rerun (1 test, 4.5s, OK). It does not touch graft code (evidence: .agentsflower/tasks/.runtime/T-293.evidence)
+Cannot verify, needs:
+- nothing - all criteria checked on the detached checkout of 6f6b8057be6e458687dbe0d50b0f39631ff7e738 (HEAD matches `Verifies:`; tree clean at start and finish)
+Proposed memory updates:
+- known-issues candidate: test_run_task.test_failed_attempt_captures_drafts_and_hands_over can flake under load (wait_state poll races a still-running fake attempt); consider a longer poll or a retry marker if it recurs

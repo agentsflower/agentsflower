@@ -221,7 +221,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-234 | Task-pool batch consistency | 10 | developer | devin | blocked |  |  | F01c studio.py register_task_pool; depends T-233 | 2026-11-12 14:28 |
 | T-235 | Executable Checks for API-created tasks | 10 | developer | devin | blocked |  |  | F02a studio.py + gate.py commands | 2026-11-12 14:28 |
 | T-236 | Effort passthrough to launch | 10 | developer | devin | blocked |  |  | F02b studio.py + gate.py parse_model; depends T-235 | 2026-11-12 14:28 |
-| T-237 | Preserve partial state on migration | 10 | developer | devin | in progress |  |  | F03a; Jev medium 0.80 swe-2-high confirmed | 2026-11-12 14:40 |
+| T-237 | Preserve partial state on migration | 10 | developer | devin | blocked |  |  | artifact b489378 complete; blocked on T-303 suite isolation fix - test_install.py scope released | 2026-11-12 16:01 |
 | T-238 | Re-run interrupted migration | 10 | developer | devin | blocked |  |  | F03b install.py; depends T-237 | 2026-11-12 14:28 |
 | T-239 | MCP preflight before any write | 10 | developer | devin | blocked |  |  | F04a install.py | 2026-11-12 14:28 |
 | T-240 | Recoverable install on write error | 10 | developer | devin | blocked |  |  | F04b install.py; depends T-239 | 2026-11-12 14:28 |
@@ -233,12 +233,12 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-246 | Default worker model application | 10 | developer | devin | blocked |  |  | F07a studio.py set_default_worker_model | 2026-11-12 14:28 |
 | T-247 | Disabled models refused in chat | 10 | developer | devin | blocked |  |  | F07b studio.py execute_chat_query; depends T-246 | 2026-11-12 14:28 |
 | T-248 | Unified model admission policy | 10 | developer | devin | blocked |  |  | F07c route.py+run_task.py+studio.py; depends T-247 | 2026-11-12 14:28 |
-| T-249 | Positive inference evidence | 10 | developer | devin | in progress |  |  | Jev high swe-2-high | 2026-11-12 14:37 |
+| T-249 | Positive inference evidence | 10 | developer | devin | in progress |  |  | attempt2: widened scope - 4 fake-CLI fixtures + account probe, resume d854280 | 2026-11-12 15:56 |
 | T-250 | CLI JSON error in Studio chat | 10 | developer | devin | blocked |  |  | F08b studio.py execute_chat_query; depends T-249 | 2026-11-12 14:28 |
 | T-251 | Local API response validation | 10 | developer | devin | blocked |  |  | F08c local_adapter.py; depends T-249 | 2026-11-12 14:28 |
 | T-252 | Argument quoting | 10 | developer | devin | blocked |  |  | F09a run_task.py split_args | 2026-11-12 14:28 |
 | T-253 | Probe and worker profile parity | 10 | developer | devin | blocked |  |  | F09b run_task.py resource_check; depends T-252 | 2026-11-12 14:28 |
-| T-254 | Jev top-level JSON type | 10 | developer | devin | in progress |  |  | Jev high swe-2-high | 2026-11-12 14:37 |
+| T-254 | Jev top-level JSON type | 10 | developer | devin | in progress |  |  | Jev high swe-2-high | 2026-11-12 15:17 |
 | T-255 | Truthful failover reserve status | 10 | developer | devin | in progress |  |  | Jev medium swe-2-high confirmed | 2026-11-12 14:38 |
 | T-256 | Unified reserve selection | 10 | developer | devin | blocked |  |  | F11b failover.py+route.py+tick.py; depends T-255 | 2026-11-12 14:28 |
 | T-257 | Real context handover | 10 | developer | devin | blocked |  |  | F11c failover.py+run_task.py; depends T-256 | 2026-11-12 14:28 |
@@ -253,9 +253,9 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-266 | Selected-project bounds | 10 | developer | devin | blocked |  |  | F15b studio.py StudioHandler; depends T-265 | 2026-11-12 14:28 |
 | T-267 | No arbitrary pricing | 10 | developer | devin | in progress |  |  | F16a; Jev medium 0.57 swe-2-high confirmed | 2026-11-12 14:31 |
 | T-268 | Estimates vs measured spend | 10 | developer | devin | blocked |  |  | F16b studio.py+dashboard/build.py; depends T-267 | 2026-11-12 14:28 |
-| T-269 | Complete dashboard snapshot | 10 | developer | devin | in progress |  |  | Jev medium swe-2-high confirmed | 2026-11-12 14:38 |
+| T-269 | Complete dashboard snapshot | 10 | developer | devin | in progress |  |  | attempt2: restore() coverage + stale path, resume 8bd023b | 2026-11-12 15:29 |
 | T-270 | Safe snapshot restore | 10 | developer | devin | blocked |  |  | F17b dashboard/snapshot.py; depends T-269 | 2026-11-12 14:28 |
-| T-271 | MV3 CSP token rules | 10 | developer | devin | in progress |  |  | F18a; Jev medium 0.59 devin-swe-2-high confirmed by Orchestrator (Model line matches recommendation) | 2026-11-12 14:29 |
+| T-271 | MV3 CSP token rules | 10 | developer | devin | in progress |  |  | attempt2: R-05 directive-chain fix, resume 6dceb97, Jev med 0.76 | 2026-11-12 15:18 |
 | T-272 | Meaningful JSON-LD scoring | 10 | developer | devin | in progress |  |  | F19a; Jev medium 0.77 swe-2-high confirmed | 2026-11-12 14:31 |
 | T-273 | Real unlimited mode honored | 10 | developer | devin | blocked |  |  | F20a run_task.py+launch config | 2026-11-12 14:28 |
 | T-274 | Vanished executor consistency | 10 | developer | devin | blocked |  |  | F20b run_task.py+tick.py+dashboard; depends T-273 | 2026-11-12 14:28 |
@@ -268,3 +268,34 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-282 | Completed-artifact cleanup | 10 | developer | devin | blocked |  |  | F23c worktree+runtime inventory; near end | 2026-11-12 14:28 |
 | T-283 | End-to-end user checks | 10 | developer | devin | blocked |  |  | F24a tests+Studio+CLI+MCP; after all leaves | 2026-11-12 14:28 |
 | T-284 | Remote CI for concrete candidate | 10 | developer | devin | blocked |  |  | F24b ci.yml; after T-283 + human consent | 2026-11-12 14:28 |
+| T-285 | T-285: Verify MV3 CSP token rules (functional tester) | 10 | tester |  | cancelled |  |  | superseded by T-271 attempt-2 SHA 16eed0c; replaced by T-304 | 2026-11-12 16:10 |
+| T-286 | T-286: Verify no arbitrary pricing (functional tester) | 10 | tester |  | done |  | af330ae0d41de2d2b7c4fba8a4bf20cddd091a9e | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:42 |
+| T-287 | T-287: Verify dashboard snapshot complete (functional tester) | 10 | tester |  | cancelled |  |  | superseded by T-269 attempt-2 SHA 7505559; replaced by T-306 | 2026-11-12 16:10 |
+| T-288 | T-288: Review MV3 CSP rules (review-only tester) | 10 | tester |  | cancelled |  |  | superseded (partial, old SHA 6dceb97); replaced by T-305 | 2026-11-12 16:10 |
+| T-289 | T-289: Review no arbitrary pricing (review-only tester) | 10 | tester |  | done |  | af330ae0d41de2d2b7c4fba8a4bf20cddd091a9e | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:43 |
+| T-290 | T-290: Review dashboard snapshot (review-only tester) | 10 | tester |  | cancelled |  |  | superseded (partial, old SHA 8bd023b); replaced by T-307 | 2026-11-12 16:10 |
+| T-291 | T-291: Verify meaningful JSON-LD scoring (functional tester) | 10 | tester |  | in progress |  |  | functional verifier, medium 0.58 confirmed | 2026-11-12 15:22 |
+| T-292 | T-292: Review meaningful JSON-LD scoring (review-only tester) | 10 | tester |  | done |  | 2892dcc68787f37bc5aa8a16993c0138d9ad8ad1 | review-only, medium confirmed | 2026-11-12 15:58 |
+| T-293 | T-293: Verify graft impact target (functional tester) | 10 | tester |  | done |  | 6f6b8057be6e458687dbe0d50b0f39631ff7e738 | functional verifier, medium 0.52 confirmed | 2026-11-12 15:59 |
+| T-294 | T-294: Review graft impact target (review-only tester) | 10 | tester |  | done |  | 6f6b8057be6e458687dbe0d50b0f39631ff7e738 | review-only, medium confirmed | 2026-11-12 15:57 |
+| T-295 | T-295: Verify project new git root (functional tester) | 10 | tester |  | in progress |  |  | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:31 |
+| T-296 | T-296: Review project new git root (review-only tester) | 10 | tester |  | in progress |  |  | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:32 |
+| T-297 | T-297: Verify conflicting pool IDs refused (functional tester) | 10 | tester |  | in progress |  |  | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:32 |
+| T-298 | T-298: Review conflicting pool IDs (review-only tester) | 10 | tester |  | done |  | 0bc6a02353746317f2c964fe6f0303477ea104b2 | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:59 |
+| T-299 | T-299: Verify positive inference evidence (functional tester) | 10 | tester |  | cancelled |  |  | superseded: target SHA d854280 was Outcome blocked; fresh pair binds to T-249 attempt2 SHA | 2026-11-12 15:37 |
+| T-300 | T-300: Review positive inference evidence (review-only tester) | 10 | tester |  | cancelled |  |  | superseded: target SHA d854280 was Outcome blocked; fresh pair binds to T-249 attempt2 SHA | 2026-11-12 15:37 |
+| T-301 | T-301: Verify truthful failover status (functional tester) | 10 | tester |  | done |  | 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:57 |
+| T-302 | T-302: Review truthful failover status (review-only tester) | 10 | tester |  | done |  | 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:58 |
+| T-303 | Isolate git fixtures from enclosing repos | 10 | developer | devin | in progress |  |  | unblock leaf: gate verify hard-blocked on environmental test_git_init_dry_run_creates_nothing | 2026-11-12 16:02 |
+| T-304 | T-304: Verify mv3 CSP token rules (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:05 |
+| T-305 | T-305: Review mv3 CSP token rules (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:05 |
+| T-306 | T-306: Verify dashboard snapshot completeness (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:05 |
+| T-307 | T-307: Review dashboard snapshot completeness (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:06 |
+| T-308 | T-308: Verify migration preserve partial (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:06 |
+| T-309 | T-309: Review migration preserve partial (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:07 |
+| T-310 | T-310: Verify studio actions reachable (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:07 |
+| T-311 | T-311: Review studio actions reachable (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:08 |
+| T-312 | T-312: Verify review landed SHA (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:09 |
+| T-313 | T-313: Review review landed SHA (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:09 |
+| T-314 | T-314: Verify jev JSON type safety (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:10 |
+| T-315 | T-315: Review jev JSON type safety (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:10 |
