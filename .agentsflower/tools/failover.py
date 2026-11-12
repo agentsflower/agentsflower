@@ -8,9 +8,12 @@ token budgets, rate limits (429), or quota exhaustion:
 - Tier 3: Zero-Cost Local Runtimes (Ollama DeepSeek-R1 / Qwen 2.5 Coder, LM Studio)
 """
 import argparse
+import glob
 import json
 import os
+import shutil
 import sys
+from datetime import date
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -23,6 +26,8 @@ except ImportError:
 
 import limit_detection
 import local_adapter
+import machine_capacity
+import quota_groups
 
 FAILOVER_TIERS = [
     {
@@ -63,20 +68,75 @@ FAILOVER_TIERS = [
 ]
 
 
+def _cli_present(tool: str) -> bool:
+    """A runnable CLI exists for <tool>: the AGENTFLOW_<TOOL> path override when set,
+    else a PATH lookup - the same admission evidence route.cli_usable uses."""
+    configured = os.environ.get(f"AGENTFLOW_{tool.upper()}", "").strip()
+    if configured:
+        if "*" in configured:
+            return bool(glob.glob(configured))
+        return Path(configured).is_file() or shutil.which(configured) is not None
+    return shutil.which(tool) is not None
+
+
+def _cloud_candidate_state(candidate: dict, opts: dict, today: str) -> tuple[str, str]:
+    """(state, detail) for a cloud reserve candidate, without a live provider probe:
+    'held' - an observed quota/account hold is in force; 'missing' - the option is
+    outside its declared window or the tool has no executable; 'unknown' - nothing
+    rules it out and nothing was checked."""
+    tool = candidate["tool"]
+    _name, opt = quota_groups.option_for(tool, candidate.get("model"), opts)
+    if opt:
+        if opt.get("from", "0000") > today:
+            return "missing", f"available from {opt['from']}"
+        if opt.get("until", "9999") < today:
+            return "missing", f"unavailable since {opt['until']}"
+    try:
+        end = machine_capacity.limit_until(tool, (opt or {}).get("quota_group"))
+    except Exception as e:
+        end, hold_error = None, e
+    else:
+        hold_error = None
+    if end:
+        return "held", f"limited until {end.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+    if not _cli_present(tool):
+        return "missing", f"no {tool} executable"
+    if hold_error is not None:
+        return "unknown", f"hold state unreadable: {hold_error}"
+    return "unknown", "no live check performed"
+
+
 def get_failover_status() -> dict:
     """Return full failover hierarchy, active tier, and live local status."""
     local_probe = local_adapter.probe_all_runtimes(timeout=0.6)
-    best_local = local_adapter.select_best_coding_model()
+    models = [dict(m, runtime_id=r["id"], base_url=r["base_url"], runtime_type=r["type"])
+              for r in local_probe if r["online"] for m in r["models"]]
+    best_local = local_adapter.select_best_coding_model(models)
     has_local = bool(best_local is not None)
+
+    opts = quota_groups.options()
+    today = date.today().isoformat()
 
     tiers = []
     for t in FAILOVER_TIERS:
         t_copy = dict(t)
         if t["type"] == "local_zero_cost":
             t_copy["online"] = has_local
+            t_copy["basis"] = "probe"
             t_copy["best_model"] = best_local["id"] if best_local else "None online"
+            t_copy["runtimes"] = local_probe
         else:
-            t_copy["online"] = True
+            candidates = []
+            for c in t["candidates"]:
+                state, detail = _cloud_candidate_state(c, opts, today)
+                candidates.append({**c, "state": state, "detail": detail})
+            t_copy["candidates"] = candidates
+            if all(c["state"] in ("held", "missing") for c in candidates):
+                t_copy["online"] = False
+                t_copy["basis"] = "all candidates held or missing"
+            else:
+                t_copy["online"] = "unknown"
+                t_copy["basis"] = "no live check performed"
         tiers.append(t_copy)
 
     return {
@@ -197,7 +257,9 @@ def main(argv=None) -> int:
             print(f"  Tier {t['tier']}: {t['name']}")
             print(f"    Type: {t['type']} | Online: {t['online']}")
             for c in t["candidates"]:
-                print(f"      - {c['label']} ({c['tool']}:{c['model']})")
+                state = f" [{c['state']}]" if c.get("state") else ""
+                detail = f" - {c['detail']}" if c.get("detail") else ""
+                print(f"      - {c['label']} ({c['tool']}:{c['model']}){state}{detail}")
         print("=======================================================\n")
         return 0
 
