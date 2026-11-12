@@ -51,3 +51,25 @@ same inputs on the parent commit and show the defect reproduced there;
 - `git diff --check`
 
 ## Result
+
+Outcome: completed
+Verdict: fail
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_studio.py"` -> pass (129 passed / 0 failed) - evidence: .agentsflower/tasks/.runtime/T-320.evidence/T-320.check1_test_studio.txt
+- `git diff --check` -> pass (clean worktree; also clean on the artifact range 787f042..39f9afab7d952f13f9c65d1aa0598c4f57f3190b)
+Method: disposable detached checkout at 39f9afa; live StudioHandler booted via T-320.boot_studio.py; real served index.html/studio.js driven through a DOM-stub harness (T-320.dom_harness.js) whose fetch proxy hit the live server - element listeners counted, real events dispatched, real HTTP observed; identical procedure on parent 787f042 from a temp worktree.
+Criteria:
+- V-01: pass - served markup renders #btnSynthesizePool with 1 click listener; dispatching click issued exactly 1 real POST /api/task/synthesize with body {"project","thread":"research","model":"swe-2-high","messages"} -> HTTP 200 -> .task-pool-card appended to #chatStream (poolCardsInChat=1); evidence: .agentsflower/tasks/.runtime/T-320.evidence/T-320.artifact_harness.json
+- V-02: pass - #taskBoardSearch rendered with 1 input listener; input "t-00" filtered the real board 264 -> 9 cards; input "zzz-no-such-task-zzz" -> 0 cards plus one .kanban-empty node reading "No tasks match this filter" in .kanban-grid; clearing restored 264 cards and removed the empty node; evidence: .agentsflower/tasks/.runtime/T-320.evidence/T-320.artifact_harness.json (steps.kanban*, empty*)
+- V-03: pass - all 72 interactive elements in served markup bound: direct getElementById handlers, createTaskForm submit delegation (btnSubmitTask -> alert blocking manual creation), [data-add-path]/[data-add-crit] chip delegation, nav-item/btn-subtab delegation; getElementById misses limited to the 5 known T-149 leftovers (guarded bindings, T-262 scope) and 2 ids injected by renderInspector markup; no rendered-but-dead control found; evidence: .agentsflower/tasks/.runtime/T-320.evidence/T-320.artifact_harness.json (audit, getElementByIdMisses)
+- V-04: pass - server-side reachable paths carry executable coverage (the suite POSTs /api/task/synthesize directly; 129 green); the stack has no JS DOM runner, so the control-to-handler link rests on manual verification - developer stated it and this attempt reproduced it executably via T-320.dom_harness.js; the residual coverage gap is priced under V-90
+- V-90: fail - steps: mutation A repointed getElementById('btnSynthesizePool')->'btnSynthesizeTasks' and ('taskBoardSearch')->'globalSearchInput' in studio.js (the exact pre-fix defect): Check 1 still 129/129 OK (T-320.mutation1_test_studio.txt); mutation B deleted both controls from index.html: Check 1 still 129/129 OK (T-320.mutation2_test_studio.txt). The commit adds no test and no existing test asserts presence or binding of the new controls - tests only forbid the retired ids in HTML and require JS/CSS endpoint markers, so the task's own Checks cannot distinguish fixed from broken. Only the external harness detects the mutation (0 listeners, 0 fetches: T-320.mutation_harness.json). Restored byte-identical after each mutation (final git status clean, HEAD 39f9afa).
+- V-91: pass - identical harness run on parent 787f042 (own temp worktree, own server): served HTML contains neither the new nor the retired ids; parent js binds dead ids (misses: globalSearchInput, btnSynthesizeTasks); synthesizeFetchCount=0, searchListenerCount=0 - original defect reproduced; evidence: .agentsflower/tasks/.runtime/T-320.evidence/T-320.baseline_harness.json
+- V-92: pass - `git diff --check` clean (worktree and 787f042..39f9afa); test_git_init_dry_run_creates_nothing fails identically on the unmodified base (0.49s single-test run: dry-run plan lacks the 'git commit' action) - pre-existing defect/environmental, unrelated to this artifact
+- V-93: pass - real caller chain driven end-to-end: served index.html -> real studio.js -> dispatched DOM events -> real fetch -> live StudioHandler -> real JSON response -> observed DOM update (pool card appended, kanban filtered/empty state); not unit seams; evidence: .agentsflower/tasks/.runtime/T-320.evidence/T-320.artifact_harness.json, T-320.boot_studio.py, T-320.dom_harness.js
+New defects (outside the task):
+- Suite coverage gap (blocks V-90): test_studio.py pins retired-id absence and JS/CSS markers but never asserts a rendered control is bound/reachable, so the dead-control defect class is invisible to the Checks; remedy is a committed binding/reachability test or DOM check, not product code.
+Cannot verify, needs:
+- nothing; every criterion was executed.
+Proposed memory updates:
+- known-issues.md (2026-11-13): test_studio.py is blind to dead-control regressions - T-320 showed repointing bindings or removing the rendered controls keeps all 129 tests green; candidate: binding-presence assertions for rendered Studio controls.

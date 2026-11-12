@@ -226,7 +226,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-239 | MCP preflight before any write | 10 | developer | devin | blocked |  |  | test_install.py scope held by running T-303 (then T-237 merge); waits for merge | 2026-11-12 16:22 |
 | T-240 | Recoverable install on write error | 10 | developer | devin | blocked |  |  | F04b install.py; depends T-239 | 2026-11-12 14:28 |
 | T-241 | Foreign staged files excluded | 10 | developer | devin | in progress |  |  | F05a install.py | 2026-11-12 21:32 |
-| T-242 | Git root for project new | 10 | developer | devin | in progress |  |  | F05b; Jev high 0.99 swe-2-high | 2026-11-12 14:34 |
+| T-242 | Git root for project new | 10 | developer | devin | done |  | d82cfe02cc4c5372315792a66a78e43e0a21406a | F05b; Jev high 0.99 swe-2-high | 2026-11-12 22:27 |
 | T-243 | Full requirements extraction | 10 | developer | devin | blocked |  |  | F06a studio.py _extract_discussion_items | 2026-11-12 14:28 |
 | T-244 | Selected product file scope | 10 | developer | devin | blocked |  |  | F06b studio.py synthesize_tasks_from_chat; depends T-243 | 2026-11-12 14:28 |
 | T-245 | Draft vs real Jev assessment | 10 | developer | devin | blocked |  |  | F06c studio.py synthesize_tasks_from_chat; depends T-244 | 2026-11-12 14:28 |
@@ -245,7 +245,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-258 | Graft impact target | 10 | developer | devin | done |  | 6f6b8057be6e458687dbe0d50b0f39631ff7e738 | F12a; Jev medium 0.86 swe-2-high confirmed | 2026-11-12 17:25 |
 | T-259 | Graft wired into preflight | 10 | developer | devin | blocked |  |  | F12b gate.py graft_blast_radius; depends T-258 | 2026-11-12 14:28 |
 | T-260 | Graft analysis status | 10 | developer | devin | blocked |  |  | F12c graft.py+studio.py; depends T-259 | 2026-11-12 14:28 |
-| T-261 | Studio actions reachable | 10 | developer | devin | in progress |  |  | Jev medium swe-2-high confirmed | 2026-11-12 14:39 |
+| T-261 | Studio actions reachable | 10 | developer | devin | in progress |  |  | attempt2 blocked on scope: test_studio.py held by unmerged T-233 (pair T-329/T-330 running); T-320 verifier found missing dead-control coverage | 2026-11-12 22:17 |
 | T-262 | Orphaned DOM bindings | 10 | developer | devin | blocked |  |  | F13b studio/studio.js; depends T-261 | 2026-11-12 14:28 |
 | T-263 | Studio HTTP responsiveness | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group | 2026-11-12 16:25 |
 | T-264 | Serialized Studio writes | 10 | developer | devin | blocked |  |  | F14b studio.py; depends T-263 | 2026-11-12 14:28 |

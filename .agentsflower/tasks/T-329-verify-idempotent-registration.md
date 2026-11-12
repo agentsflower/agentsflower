@@ -50,3 +50,26 @@ same inputs on the parent commit and show the defect reproduced there;
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_studio.py"` -> pass (132 passed / 0 failed)
+- `git diff --check` -> pass
+Criteria:
+- V-01: pass - real HTTP replay of identical contracts returned the same IDs [T-201, T-202] with changed_paths=[] and ledger_byte_identical=true; tasks.md bytes equal before and after (evidence: .agentsflower/tasks/.runtime/T-329.evidence/T-329.verify-run.json)
+- V-02: pass - appended "Outcome: completed / Change:" Result block intact, ledger Status "in progress" preserved, the .runtime attempt file byte-identical (evidence: .agentsflower/tasks/.runtime/T-329.evidence/T-329.verify-run.json)
+- V-03: pass - batch [changed-goal T-201 + new T-205] refused with HTTP 400 conflicts=[T-201]; changed_paths=[] across the whole flow tree and no T-205 file exists, so refusal stayed atomic with no partial writes (evidence: .agentsflower/tasks/.runtime/T-329.evidence/T-329.verify-run.json)
+- V-04: pass - batch [identical T-201 + new T-203] registered [T-201, T-203]; only the T-203 task file and plan file were added, tasks.md gained the T-203 row while T-201's file, plan and row stayed untouched (evidence: .agentsflower/tasks/.runtime/T-329.evidence/T-329.verify-run.json)
+- V-90: pass - forcing identical_to=None made both new tests red (400 conflict refusals); git restore returned both to OK and left the tree clean (evidence: .agentsflower/tasks/.runtime/T-329.evidence/T-329.mutation-check.md)
+- V-91: pass - same driver on parent 96639b7: identical replay returned 200 but rewrote tasks.md, the T-201 task file (wiping the appended Result) and both plan files; ledger_byte_identical, result_append_intact and status_preserved all false, so the old rewrite/reset defect is reproduced (evidence: .agentsflower/tasks/.runtime/T-329.evidence/T-329.baseline-parent.json)
+- V-92: pass - `git diff --check` exit 0 on the checked tree; `git diff --check 96639b7 f2969e2` also clean
+- V-93: pass - all scenarios drove a live HTTPServer running studio.StudioHandler via POST /api/task/pool/register into register_task_pool; the two new unit tests are likewise StudioApiCase HTTP-level, not internals-only (evidence: .agentsflower/tasks/.runtime/T-329.evidence/T-329.verify-run.json)
+Supplementary:
+- Full suite at f2969e2 `python -m unittest discover -s .agentsflower/tests` -> 709 tests OK, skipped=6 (evidence: .agentsflower/tasks/.runtime/T-329.evidence/T-329.full-suite.log)
+- Code review of the change surface: two-phase scan-then-write keeps refusals atomic; identical replay skips file and plan writes, keeps the existing ledger row and reports the existing file path; ledger.save is gated by ledger_changed; bare-file and missing-ledger-row edges behave consistently with T-232 semantics
+New defects (outside the task):
+- Minor cosmetic: on identical replay the response's plan_files list names the would-be plan path even though no plan file is written; if the existing task's plan file were missing, the response would name a nonexistent file. No acceptance impact observed.
+Cannot verify, needs:
+- nothing
+Proposed memory updates:
+- .agentsflower/state/known-issues.md - independently confirmed the developer's note: an identical replay with a missing ledger row now appends the row without touching files (partial self-heal of the 2026-10-25 silent ledger row drop scenario)

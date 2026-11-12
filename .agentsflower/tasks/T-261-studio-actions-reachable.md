@@ -8,7 +8,7 @@ Depends on: none
 Independent check: tester
 Branch: t-261-studio-actions-reachable
 Worktree: E:/Projects/AgentFlow/worktrees/t-261-studio-actions-reachable
-Resume: none
+Resume: 39f9afab7d952f13f9c65d1aa0598c4f57f3190b
 
 ## Goal
 
@@ -20,6 +20,12 @@ Every user-visible action the page renders must be wired to a real handler
 that calls the real API endpoint; clicking the synthesize action and using
 search must reach the corresponding Studio endpoints. Fix the wiring in
 the frontend files; do not redesign the UI.
+
+Attempt 2 increment (preserved artifact 39f9afa, verifier T-320 finding):
+the reachability fix itself passed every functional check; the single
+remaining defect is that no committed test detects a dead or unbound
+rendered control. Remaining work: add the A-05 coverage to
+test_studio.py and record the A-06 mutation evidence.
 
 ## Read first
 
@@ -36,6 +42,8 @@ the frontend files; do not redesign the UI.
 - `.agentsflower/studio/studio.js`
 - `.agentsflower/studio/studio.css` (only if a reachability fix needs a
   style adjustment - flag it in the Result if used)
+- `.agentsflower/tests/test_studio.py` (attempt 2: committed binding/
+  reachability coverage required by A-05)
 
 ## Do not touch
 
@@ -56,6 +64,19 @@ the frontend files; do not redesign the UI.
 - [ ] A-04: Where executable checking is possible (existing test harness
   or a light DOM check), coverage executes the reachable paths; where the
   stack has no JS test runner, state the manual-verification evidence.
+- [ ] A-05: Committed regression coverage must detect a dead or unbound
+  rendered control (attempt 2, from verifier T-320's mutation finding).
+  Pinned mechanism: in test_studio.py, (a) extract every literal id that
+  studio.js passes to getElementById and assert each exists in served
+  index.html; (b) assert the synthesize control's handler resolves to a
+  function issuing the real `/api/task/synthesize` POST and the search
+  input resolves to the filter/empty-state path (by name + call-site
+  check, since the stack has no JS runner). Repointing a binding to a
+  dead id or deleting a rendered control must fail these tests.
+- [ ] A-06: Mutation evidence in the Result: perform BOTH mutations
+  locally - repoint getElementById targets to the retired dead ids, and
+  delete the rendered controls from index.html - show the new tests fail
+  under each, then restore byte-identical and show green.
 
 ## Checks
 
