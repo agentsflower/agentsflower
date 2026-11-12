@@ -12,7 +12,7 @@ Independent check: none - independent verifier
 
 ## Goal
 
-Independently verify T-303's artifact at the exact SHA `8c116488a7135d21ae331bc9f74c8bee98c67b1a` in a fresh detached checkout and session. T-303 isolated test_install.py git fixtures from enclosing repositories via GIT_CEILING_DIRECTORIES - this host's %TEMP% sits inside the user-profile git worktree, which previously leaked a parent HEAD into installer probes and made the whole-suite check exit 1 for every task.
+Independently verify T-303's artifact at the exact SHA `eaf6b23e381f241e35570203cb47f971b288aa19` in a fresh detached checkout and session. T-303 isolated test_install.py git fixtures from enclosing repositories via GIT_CEILING_DIRECTORIES - this host's %TEMP% sits inside the user-profile git worktree, which previously leaked a parent HEAD into installer probes and made the whole-suite check exit 1 for every task.
 
 Procedure, fixed: (1) read the changed code and its caller surface at
 this SHA; (2) drive the changed behavior with real inputs proving the

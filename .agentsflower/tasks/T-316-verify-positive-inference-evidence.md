@@ -12,7 +12,7 @@ Independent check: none - independent verifier
 
 ## Goal
 
-Independently verify T-249's artifact at the exact SHA `8c116488a7135d21ae331bc9f74c8bee98c67b1a` in a fresh
+Independently verify T-249's artifact at the exact SHA `aa8ac6d67953e12656f96803caa1a2ab26e32180` in a fresh
 detached checkout and session. T-249 made resource_check require positive answer-shaped evidence from both the built-in model probe (MODEL_PROBE_ARGS) and the account probe (PROBE_ARGS/AGENTFLOW_<TOOL>_PROBE): silent, self-echoing or help-text exit-0 output is denied.
 
 Procedure, fixed: (1) read the changed code and its caller surface at
