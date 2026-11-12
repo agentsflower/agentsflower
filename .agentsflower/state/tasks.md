@@ -274,31 +274,31 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-288 | T-288: Review MV3 CSP rules (review-only tester) | 10 | tester |  | cancelled |  |  | superseded (partial, old SHA 6dceb97); replaced by T-305 | 2026-11-12 16:10 |
 | T-289 | T-289: Review no arbitrary pricing (review-only tester) | 10 | tester |  | done |  | af330ae0d41de2d2b7c4fba8a4bf20cddd091a9e | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:43 |
 | T-290 | T-290: Review dashboard snapshot (review-only tester) | 10 | tester |  | cancelled |  |  | superseded (partial, old SHA 8bd023b); replaced by T-307 | 2026-11-12 16:10 |
-| T-291 | T-291: Verify meaningful JSON-LD scoring (functional tester) | 10 | tester |  | in progress |  |  | functional verifier, medium 0.58 confirmed | 2026-11-12 15:22 |
+| T-291 | T-291: Verify meaningful JSON-LD scoring (functional tester) | 10 | tester |  | done |  | 2892dcc68787f37bc5aa8a16993c0138d9ad8ad1 | functional verifier, medium 0.58 confirmed | 2026-11-12 16:28 |
 | T-292 | T-292: Review meaningful JSON-LD scoring (review-only tester) | 10 | tester |  | done |  | 2892dcc68787f37bc5aa8a16993c0138d9ad8ad1 | review-only, medium confirmed | 2026-11-12 15:58 |
 | T-293 | T-293: Verify graft impact target (functional tester) | 10 | tester |  | done |  | 6f6b8057be6e458687dbe0d50b0f39631ff7e738 | functional verifier, medium 0.52 confirmed | 2026-11-12 15:59 |
 | T-294 | T-294: Review graft impact target (review-only tester) | 10 | tester |  | done |  | 6f6b8057be6e458687dbe0d50b0f39631ff7e738 | review-only, medium confirmed | 2026-11-12 15:57 |
-| T-295 | T-295: Verify project new git root (functional tester) | 10 | tester |  | in progress |  |  | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:31 |
-| T-296 | T-296: Review project new git root (review-only tester) | 10 | tester |  | in progress |  |  | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:32 |
-| T-297 | T-297: Verify conflicting pool IDs refused (functional tester) | 10 | tester |  | in progress |  |  | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:32 |
+| T-295 | T-295: Verify project new git root (functional tester) | 10 | tester |  | done |  | d82cfe02cc4c5372315792a66a78e43e0a21406a | exact-SHA tester; Jev medium confirmed | 2026-11-12 16:28 |
+| T-296 | T-296: Review project new git root (review-only tester) | 10 | tester |  | done |  | d82cfe02cc4c5372315792a66a78e43e0a21406a | exact-SHA tester; Jev medium confirmed | 2026-11-12 16:28 |
+| T-297 | T-297: Verify conflicting pool IDs refused (functional tester) | 10 | tester |  | done |  | 0bc6a02353746317f2c964fe6f0303477ea104b2 | exact-SHA tester; Jev medium confirmed | 2026-11-12 16:28 |
 | T-298 | T-298: Review conflicting pool IDs (review-only tester) | 10 | tester |  | done |  | 0bc6a02353746317f2c964fe6f0303477ea104b2 | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:59 |
 | T-299 | T-299: Verify positive inference evidence (functional tester) | 10 | tester |  | cancelled |  |  | superseded: target SHA d854280 was Outcome blocked; fresh pair binds to T-249 attempt2 SHA | 2026-11-12 15:37 |
 | T-300 | T-300: Review positive inference evidence (review-only tester) | 10 | tester |  | cancelled |  |  | superseded: target SHA d854280 was Outcome blocked; fresh pair binds to T-249 attempt2 SHA | 2026-11-12 15:37 |
 | T-301 | T-301: Verify truthful failover status (functional tester) | 10 | tester |  | done |  | 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:57 |
 | T-302 | T-302: Review truthful failover status (review-only tester) | 10 | tester |  | done |  | 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:58 |
 | T-303 | Isolate git fixtures from enclosing repos | 10 | developer | devin | in progress |  |  | unblock leaf: gate verify hard-blocked on environmental test_git_init_dry_run_creates_nothing | 2026-11-12 16:02 |
-| T-304 | T-304: Verify mv3 CSP token rules (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:05 |
-| T-305 | T-305: Review mv3 CSP token rules (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:05 |
-| T-306 | T-306: Verify dashboard snapshot completeness (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:05 |
-| T-307 | T-307: Review dashboard snapshot completeness (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:06 |
-| T-308 | T-308: Verify migration preserve partial (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:06 |
-| T-309 | T-309: Review migration preserve partial (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:07 |
+| T-304 | T-304: Verify mv3 CSP token rules (functional tester) | 10 | tester | devin | done |  | 16eed0cfdf0c8180cc46072ffe3b598c38cb9818 |  | 2026-11-12 16:28 |
+| T-305 | T-305: Review mv3 CSP token rules (review-only tester) | 10 | tester | devin | done |  | 16eed0cfdf0c8180cc46072ffe3b598c38cb9818 |  | 2026-11-12 16:28 |
+| T-306 | T-306: Verify dashboard snapshot completeness (functional tester) | 10 | tester | devin | done |  | 7505559086ab6b38f52fefabdabd9a866157a25f |  | 2026-11-12 16:28 |
+| T-307 | T-307: Review dashboard snapshot completeness (review-only tester) | 10 | tester | devin | done |  | 7505559086ab6b38f52fefabdabd9a866157a25f |  | 2026-11-12 16:28 |
+| T-308 | T-308: Verify migration preserve partial (functional tester) | 10 | tester | devin | done |  | b489378d97f8a19699965fe9d69990409f2e0f9e |  | 2026-11-12 16:28 |
+| T-309 | T-309: Review migration preserve partial (review-only tester) | 10 | tester | devin | done |  | b489378d97f8a19699965fe9d69990409f2e0f9e |  | 2026-11-12 16:28 |
 | T-310 | T-310: Verify studio actions reachable (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:07 |
-| T-311 | T-311: Review studio actions reachable (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:08 |
+| T-311 | T-311: Review studio actions reachable (review-only tester) | 10 | tester | devin | done |  | 39f9afab7d952f13f9c65d1aa0598c4f57f3190b |  | 2026-11-12 16:28 |
 | T-312 | T-312: Verify review landed SHA (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:09 |
 | T-313 | T-313: Review review landed SHA (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:09 |
 | T-314 | T-314: Verify jev JSON type safety (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:10 |
-| T-315 | T-315: Review jev JSON type safety (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:10 |
+| T-315 | T-315: Review jev JSON type safety (review-only tester) | 10 | tester | devin | done |  | 8c116488a7135d21ae331bc9f74c8bee98c67b1a |  | 2026-11-12 16:28 |
 | T-316 | T-316: Verify positive inference evidence (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:16 |
 | T-317 | T-317: Review positive inference evidence (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:17 |
 | T-318 | T-318: Verify git fixture isolation (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:26 |

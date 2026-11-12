@@ -36,3 +36,20 @@ hidden behavior. Report findings; do not modify anything.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_route.py"` -> pass (16 passed / 0 failed)
+- `git diff --check` -> pass (rc 0; also clean on HEAD~1..HEAD)
+Criteria:
+- R-01: pass - `git diff HEAD~1..HEAD --stat`: only .agentsflower/tools/route.py (+5) and .agentsflower/tests/test_route.py (+48); both inside the task's Allowed files, nothing else changed
+- R-02: pass - test diff is purely additive (Fake.raw literal-body mode, setUp reset, two new tests); no existing test weakened or deleted, 14 pre-existing tests still green; new tests assert real behavior, not shapes: subprocess rc 3, no "Traceback" in output, persisted .route.json status "failed" with an "HTTP 200" reason (test_http200_malformed_top_level_is_a_persisted_failure), and ask() driven through the injected opener for each malformed body plus the healthy one (test_ask_rejects_non_object_bodies_via_the_injected_opener); every T-254 criterion J-01..J-04 has direct coverage
+- R-03: pass - verified in code: pre-change `d["answers"]` raised uncaught TypeError on list/null/string/number bodies (TypeError is not in the except tuple at route.py:335) and a generic KeyError-derived NoDecision on missing 'answers'; new checks at route.py:320-324 raise NoDecision, which is `class NoDecision(Exception)` (route.py:106), so it escapes both except clauses, skips the 429/529 retry loop untouched, and is caught at route.py:498 where rec is already {"status": "failed"} (route.py:473-475) -> persisted failed record, rc NO_DECISION=3; adjacent paths (retry/backoff, HTTPError mapping, timeout=30, healthy return, validate_answers) byte-identical
+- R-04: pass - failure classification preserved: every malformed shape now lands on the same pre-existing NoDecision -> persisted status "failed" + diagnosable error + exit 3 path; shapes that already failed safely (dict missing 'answers' -> KeyError NoDecision; 'answers' non-dict -> validate_answers "carries no 'answers' object") still fail as persisted failed records, now with clearer reasons at an earlier layer; the only classification delta is crashes becoming failed records, which is the defect itself
+- R-05: pass - 5-line production change, no unrelated edits, no debug prints, no commented-out logic, no new imports or network/destructive calls; tests exercise only the local 127.0.0.1 stand-in server and an injected opener
+New defects (outside the task):
+- none found
+Cannot verify, needs:
+- nothing; review performed on detached HEAD 8c116488a7135d21ae331bc9f74c8bee98c67b1a in the disposable checkout, worktree clean after the attempt
+Proposed memory updates:
+- none

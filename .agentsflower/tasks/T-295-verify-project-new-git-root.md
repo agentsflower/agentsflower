@@ -61,32 +61,32 @@ Checks:
   the sole failure is the known environmental test_install.test_git_init_dry_run_creates_nothing
 - `git diff --check` -> pass (clean; also clean over 787f042..d82cfe0)
 Criteria:
-- V-01: pass - evidence: .agentsflower/tasks/.runtime/T-295.evidence/v01-refusal.txt - real-git fixture:
+- V-01: pass - - - - real-git fixture: - - evidence: .agentsflower/tasks/.runtime/T-295.evidence
   git-init'd parent in the checkout temp area, `cli.py project new <parent>/child` exited 1, message names
   the parent root E:/Projects/AgentFlow/worktrees/t-242-project-new-git-root.t-295/.t295tmp/parent and the
   `agentsflower project new <path> --inside-repo` opt-in; installer NOT invoked (no child/.agentsflower -
   only the empty target dir that cmd_project mkdirs before probing remains)
-- V-02: pass - evidence: .agentsflower/tasks/.runtime/T-295.evidence/v02-optin.txt - same fixture with
+- V-02: pass - - - - same fixture with - - evidence: .agentsflower/tasks/.runtime/T-295.evidence
   `--inside-repo`: exit 0, installer ran deliberately (127 actions, child/.agentsflower created,
   initial commit landed inside the parent repo) - the documented nested opt-in path
-- V-03: pass - evidence: .agentsflower/tasks/.runtime/T-295.evidence/v03-outside.txt,
+- V-03: pass - - - - - evidence: .agentsflower/tasks/.runtime/T-295.evidence
   .agentsflower/tasks/.runtime/T-295.evidence/v03-ownrepo.txt,
   .agentsflower/tasks/.runtime/T-295.evidence/v06-baseline-outside.txt - outside any work tree the new
   guard does not fire and the installer is invoked exactly as at base (identical "STOP: not a git work
   tree", exit 1, at d82cfe0 and at 787f042); inside the target's own repo (top == target) the standalone
   install proceeds unchanged, exit 0, "Successfully scaffolded"
-- V-04: pass - evidence: .agentsflower/tasks/.runtime/T-295.evidence/v04-test_cli.txt - 20 tests OK;
+- V-04: pass - - - - 20 tests OK - - evidence: .agentsflower/tasks/.runtime/T-295.evidence
   ProjectNewTests executes the regression cases (foreign-tree refusal, opt-in pass-through,
   outside-worktree install, own-repo-root install, unchanged attach/update)
-- V-05: pass - evidence: .agentsflower/tasks/.runtime/T-295.evidence/v05-mutated.txt,
+- V-05: pass - - - - - evidence: .agentsflower/tasks/.runtime/T-295.evidence
   .agentsflower/tasks/.runtime/T-295.evidence/v05-restored.txt - removing the `if not inside_repo:`
   probe block makes test_new_inside_foreign_work_tree_refuses FAIL (20 ran, 1 failure, installer mock
   invoked where it must not be); restored via git checkout -> 20/20 OK, cli.py clean
-- V-06: pass - evidence: .agentsflower/tasks/.runtime/T-295.evidence/v06-baseline.txt - same fixture on
+- V-06: pass - - - - same fixture on - - evidence: .agentsflower/tasks/.runtime/T-295.evidence
   a git-archive export of parent commit 787f042 (whose cli.py has no git_toplevel guard): exit 0,
   child/.agentsflower created AND committed inside the parent repo (parent log: 4ced68e "chore:
   initialize AgentsFlower") - the silent adoption this fix removes
-- V-07: pass - evidence: .agentsflower/tasks/.runtime/T-295.evidence/v07-fullsuite-full.txt - `git diff
+- V-07: pass - - - - `git diff - - evidence: .agentsflower/tasks/.runtime/T-295.evidence
   --check` clean verbatim and over the artifact range; the single suite failure is
   test_git_init_dry_run_creates_nothing, which fails identically on the baseline export's test_install.py
   (23 ran, 1 failure): environmental (%TEMP% resolves inside the C:/Users/Win10Pro git work tree, so the

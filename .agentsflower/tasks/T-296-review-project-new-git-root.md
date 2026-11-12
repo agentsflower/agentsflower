@@ -43,16 +43,16 @@ Checks:
 - `python -m unittest discover -s .agentsflower/tests -p "test_cli.py"` -> pass (20 passed / 0 failed)
 - `git diff --check` -> pass (clean; diff-scoped `git diff HEAD~1 HEAD --check` also clean)
 Criteria:
-- R-01: pass - evidence: .agentsflower/tasks/.runtime/T-296.evidence/commit-d82cfe0.stat,
+- R-01: pass - - - - - evidence: .agentsflower/tasks/.runtime/T-296.evidence
   branch-commits.txt. HEAD is a single commit over merge-base 787f042 touching exactly
   .agentsflower/tools/cli.py, .agentsflower/tests/test_cli.py, GUIDE.md, GUIDE.ru.md -
   all inside the Allowed list; numstat shows additions only (70/14/3/3, zero deletions).
-- R-02: pass - evidence: commit-d82cfe0.diff, test-cli-run.txt. test_cli.py diff is
+- R-02: pass - - - test-cli-run.txt. test_cli.py diff is - - evidence: .agentsflower/tasks/.runtime/T-296.evidence
   purely additive (two imports + ProjectNewTests); no existing test touched. The five
   new tests drive real cli.main() calls - parsing, mkdir, branching all execute; only
   the subprocess boundary is mocked. Refusal test asserts nonzero exit, parent root and
   --inside-repo in stderr, and installer argv never sent.
-- R-03: pass - evidence: real-refusal-run.txt, real-ownroot-run.txt,
+- R-03: pass - - - real-ownroot-run.txt, - - evidence: .agentsflower/tasks/.runtime/T-296.evidence
   real-gitless-run.txt. Real-git runs: nested target -> exit 1, message names the
   resolved parent root and the --inside-repo opt-in, installer not invoked; own repo
   root -> top==target, standalone install runs to completion (exit 0); gitless target
@@ -60,12 +60,12 @@ Criteria:
   mirrors install.py's git() helper argv-for-argv; Path normcase makes the top==target
   comparison case-insensitive on Windows; mkdir precedes the probe so a missing target
   cannot break `git -C`.
-- R-04: pass - evidence: commit-d82cfe0.diff. Only the `new`/`create` branch changed;
+- R-04: pass - - - Only the `new`/`create` branch changed - - evidence: .agentsflower/tasks/.runtime/T-296.evidence
   attach/update/list lines are untouched context. `--inside-repo` is read only after
   the path (rest[1:]); a flag in first position is still treated as the path exactly
   as before, so no parsing regression. test_attach_and_update_unchanged verifies the
   update argv keeps `--update --inside-repo` and runs no probe.
-- R-05: pass - evidence: commit-d82cfe0.diff, worktree-status.txt (review checkout
+- R-05: pass - - - worktree-status.txt (review checkout - - evidence: .agentsflower/tasks/.runtime/T-296.evidence
   clean). No unrelated edits, no debug prints, no commented-out logic. The new
   subprocess is a fixed argv list without shell, same shape as the pinned install.py
   helper; user input reaches it only via `git -C <target>`.

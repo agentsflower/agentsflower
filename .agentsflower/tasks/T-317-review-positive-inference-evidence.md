@@ -53,3 +53,22 @@ Cannot verify, needs:
 - nothing; review performed on detached HEAD 8c116488a7135d21ae331bc9f74c8bee98c67b1a in the disposable checkout, worktree clean after the attempt
 Proposed memory updates:
 - none
+
+## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_run_task.py"` -> pass (71 passed / 0 failed, 244s)
+- `git diff --check` -> pass (rc 0 on the working tree; also clean on HEAD~1..HEAD)
+Criteria:
+- R-01: pass - `git show aa8ac6d --stat` lists exactly 6 files (.agentsflower/tools/run_task.py and tests test_run_task, test_launcher_lifecycle, test_power_guard, test_scenarios, test_worker_watchdog), every one inside T-249's Allowed files; split_args (do-not-touch), tick.py and state files untouched; nothing else changed. evidence: .agentsflower/tasks/.runtime/T-317.evidence/diff-stat.txt
+- R-02: pass - no test deleted or weakened (the diff has no removed `def test_` line and no removed assert); three new tests assert real behavior: test_probe_answer_missing_shapes (empty/echo/help/no-answer/accept shapes), test_model_probe_needs_a_positive_answer_not_a_clean_exit (resource_check denies empty, prompt echo, full-argv echo, help text and noise with kind "denied" + "no positive answer"; "ok"/"OK."/stream-json/transcript -> modelProbe.result "ok"; nonzero exit and error payload still denied via their original classes), test_account_probe_needs_positive_evidence_not_a_clean_exit (built-in argv and AGENTFLOW_DEVIN_PROBE override; operator argv kept out of diagnostics); every exit-0 fake-CLI probe branch across all six files now prints an answer, and all touched files' tests re-ran green locally (71+8+8+13+18 passed, 1 platform-conditional skip). evidence: .agentsflower/tasks/.runtime/T-317.evidence/test-and-probe-results.txt
+- R-03: pass - verified in code (run_task.py:1268-1406) and by direct calls: probe_answer_missing returns empty/echo/help/no-answer; the account probe (line 1349) passes answer_re=None so any substantive output counts, the model probe (line 1401) requires the requested ok/okay word via PROBE_ANSWER_RE; both new checks sit after the nonzero-exit and error-payload checks and before modelProbe.result "ok"; PROBE_TIMEOUT=45 / MODEL_PROBE_TIMEOUT=60 bounds and run_capture byte-identical. Noted residual edge: the account-probe echo strips only the argv join, so an echo that includes the exe name ("devin auth status") is accepted - outside the stated defect shapes, and backstopped by the mandatory model probe's answer-word check on any real launch
+- R-04: pass - classification order and kinds preserved: unavailable (missing exe, unsupported probe), hold, denied (timeout, nonzero exit, error payload, and now no-positive-evidence) - all LaunchError kinds identical to before; the error-payload check still precedes the new check so an error payload never reads as evidence; both new tests re-execute nonzero and error-payload rows and assert the messages do NOT contain the new reason
+- R-05: pass - production change is ~40 lines in one function plus doc comments and the MODEL_PROBE_PROMPT dedupe (same literal); scan of all added lines: no prints, breakpoints, commented-out logic, new imports, network or destructive calls. evidence: .agentsflower/tasks/.runtime/T-317.evidence/full-diff.patch
+New defects (outside the task):
+- Task File defect, not the artifact: the Goal names SHA 8c11648, which is T-254's commit ([T-254] fix: make malformed Jev HTTP 200 bodies a failed assessment), not T-249's. `Verifies:` and the disposable checkout correctly carry aa8ac6d, which is what this Result reviews; the Result block above was written against that wrong artifact (route.py/NoDecision) and is superseded by this one
+Cannot verify, needs:
+- nothing; reviewed detached HEAD aa8ac6d (the Verifies commit) in the disposable checkout; worktree clean after the attempt
+Proposed memory updates:
+- none
