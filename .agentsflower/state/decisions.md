@@ -815,3 +815,17 @@ installed projects: run `install.py --update`; to keep a bound, set
 `AGENTFLOW_WORKER_TIMEOUT=<seconds>` and/or `AGENTFLOW_TASK_TIMEOUT=<seconds>`
 in the conductor/launcher environment — the previous implicit limits no
 longer apply.
+
+## 2026-11-12: Stage 10 process record - T-271 decomposition deviation
+
+T-271 (MV3 CSP token rules) recorded a Jev complexity of 1.75 (Hard band) on
+its enriched attempt-2 contract and was resumed without further
+decomposition. The brief requires decomposition + child assessment for Hard
+units. Rationale at the time: the attempt-2 increment was a bounded
+single-file extension on a preserved artifact (6dceb97), not a fresh build -
+but the rule keys on contract complexity, not increment size, so this is a
+recorded deviation, not a compliant judgment call. Outcome: the artifact
+(16eed0c) passed independent functional testing (T-304) and independent
+review (T-305) at exact SHA; evidence stands. For all future Stage 10 units
+the Hard-band decomposition rule is applied before launch, and requirements
+are never lowered to fit a model.
