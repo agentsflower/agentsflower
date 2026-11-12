@@ -261,7 +261,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-274 | Vanished executor consistency | 10 | developer | devin | blocked |  |  | F20b run_task.py+tick.py+dashboard; depends T-273 | 2026-11-12 14:28 |
 | T-275 | Review the landed SHA | 10 | developer | devin | in progress |  |  | F21a; Jev medium 0.57 swe-2-high, complexity 1.43 confirmed | 2026-11-12 14:43 |
 | T-276 | Final-release verification | 10 | developer | devin | blocked |  |  | F21b review contracts+release-validation; depends T-275 | 2026-11-12 14:28 |
-| T-277 | Version and MCP doc accuracy | 10 | developer | devin | blocked |  |  | F22a README+GUIDE+GUIDE.ru | 2026-11-12 14:28 |
+| T-277 | Version and MCP doc accuracy | 10 | developer | devin | blocked |  |  | GUIDE.ru.md overlaps open T-242 scope; waits for its merge | 2026-11-12 16:19 |
 | T-279 | Active legacy references | 10 | developer | devin | blocked |  |  | F22c; assessed medium 0.52; deferred: overlaps running T-267 docs scope; launch after T-267 lands | 2026-11-12 14:44 |
 | T-280 | Confirmed dead code removal | 10 | developer | devin | blocked |  |  | F23a local_adapter+failover+UI | 2026-11-12 14:28 |
 | T-281 | Stage-9 exception closed | 10 | developer | devin | blocked |  |  | F23b runtime+project-rules; late in pool | 2026-11-12 14:28 |
