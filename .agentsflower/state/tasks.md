@@ -216,16 +216,16 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-229 | Verify the runtime and distribution repair | 9 | tester | devin | done |  | d6b4e759c0e1b25e3310500b1374d09c43455051 | Independent exact-SHA verification of T-225 @ d6b4e759c0e1b25e3310500b1374d09c43455051 in detached checkout + fresh session | 2026-11-11 15:18 |
 | T-230 | Carry the verified runtime and distribution repair onto current main | 9 | developer | devin | done | T-225 | 478ba0d269db9836ccfecb361c544133d9065dc8 | Merge-only stale-branch carrier: T-225 @ d6b4e75 verified by T-229 (pass) but conflicts with T-227 on main in 4 files; resolve keeping both sides | 2026-11-11 16:36 |
 | T-231 | Audit residual agentflow occurrences and classify migration candidates | 10 | developer | devin | cancelled |  |  | Stale record reconciled: attempt 1 recorded running on dead pid 20840 with no log and clean worktree - worker never produced output; superseded by Stage-10 pool F22c leaf which reuses its contract/taxonomy materials; worktree preserved at worktrees/t-231-audit-agentflow-occurrences | 2026-11-12 14:26 |
-| T-232 | Refuse conflicting task-pool IDs | 10 | developer | devin | in progress |  |  | Jev high swe-2-high | 2026-11-12 14:37 |
-| T-233 | Idempotent task-pool registration | 10 | developer | devin | blocked |  |  | F01b studio.py register_task_pool; depends T-232 | 2026-11-12 14:28 |
+| T-232 | Refuse conflicting task-pool IDs | 10 | developer | devin | done |  | 0bc6a02353746317f2c964fe6f0303477ea104b2 | Jev high swe-2-high | 2026-11-12 21:30 |
+| T-233 | Idempotent task-pool registration | 10 | developer | devin | in progress |  |  | F01b studio.py register_task_pool; depends T-232 | 2026-11-12 21:31 |
 | T-234 | Task-pool batch consistency | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group + dep T-232 | 2026-11-12 16:25 |
 | T-235 | Executable Checks for API-created tasks | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group | 2026-11-12 16:25 |
 | T-236 | Effort passthrough to launch | 10 | developer | devin | blocked |  |  | F02b studio.py + gate.py parse_model; depends T-235 | 2026-11-12 14:28 |
-| T-237 | Preserve partial state on migration | 10 | developer | devin | blocked |  |  | artifact b489378 complete; blocked on T-303 suite isolation fix - test_install.py scope released | 2026-11-12 16:01 |
+| T-237 | Preserve partial state on migration | 10 | developer | devin | done |  | b489378d97f8a19699965fe9d69990409f2e0f9e | unblocked: T-303 merged 7e6d368; artifact b489378 verified by T-308/T-309 | 2026-11-12 20:35 |
 | T-238 | Re-run interrupted migration | 10 | developer | devin | blocked |  |  | F03b install.py; depends T-237 | 2026-11-12 14:28 |
 | T-239 | MCP preflight before any write | 10 | developer | devin | blocked |  |  | test_install.py scope held by running T-303 (then T-237 merge); waits for merge | 2026-11-12 16:22 |
 | T-240 | Recoverable install on write error | 10 | developer | devin | blocked |  |  | F04b install.py; depends T-239 | 2026-11-12 14:28 |
-| T-241 | Foreign staged files excluded | 10 | developer | devin | blocked |  |  | F05a install.py | 2026-11-12 14:28 |
+| T-241 | Foreign staged files excluded | 10 | developer | devin | in progress |  |  | F05a install.py | 2026-11-12 21:32 |
 | T-242 | Git root for project new | 10 | developer | devin | in progress |  |  | F05b; Jev high 0.99 swe-2-high | 2026-11-12 14:34 |
 | T-243 | Full requirements extraction | 10 | developer | devin | blocked |  |  | F06a studio.py _extract_discussion_items | 2026-11-12 14:28 |
 | T-244 | Selected product file scope | 10 | developer | devin | blocked |  |  | F06b studio.py synthesize_tasks_from_chat; depends T-243 | 2026-11-12 14:28 |
@@ -286,7 +286,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-300 | T-300: Review positive inference evidence (review-only tester) | 10 | tester |  | cancelled |  |  | superseded: target SHA d854280 was Outcome blocked; fresh pair binds to T-249 attempt2 SHA | 2026-11-12 15:37 |
 | T-301 | T-301: Verify truthful failover status (functional tester) | 10 | tester |  | done |  | 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:57 |
 | T-302 | T-302: Review truthful failover status (review-only tester) | 10 | tester |  | done |  | 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac | exact-SHA tester; Jev medium confirmed | 2026-11-12 15:58 |
-| T-303 | Isolate git fixtures from enclosing repos | 10 | developer | devin | in progress |  |  | unblock leaf: gate verify hard-blocked on environmental test_git_init_dry_run_creates_nothing | 2026-11-12 16:02 |
+| T-303 | Isolate git fixtures from enclosing repos | 10 | developer | devin | done |  | eaf6b23e381f241e35570203cb47f971b288aa19 | unblock leaf: gate verify hard-blocked on environmental test_git_init_dry_run_creates_nothing | 2026-11-12 19:44 |
 | T-304 | T-304: Verify mv3 CSP token rules (functional tester) | 10 | tester | devin | done |  | 16eed0cfdf0c8180cc46072ffe3b598c38cb9818 |  | 2026-11-12 16:28 |
 | T-305 | T-305: Review mv3 CSP token rules (review-only tester) | 10 | tester | devin | done |  | 16eed0cfdf0c8180cc46072ffe3b598c38cb9818 |  | 2026-11-12 16:28 |
 | T-306 | T-306: Verify dashboard snapshot completeness (functional tester) | 10 | tester | devin | done |  | 7505559086ab6b38f52fefabdabd9a866157a25f |  | 2026-11-12 16:28 |
