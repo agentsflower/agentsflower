@@ -174,16 +174,16 @@ class ScenarioFixture(unittest.TestCase):
             exe.write_text(
                 "@echo off\r\n"
                 'if "%~1"=="--version" echo fake-devin 9.9.9 simulated& exit /b 0\r\n'
-                'if "%~1"=="auth" exit /b 0\r\n'
-                'if "%~2"=="reply with the single word ok" exit /b 0\r\n'
+                'if "%~1"=="auth" (echo ok & exit /b 0)\r\n'
+                'if "%~2"=="reply with the single word ok" (echo ok & exit /b 0)\r\n'
                 f'"{py}" "{ws}"\r\nexit /b %ERRORLEVEL%\r\n', encoding="ascii")
         else:
             exe = Path(self.tmp.name) / "fake-devin.sh"
             exe.write_text(
                 "#!/bin/sh\n"
                 'if [ "$1" = "--version" ]; then echo "fake-devin 9.9.9 simulated"; exit 0; fi\n'
-                'if [ "$1" = "auth" ]; then exit 0; fi\n'
-                'if [ "$2" = "reply with the single word ok" ]; then exit 0; fi\n'
+                'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n'
+                'if [ "$2" = "reply with the single word ok" ]; then echo ok; exit 0; fi\n'
                 f'exec "{py}" "{ws}"\n', encoding="ascii")
             exe.chmod(0o755)
         self.env["AGENTFLOW_DEVIN"] = str(exe)

@@ -95,9 +95,9 @@ class WorkerWatchdogTests(unittest.TestCase):
 
     def fake_devin(self, cmd, sh, probe="ok"):
         """A fake devin CLI; `probe` answers the built-in model check (argv[1] is its fixed prompt)."""
-        pc = {"ok": 'if "%~2"=="reply with the single word ok" exit /b 0\r\n',
+        pc = {"ok": 'if "%~2"=="reply with the single word ok" (echo ok & exit /b 0)\r\n',
               "deny": 'if "%~2"=="reply with the single word ok" exit /b 4\r\n'}.get(probe, "")
-        ps = {"ok": 'if [ "$2" = "reply with the single word ok" ]; then exit 0; fi\n',
+        ps = {"ok": 'if [ "$2" = "reply with the single word ok" ]; then echo ok; exit 0; fi\n',
               "deny": 'if [ "$2" = "reply with the single word ok" ]; then exit 4; fi\n'}.get(probe, "")
         self.env["AGENTFLOW_DEVIN"] = str(fake_tool(self.tmp.name, "fake-devin", pc + cmd, ps + sh))
 
@@ -160,8 +160,8 @@ class WorkerWatchdogTests(unittest.TestCase):
     def test_launch_persists_the_resolved_timeout_and_deadline(self):
         """W-01: a bounded attempt record carries the resolved bound and the absolute deadline the
         watchdog later enforces - measured from the attempt's own start."""
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin", env={"AGENTFLOW_WORKER_TIMEOUT": "45"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         a = self.wait_state("exited")
@@ -173,8 +173,8 @@ class WorkerWatchdogTests(unittest.TestCase):
     def test_launch_persists_null_bound_for_an_unbounded_attempt(self):
         """W-01: with no bound configured the attempt persists the documented unlimited encoding -
         workerTimeout/deadline present and null, never a fabricated bound."""
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         a = self.wait_state("exited")
@@ -244,8 +244,8 @@ class WorkerWatchdogTests(unittest.TestCase):
         body = (f'"{sys.executable}" -c "import subprocess,sys,time;'
                 f"c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(120)']);"
                 f"open({str(child)!r},'w').write(str(c.pid));time.sleep(120)\"")
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\n' + body + " %*",
-                        'if [ "$1" = "auth" ]; then exit 0; fi\n' + body + ' "$@"')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\n' + body + " %*",
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n' + body + ' "$@"')
         r = self.launch("T-001", "devin")   # unbounded by default: the worker itself never times out
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         wait = time.monotonic() + 30

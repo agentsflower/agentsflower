@@ -148,9 +148,9 @@ class PowerGuardWorkerTests(unittest.TestCase):
 
     def fake_devin(self, cmd, sh, probe="ok"):
         """A fake devin CLI; `probe` answers the built-in model check (argv[1] is its fixed prompt)."""
-        pc = {"ok": 'if "%~2"=="reply with the single word ok" exit /b 0\r\n',
+        pc = {"ok": 'if "%~2"=="reply with the single word ok" (echo ok & exit /b 0)\r\n',
               "deny": 'if "%~2"=="reply with the single word ok" exit /b 4\r\n'}.get(probe, "")
-        ps = {"ok": 'if [ "$2" = "reply with the single word ok" ]; then exit 0; fi\n',
+        ps = {"ok": 'if [ "$2" = "reply with the single word ok" ]; then echo ok; exit 0; fi\n',
               "deny": 'if [ "$2" = "reply with the single word ok" ]; then exit 4; fi\n'}.get(probe, "")
         self.env["AGENTFLOW_DEVIN"] = str(fake_tool(self.tmp.name, "fake-devin", pc + cmd, ps + sh))
 
@@ -161,8 +161,8 @@ class PowerGuardWorkerTests(unittest.TestCase):
     def test_worker_holds_and_releases_the_guard_for_its_lifetime(self):
         """P-01/P-03: a real managed attempt acquires the OS request before the tool runs and
         releases it after exit - recorded durably in the attempt log and on the attempt record."""
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         a = self.wait_state("exited")

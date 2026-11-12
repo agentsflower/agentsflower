@@ -28,8 +28,9 @@ A Task File line `Model: <model>[, effort=<level>]` adds the tool's model and re
 encoded in its model id).
   AGENTFLOW_PYTHON         Python 3 executable for gate.py/ledger.py and the worker process (default: this interpreter)
   AGENTFLOW_WORKER_PYTHON  Python executable only for the worker process (default: AGENTFLOW_PYTHON, then this interpreter)
-  AGENTFLOW_<TOOL>_PROBE   free account/model-access check: extra arguments for the tool executable (exit 0 =
-                           access), or `off` to declare the check unsupported (unattended launches are refused).
+  AGENTFLOW_<TOOL>_PROBE   free account/model-access check: extra arguments for the tool executable (exit 0
+                           with substantive output = access; silence, an echoed command or help text is not),
+                           or `off` to declare the check unsupported (unattended launches are refused).
                            Account access alone is not proof that the task's selected model can run inference;
                            custom account/catalog probes stay at this level and are never model evidence.
   AGENTFLOW_<TOOL>_MODEL_PROBE   selected-model inference check, explicit opt-in (a real call may cost tokens):
@@ -161,7 +162,8 @@ TOOLS = ("codex", "claude", "agy", "devin")
 # words need failure evidence (nonzero exit, an error-prefixed line, an outer error event); quoted
 # subject matter is skipped. The former local LIMIT_RE regex is superseded by it.
 
-# Free model-access checks (extra args for the tool exe; exit 0 = authenticated). `agy models` lists account models.
+# Free model-access checks (extra args for the tool exe; exit 0 with substantive output = authenticated -
+# silence, a mirrored command or help text is not access). `agy models` lists account models.
 # CLI help or --version alone is not proof of model access, so those are never used here.
 PROBE_ARGS = {"codex": ["login", "status"], "claude": ["auth", "status"],
               "agy": ["models"], "devin": ["auth", "status"]}
@@ -171,11 +173,12 @@ PROBE_TIMEOUT = 45
 # unless the operator opts in, and only these audited built-ins count as model evidence - custom argv cannot be
 # told apart from an auth/catalog check, so it fails closed. Built-ins are minimal noninteractive calls that
 # request no repository tools and write nothing (they run in an empty temp cwd with stdin closed).
+MODEL_PROBE_PROMPT = "reply with the single word ok"
 MODEL_PROBE_ARGS = {"codex": ["exec", "--sandbox", "read-only", "--skip-git-repo-check",
-                             "reply with the single word ok"],
-                    "claude": ["-p", "reply with the single word ok", "--allowedTools", ""],
-                    "agy": ["-p", "reply with the single word ok", "--output-format", "stream-json"],
-                    "devin": ["-p", "reply with the single word ok", "--respect-workspace-trust", "false",
+                              MODEL_PROBE_PROMPT],
+                    "claude": ["-p", MODEL_PROBE_PROMPT, "--allowedTools", ""],
+                    "agy": ["-p", MODEL_PROBE_PROMPT, "--output-format", "stream-json"],
+                    "devin": ["-p", MODEL_PROBE_PROMPT, "--respect-workspace-trust", "false",
                               "--permission-mode", "auto"]}
 MODEL_PROBE_TIMEOUT = 60
 
@@ -1255,6 +1258,33 @@ def probe_payload_error(out):
     return None
 
 
+# A clean inference-probe exit is not model evidence by itself: the built-in asks for one word, and only a
+# positive answer - not silence, the prompt mirrored back, or usage/help text - shows the model responded.
+PROBE_HELP_RE = re.compile(r"(?im)(^\s*(usage|synopsis)\s*[:\[]|^\s*--?help\b|"
+                           r"^\s*(options|flags|commands|positional arguments|optional arguments)\s*:\s*$)")
+PROBE_ANSWER_RE = re.compile(r"(?i)\bok(?:ay)?\b")
+
+
+def probe_answer_missing(out, prompt, answer_re=PROBE_ANSWER_RE):
+    """Why a clean-exit probe output is not positive evidence, else None: `empty` (nothing was
+    produced), `echo` (the output only mirrors the probe's own invocation back), `help`
+    (usage/flags text - the CLI printed help instead of answering), `no-answer` (output without the
+    requested answer word - skipped when `answer_re` is None: the account probe asks for no
+    particular word, so any substantive output is its positive evidence). Only the audited probes
+    reach here; the output itself is evidence, never diagnostics."""
+    text = (out or "").strip()
+    if not text:
+        return "empty"
+    answer = text.replace(prompt, " ")
+    if not answer.strip():
+        return "echo"
+    if PROBE_HELP_RE.search(text):
+        return "help"
+    if answer_re is not None and not answer_re.search(answer):
+        return "no-answer"
+    return None
+
+
 def resource_check(tool, model=None, effort=None):
     """Executable, authenticated access, selected-model inference under the worker's concrete identity
     (model and effort), observed limits (scoped to the quota group the session would consume). Raises
@@ -1314,6 +1344,13 @@ def resource_check(tool, model=None, effort=None):
                           "A reported error is not proof of access - sign in or fix the account, or set "
                           f"AGENTFLOW_{tool.upper()}_PROBE to a working free check. The attempt was not "
                           "created.", kind="denied")
+    # A clean exit alone is not access either: the probe must answer with something substantive
+    # (this probe asks for no particular word, so the answer-word check does not apply).
+    if missing := probe_answer_missing(out, " ".join(probe), answer_re=None):
+        raise LaunchError(f"{tool} access check produced no positive evidence ({missing}) at exit 0: "
+                          f"{probe_desc}. Silence, a mirrored command or help text is not proof of "
+                          f"access - fix the CLI, or set AGENTFLOW_{tool.upper()}_PROBE to a working "
+                          "free check. The attempt was not created.", kind="denied")
 
     # Selected-model inference check: explicit opt-in only (it may cost tokens), a separate strict bound, an
     # empty temp cwd and no repository tools. Only the audited built-in counts: custom argv cannot be told
@@ -1360,6 +1397,12 @@ def resource_check(tool, model=None, effort=None):
                           f"({chosen or 'tool default'}) returned an error payload ({bad}) at exit 0: "
                           f"{exe} {' '.join(margv)}. A reported error is not inference evidence - check the "
                           "model name and the account's entitlement, or use --manual. The attempt was not "
+                          "created.", kind="denied")
+    if missing := probe_answer_missing(out, MODEL_PROBE_PROMPT):
+        raise LaunchError(f"{tool} account access probe passed but inference with the selected model "
+                          f"({chosen or 'tool default'}) produced no positive answer ({missing}) at "
+                          f"exit 0: {exe} {' '.join(margv)}. Silence, a mirrored prompt or help text is "
+                          "not inference evidence - check the CLI, or use --manual. The attempt was not "
                           "created.", kind="denied")
     check["modelProbe"]["result"] = "ok"
     return check
