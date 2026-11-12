@@ -72,6 +72,51 @@ class GraftCommandTests(unittest.TestCase):
         res = graft.graft_impact(Path("."), "my_func")
         self.assertTrue(res["ok"])
         self.assertIsNotNone(res["data"])
+        self.assertEqual(
+            mock_cmd.call_args[0][1],
+            ["callers", "my_func", "--depth", "all", "--json"],
+        )
+
+    @patch("graft.run_graft_cmd")
+    def test_graft_impact_file_target_carries_target_in_argv(self, mock_cmd):
+        mock_cmd.return_value = (0, json.dumps({"query": "src/app.py", "matches": []}))
+        res = graft.graft_impact(Path("."), "src/app.py")
+        self.assertTrue(res["ok"])
+        self.assertEqual(
+            mock_cmd.call_args[0][1],
+            ["callers", "src/app.py", "--depth", "all", "--json"],
+        )
+
+    @patch("graft.run_graft_cmd")
+    def test_graft_impact_distinct_file_targets_distinct_calls(self, mock_cmd):
+        mock_cmd.side_effect = [
+            (0, json.dumps({"query": "src/a.py", "matches": [{"symbol": {"path": "src/a.py"}, "hits": [{"path": "src/b.py"}]}]})),
+            (0, json.dumps({"query": "src/b.py", "matches": [{"symbol": {"path": "src/b.py"}, "hits": [{"path": "src/c.py"}]}]})),
+        ]
+        res_a = graft.graft_impact(Path("."), "src/a.py")
+        res_b = graft.graft_impact(Path("."), "src/b.py")
+        self.assertEqual(mock_cmd.call_count, 2)
+        self.assertEqual(
+            mock_cmd.call_args_list[0][0][1],
+            ["callers", "src/a.py", "--depth", "all", "--json"],
+        )
+        self.assertEqual(
+            mock_cmd.call_args_list[1][0][1],
+            ["callers", "src/b.py", "--depth", "all", "--json"],
+        )
+        self.assertIn("src/a.py", res_a["raw"])
+        self.assertIn("src/b.py", res_b["raw"])
+        self.assertNotEqual(res_a["data"], res_b["data"])
+
+    @patch("graft.run_graft_cmd")
+    def test_graft_impact_error_shape(self, mock_cmd):
+        mock_cmd.return_value = (1, "x no symbol src/missing.py")
+        res = graft.graft_impact(Path("."), "src/missing.py")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["exit_code"], 1)
+        self.assertIsNone(res["data"])
+        self.assertEqual(res["raw"], "x no symbol src/missing.py")
+        self.assertEqual(res["target"], "src/missing.py")
 
     @patch("graft.graft_impact")
     def test_graft_blast_radius_extracts_paths(self, mock_impact):

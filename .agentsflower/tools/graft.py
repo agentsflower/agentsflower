@@ -181,14 +181,13 @@ def graft_impact(
     target: str,
     runtime_dir: Path | None = None,
 ) -> dict:
-    """Calculate blast radius: callers closure for symbols, or blast for files/diffs."""
-    is_path = "/" in target or "\\" in target or (repo_path / target).exists() or target.endswith(
-        (".py", ".ts", ".js", ".go", ".rs", ".md")
-    )
-    if is_path:
-        args = ["blast", "--format", "json"]
-    else:
-        args = ["callers", target, "--depth", "all", "--json"]
+    """Calculate blast radius: transitive callers closure for a symbol or file.
+
+    `graft callers` resolves file paths to file nodes as well as symbol names,
+    and `graft blast` is diff-only (no file target), so both target kinds go
+    through callers to keep the result scoped to the requested target.
+    """
+    args = ["callers", target, "--depth", "all", "--json"]
 
     code, out = run_graft_cmd(repo_path, args, runtime_dir=runtime_dir)
     parsed = None
