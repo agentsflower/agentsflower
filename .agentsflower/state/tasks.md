@@ -255,7 +255,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-268 | Estimates vs measured spend | 10 | developer | devin | blocked |  |  | F16b studio.py+dashboard/build.py; depends T-267 | 2026-11-12 14:28 |
 | T-269 | Complete dashboard snapshot | 10 | developer | devin | blocked |  |  | F17a dashboard/snapshot.py | 2026-11-12 14:28 |
 | T-270 | Safe snapshot restore | 10 | developer | devin | blocked |  |  | F17b dashboard/snapshot.py; depends T-269 | 2026-11-12 14:28 |
-| T-271 | MV3 CSP token rules | 10 | developer | devin | blocked |  |  | F18a skills/chrome-extension-mv3/scripts/mv3_lint.py | 2026-11-12 14:28 |
+| T-271 | MV3 CSP token rules | 10 | developer | devin | in progress |  |  | F18a; Jev medium 0.59 devin-swe-2-high confirmed by Orchestrator (Model line matches recommendation) | 2026-11-12 14:29 |
 | T-272 | Meaningful JSON-LD scoring | 10 | developer | devin | blocked |  |  | F19a skills/geo-seo-audit/scripts/geo_audit.py | 2026-11-12 14:28 |
 | T-273 | Real unlimited mode honored | 10 | developer | devin | blocked |  |  | F20a run_task.py+launch config | 2026-11-12 14:28 |
 | T-274 | Vanished executor consistency | 10 | developer | devin | blocked |  |  | F20b run_task.py+tick.py+dashboard; depends T-273 | 2026-11-12 14:28 |
