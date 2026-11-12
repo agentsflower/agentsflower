@@ -254,13 +254,35 @@ def lint_manifest(manifest_path: Path, text_mode: bool = False) -> dict:
 
 
 def _check_csp_string(policy: str, add, where):
-    lowered = policy.lower()
-    for bad in ("unsafe-eval", "unsafe-inline"):
-        if bad in lowered:
-            add("error", "content_security_policy", where, f"CSP contains {bad}; banned in MV3")
-    if re.search(r"https?://", lowered):
-        add("error", "content_security_policy", where,
-            "CSP allows remote script/connect sources; MV3 bans remotely hosted code")
+    directives = {}
+    for clause in policy.split(";"):
+        tokens = clause.split()
+        if tokens:
+            directives.setdefault(tokens[0].lower(), []).extend(t.lower() for t in tokens[1:])
+    # Script-governing directives resolve through the CSP3 fallback chain:
+    # script-src-elem/script-src-attr/worker-src -> script-src -> default-src.
+    # Remote code or unsafe-eval/unsafe-inline tokens are banned wherever any
+    # resolved script source list allows them; https/wss sources on connect-src,
+    # img-src etc. are fine, and wasm-unsafe-eval is a permitted token.
+    seen = set()
+    for chain in (("script-src", "default-src"),
+                  ("script-src-elem", "script-src", "default-src"),
+                  ("script-src-attr", "script-src", "default-src"),
+                  ("worker-src", "script-src", "default-src")):
+        effective = next((name for name in chain if name in directives), None)
+        if effective is None:
+            continue
+        for source in directives[effective]:
+            if (effective, source) in seen:
+                continue
+            seen.add((effective, source))
+            token = source.strip("'")
+            if token in ("unsafe-eval", "unsafe-inline"):
+                add("error", "content_security_policy", where,
+                    f"CSP {effective} contains {token}; banned in MV3")
+            elif not source.startswith("'"):
+                add("error", "content_security_policy", where,
+                    f"CSP {effective} allows remote script sources; MV3 bans remotely hosted code")
 
 
 def _report(manifest_path: Path, findings) -> dict:
