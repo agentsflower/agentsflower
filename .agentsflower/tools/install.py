@@ -102,6 +102,10 @@ STUBS = {
         '  }\n}\n'),
 }
 
+# project-owned subtrees: on a partial-migration conflict these merge file-by-file (real content
+# wins) instead of the whole legacy tree losing to whatever the partial canonical holds
+MERGE_PROTECTED = ("state", "tasks")
+
 COMMANDS = ["handoff-cmd", "start-role", "start-session", "update-memory", "update-runbook"]
 MCP_CONFIGS = {"claude": ".mcp.json", "cursor": ".cursor/mcp.json"}
 GITIGNORE = [".agentsflower/tasks/.runtime/", ".agentsflower/dashboard/out/", ".agentsflower/dashboard/versions/", "__pycache__/"]
@@ -278,6 +282,41 @@ def migrate_mcp_configs(plan: Plan, target: Path):
         _migrate_mcp_file(plan, target, target / rel)
 
 
+def _prefer_legacy(legacy: Path, canonical: Path, rel: str) -> bool:
+    """A merge-protected conflict is won by the file with real content: the legacy one
+    when the canonical file is still an untouched install stub, or simply the smaller one."""
+    stub = STUBS.get(rel)
+    if stub is not None and canonical.read_bytes() == stub.encode("utf-8"):
+        return True
+    return legacy.stat().st_size > canonical.stat().st_size
+
+
+def _merge_protected(src_dir: Path, dst_dir: Path, rel_dir: str):
+    """Merge a project-owned subtree (state/, tasks/) file-by-file: what is missing moves over,
+    a real legacy file beats an untouched-stub or smaller canonical file, and the loser keeps
+    the winner's old path - nothing is deleted, it lands in the leftover directory. Type
+    clashes (file vs directory) stay unresolved and go to the leftover as well."""
+    for item in sorted(src_dir.iterdir()):
+        dst = dst_dir / item.name
+        if not dst.exists():
+            item.rename(dst)
+        elif item.is_dir() and dst.is_dir():
+            _merge_protected(item, dst, f"{rel_dir}/{item.name}")
+        elif item.is_file() and dst.is_file() and _prefer_legacy(item, dst, f"{rel_dir}/{item.name}"):
+            parked = src_dir / f"{item.name}.loser"
+            n = 0
+            while parked.exists():
+                n += 1
+                parked = src_dir / f"{item.name}.loser-{n}"
+            dst.rename(parked)    # the canonical loser parks in the legacy tree...
+            item.rename(dst)      # ...the real legacy file takes its place...
+            parked.rename(item)   # ...and the loser keeps the legacy slot for the leftover dir
+    try:
+        src_dir.rmdir()  # fully merged: nothing left behind for the leftover directory
+    except OSError:
+        pass
+
+
 def plan_mcp_config(plan: Plan, target: Path, client: str):
     """Merge the `agentsflower` server into the client's project MCP config, preserving
     unrelated keys and servers. Refuses malformed JSON and an entry this
@@ -421,10 +460,15 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
                 legacy_flow.rename(canonical_flow)  # same-directory rename: atomic, state and tasks move along
             else:
                 # interrupted earlier migration left a partial .agentsflower: move what is missing,
-                # keep canonical content on conflicts, preserve leftovers instead of deleting them
+                # keep canonical content on conflicts, preserve leftovers instead of deleting them.
+                # state/ and tasks/ hold project-owned data, so they merge file-by-file: a fresh
+                # stub must not silently win over real ledger rows and Task Files.
                 for item in sorted(legacy_flow.iterdir()):
-                    if not (canonical_flow / item.name).exists():
-                        item.rename(canonical_flow / item.name)
+                    dst = canonical_flow / item.name
+                    if not dst.exists():
+                        item.rename(dst)
+                    elif item.name in MERGE_PROTECTED and item.is_dir() and dst.is_dir():
+                        _merge_protected(item, dst, item.name)
                 try:
                     legacy_flow.rmdir()
                 except OSError:
