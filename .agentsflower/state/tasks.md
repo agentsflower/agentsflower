@@ -216,36 +216,36 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-229 | Verify the runtime and distribution repair | 9 | tester | devin | done |  | d6b4e759c0e1b25e3310500b1374d09c43455051 | Independent exact-SHA verification of T-225 @ d6b4e759c0e1b25e3310500b1374d09c43455051 in detached checkout + fresh session | 2026-11-11 15:18 |
 | T-230 | Carry the verified runtime and distribution repair onto current main | 9 | developer | devin | done | T-225 | 478ba0d269db9836ccfecb361c544133d9065dc8 | Merge-only stale-branch carrier: T-225 @ d6b4e75 verified by T-229 (pass) but conflicts with T-227 on main in 4 files; resolve keeping both sides | 2026-11-11 16:36 |
 | T-231 | Audit residual agentflow occurrences and classify migration candidates | 10 | developer | devin | cancelled |  |  | Stale record reconciled: attempt 1 recorded running on dead pid 20840 with no log and clean worktree - worker never produced output; superseded by Stage-10 pool F22c leaf which reuses its contract/taxonomy materials; worktree preserved at worktrees/t-231-audit-agentflow-occurrences | 2026-11-12 14:26 |
-| T-232 | Refuse conflicting task-pool IDs | 10 | developer | devin | blocked |  |  | F01a studio.py register_task_pool | 2026-11-12 14:28 |
+| T-232 | Refuse conflicting task-pool IDs | 10 | developer | devin | in progress |  |  | Jev high swe-2-high | 2026-11-12 14:37 |
 | T-233 | Idempotent task-pool registration | 10 | developer | devin | blocked |  |  | F01b studio.py register_task_pool; depends T-232 | 2026-11-12 14:28 |
 | T-234 | Task-pool batch consistency | 10 | developer | devin | blocked |  |  | F01c studio.py register_task_pool; depends T-233 | 2026-11-12 14:28 |
 | T-235 | Executable Checks for API-created tasks | 10 | developer | devin | blocked |  |  | F02a studio.py + gate.py commands | 2026-11-12 14:28 |
 | T-236 | Effort passthrough to launch | 10 | developer | devin | blocked |  |  | F02b studio.py + gate.py parse_model; depends T-235 | 2026-11-12 14:28 |
-| T-237 | Preserve partial state on migration | 10 | developer | devin | blocked |  |  | F03a install.py | 2026-11-12 14:28 |
+| T-237 | Preserve partial state on migration | 10 | developer | devin | in progress |  |  | F03a; Jev medium 0.80 swe-2-high confirmed | 2026-11-12 14:40 |
 | T-238 | Re-run interrupted migration | 10 | developer | devin | blocked |  |  | F03b install.py; depends T-237 | 2026-11-12 14:28 |
 | T-239 | MCP preflight before any write | 10 | developer | devin | blocked |  |  | F04a install.py | 2026-11-12 14:28 |
 | T-240 | Recoverable install on write error | 10 | developer | devin | blocked |  |  | F04b install.py; depends T-239 | 2026-11-12 14:28 |
 | T-241 | Foreign staged files excluded | 10 | developer | devin | blocked |  |  | F05a install.py | 2026-11-12 14:28 |
-| T-242 | Git root for project new | 10 | developer | devin | blocked |  |  | F05b cli.py cmd_project | 2026-11-12 14:28 |
+| T-242 | Git root for project new | 10 | developer | devin | in progress |  |  | F05b; Jev high 0.99 swe-2-high | 2026-11-12 14:34 |
 | T-243 | Full requirements extraction | 10 | developer | devin | blocked |  |  | F06a studio.py _extract_discussion_items | 2026-11-12 14:28 |
 | T-244 | Selected product file scope | 10 | developer | devin | blocked |  |  | F06b studio.py synthesize_tasks_from_chat; depends T-243 | 2026-11-12 14:28 |
 | T-245 | Draft vs real Jev assessment | 10 | developer | devin | blocked |  |  | F06c studio.py synthesize_tasks_from_chat; depends T-244 | 2026-11-12 14:28 |
 | T-246 | Default worker model application | 10 | developer | devin | blocked |  |  | F07a studio.py set_default_worker_model | 2026-11-12 14:28 |
 | T-247 | Disabled models refused in chat | 10 | developer | devin | blocked |  |  | F07b studio.py execute_chat_query; depends T-246 | 2026-11-12 14:28 |
 | T-248 | Unified model admission policy | 10 | developer | devin | blocked |  |  | F07c route.py+run_task.py+studio.py; depends T-247 | 2026-11-12 14:28 |
-| T-249 | Positive inference evidence | 10 | developer | devin | blocked |  |  | F08a run_task.py resource_check | 2026-11-12 14:28 |
+| T-249 | Positive inference evidence | 10 | developer | devin | in progress |  |  | Jev high swe-2-high | 2026-11-12 14:37 |
 | T-250 | CLI JSON error in Studio chat | 10 | developer | devin | blocked |  |  | F08b studio.py execute_chat_query; depends T-249 | 2026-11-12 14:28 |
 | T-251 | Local API response validation | 10 | developer | devin | blocked |  |  | F08c local_adapter.py; depends T-249 | 2026-11-12 14:28 |
 | T-252 | Argument quoting | 10 | developer | devin | blocked |  |  | F09a run_task.py split_args | 2026-11-12 14:28 |
 | T-253 | Probe and worker profile parity | 10 | developer | devin | blocked |  |  | F09b run_task.py resource_check; depends T-252 | 2026-11-12 14:28 |
-| T-254 | Jev top-level JSON type | 10 | developer | devin | blocked |  |  | F10a route.py ask | 2026-11-12 14:28 |
-| T-255 | Truthful failover reserve status | 10 | developer | devin | blocked |  |  | F11a failover.py | 2026-11-12 14:28 |
+| T-254 | Jev top-level JSON type | 10 | developer | devin | in progress |  |  | Jev high swe-2-high | 2026-11-12 14:37 |
+| T-255 | Truthful failover reserve status | 10 | developer | devin | in progress |  |  | Jev medium swe-2-high confirmed | 2026-11-12 14:38 |
 | T-256 | Unified reserve selection | 10 | developer | devin | blocked |  |  | F11b failover.py+route.py+tick.py; depends T-255 | 2026-11-12 14:28 |
 | T-257 | Real context handover | 10 | developer | devin | blocked |  |  | F11c failover.py+run_task.py; depends T-256 | 2026-11-12 14:28 |
-| T-258 | Graft impact target | 10 | developer | devin | blocked |  |  | F12a graft.py graft_impact | 2026-11-12 14:28 |
+| T-258 | Graft impact target | 10 | developer | devin | in progress |  |  | F12a; Jev medium 0.86 swe-2-high confirmed | 2026-11-12 14:33 |
 | T-259 | Graft wired into preflight | 10 | developer | devin | blocked |  |  | F12b gate.py graft_blast_radius; depends T-258 | 2026-11-12 14:28 |
 | T-260 | Graft analysis status | 10 | developer | devin | blocked |  |  | F12c graft.py+studio.py; depends T-259 | 2026-11-12 14:28 |
-| T-261 | Studio actions reachable | 10 | developer | devin | blocked |  |  | F13a studio/index.html+studio.js | 2026-11-12 14:28 |
+| T-261 | Studio actions reachable | 10 | developer | devin | in progress |  |  | Jev medium swe-2-high confirmed | 2026-11-12 14:39 |
 | T-262 | Orphaned DOM bindings | 10 | developer | devin | blocked |  |  | F13b studio/studio.js; depends T-261 | 2026-11-12 14:28 |
 | T-263 | Studio HTTP responsiveness | 10 | developer | devin | blocked |  |  | F14a studio.py run_studio | 2026-11-12 14:28 |
 | T-264 | Serialized Studio writes | 10 | developer | devin | blocked |  |  | F14b studio.py; depends T-263 | 2026-11-12 14:28 |
@@ -253,16 +253,16 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-266 | Selected-project bounds | 10 | developer | devin | blocked |  |  | F15b studio.py StudioHandler; depends T-265 | 2026-11-12 14:28 |
 | T-267 | No arbitrary pricing | 10 | developer | devin | in progress |  |  | F16a; Jev medium 0.57 swe-2-high confirmed | 2026-11-12 14:31 |
 | T-268 | Estimates vs measured spend | 10 | developer | devin | blocked |  |  | F16b studio.py+dashboard/build.py; depends T-267 | 2026-11-12 14:28 |
-| T-269 | Complete dashboard snapshot | 10 | developer | devin | blocked |  |  | F17a dashboard/snapshot.py | 2026-11-12 14:28 |
+| T-269 | Complete dashboard snapshot | 10 | developer | devin | in progress |  |  | Jev medium swe-2-high confirmed | 2026-11-12 14:38 |
 | T-270 | Safe snapshot restore | 10 | developer | devin | blocked |  |  | F17b dashboard/snapshot.py; depends T-269 | 2026-11-12 14:28 |
 | T-271 | MV3 CSP token rules | 10 | developer | devin | in progress |  |  | F18a; Jev medium 0.59 devin-swe-2-high confirmed by Orchestrator (Model line matches recommendation) | 2026-11-12 14:29 |
 | T-272 | Meaningful JSON-LD scoring | 10 | developer | devin | in progress |  |  | F19a; Jev medium 0.77 swe-2-high confirmed | 2026-11-12 14:31 |
 | T-273 | Real unlimited mode honored | 10 | developer | devin | blocked |  |  | F20a run_task.py+launch config | 2026-11-12 14:28 |
 | T-274 | Vanished executor consistency | 10 | developer | devin | blocked |  |  | F20b run_task.py+tick.py+dashboard; depends T-273 | 2026-11-12 14:28 |
-| T-275 | Review the landed SHA | 10 | developer | devin | blocked |  |  | F21a gate.py+accept.py | 2026-11-12 14:28 |
+| T-275 | Review the landed SHA | 10 | developer | devin | in progress |  |  | F21a; Jev medium 0.57 swe-2-high, complexity 1.43 confirmed | 2026-11-12 14:43 |
 | T-276 | Final-release verification | 10 | developer | devin | blocked |  |  | F21b review contracts+release-validation; depends T-275 | 2026-11-12 14:28 |
 | T-277 | Version and MCP doc accuracy | 10 | developer | devin | blocked |  |  | F22a README+GUIDE+GUIDE.ru | 2026-11-12 14:28 |
-| T-279 | Active legacy references | 10 | developer | devin | blocked |  |  | F22c roles+commands+docs+runbook; reuses T-231 materials | 2026-11-12 14:28 |
+| T-279 | Active legacy references | 10 | developer | devin | blocked |  |  | F22c; assessed medium 0.52; deferred: overlaps running T-267 docs scope; launch after T-267 lands | 2026-11-12 14:44 |
 | T-280 | Confirmed dead code removal | 10 | developer | devin | blocked |  |  | F23a local_adapter+failover+UI | 2026-11-12 14:28 |
 | T-281 | Stage-9 exception closed | 10 | developer | devin | blocked |  |  | F23b runtime+project-rules; late in pool | 2026-11-12 14:28 |
 | T-282 | Completed-artifact cleanup | 10 | developer | devin | blocked |  |  | F23c worktree+runtime inventory; near end | 2026-11-12 14:28 |

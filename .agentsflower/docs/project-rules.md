@@ -1,5 +1,28 @@
 # Template repository parameters
 
+## Stage 10 functional repair authorization (human, 2026-11-12)
+
+The human authorized the complete 24-finding repair pool from the current-chat
+audit. Scope and 53 small behavioral seeds are recorded in
+`docs/stage10-functional-repair-brief.md`. The Devin Orchestrator registers the
+contracts, assesses them with Jev, further decomposes difficult units, and
+executes the pool through development, independent testing, separate review
+on the exact SHA, and gate acceptance.
+
+All development, testing and review use the Devin platform, preferring
+`swe-2-high` or `swe-2-max`. Argon is an option for an irreducible task; Opus
+is an option for an irreducible critical task. Each escalation needs its real
+assessment, decomposition rationale and current access/hold check. Their
+resources are severely limited; catalogue presence is not remaining quota.
+Do not silently substitute other platforms or other model families.
+
+The Stage 9 human admission exception ended with Stage 9. Do not reuse it
+for this pool. Launch with `AGENTFLOW_WORKER_TIMEOUT=0` and
+`AGENTFLOW_TASK_TIMEOUT=0` so stale inherited positive values cannot impose
+a task deadline. Ordinary operation/network timeouts remain separate.
+
+No push, tag, publication, deployment or external-project rollout is authorized.
+
 ## Unlimited task time directive (human, 2026-11-11)
 
 The human explicitly instructed: "Remove task time limits entirely and resume

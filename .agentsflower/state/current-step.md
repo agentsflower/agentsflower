@@ -1,4 +1,5 @@
 # Current Step
+2026-11-12 (Stage 10 in progress) - functional-repair pool running under Devin Orchestrator solid-aardvark, heartbeat devin-stage10. Baseline main@927515c, AgentsFlower 2.18.2. Pool: 53 seed leaves covering 24 findings (stage10-coverage-map.md); 52 worker leaves T-232..T-284 + T-278 orchestrator-owned. 13 devin swe-2-high units launched: T-271,T-272,T-267,T-258,T-242,T-232,T-249,T-254,T-255,T-269,T-261,T-237,T-275; T-279 deferred (docs overlap with running T-267). T-231 reconciled cancelled, materials preserved. Both AGENTFLOW_*_TIMEOUT=0. Each Developer artifact needs fresh functional Tester + separate review-only Tester on the exact SHA, then gate, accept, cleanup. No push/tag/deploy authorized.
 
 2026-11-11 (final) - STAGE 9 COMPLETE on main@58f27ef, AgentsFlower 2.18.2,
 under the Devin Orchestrator session solid-aardvark. `gate.py stage 9` PASS
