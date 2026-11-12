@@ -223,7 +223,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-236 | Effort passthrough to launch | 10 | developer | devin | blocked |  |  | F02b studio.py + gate.py parse_model; depends T-235 | 2026-11-12 14:28 |
 | T-237 | Preserve partial state on migration | 10 | developer | devin | blocked |  |  | artifact b489378 complete; blocked on T-303 suite isolation fix - test_install.py scope released | 2026-11-12 16:01 |
 | T-238 | Re-run interrupted migration | 10 | developer | devin | blocked |  |  | F03b install.py; depends T-237 | 2026-11-12 14:28 |
-| T-239 | MCP preflight before any write | 10 | developer | devin | blocked |  |  | F04a install.py | 2026-11-12 14:28 |
+| T-239 | MCP preflight before any write | 10 | developer | devin | blocked |  |  | test_install.py scope held by running T-303 (then T-237 merge); waits for merge | 2026-11-12 16:22 |
 | T-240 | Recoverable install on write error | 10 | developer | devin | blocked |  |  | F04b install.py; depends T-239 | 2026-11-12 14:28 |
 | T-241 | Foreign staged files excluded | 10 | developer | devin | blocked |  |  | F05a install.py | 2026-11-12 14:28 |
 | T-242 | Git root for project new | 10 | developer | devin | in progress |  |  | F05b; Jev high 0.99 swe-2-high | 2026-11-12 14:34 |
