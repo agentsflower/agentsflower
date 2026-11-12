@@ -17,6 +17,11 @@ import install  # noqa: E402
 
 OWN_AGENTS = "# Workspace rules\n\nOne task, one branch.\n"
 OWN_IGNORE = "/graft/\n"
+REAL_LEDGER_ROW = "| T-001 | real task | 1 | developer | devin | done | - | - | - | 2026-11-01 |\n"
+REAL_DECISIONS = "# Decisions\n\nUse the merge-protected layout.\n"
+REAL_LOG = "# Session log\n\n" + "real work happened\n" * 40
+REAL_RULES = "# Project rules\n\n- Main branch: master.\n"
+REAL_TASK = "# T-001: real task\n\nRole: developer\n"
 
 
 def sh(cwd, *cmd):
@@ -249,6 +254,85 @@ class InstallTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             install.migrate_mcp_configs(install.Plan(False), self.repo)
         self.assertEqual(cfg.read_text(encoding="utf-8"), "{not json")
+
+    def make_legacy_install(self):
+        """A committed legacy .agentflow installation holding real project-owned
+        state and a Task File - what an interrupted migration leaves behind."""
+        legacy = self.repo / ".agentflow"
+        (legacy / "docs").mkdir(parents=True)
+        (legacy / "docs" / "ai-handoff-protocol.md").write_text("legacy protocol\n", encoding="utf-8")
+        (legacy / "docs" / "project-rules.md").write_text(REAL_RULES, encoding="utf-8")
+        (legacy / "state").mkdir()
+        (legacy / "state" / "tasks.md").write_text(install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW,
+                                                 encoding="utf-8")
+        (legacy / "state" / "decisions.md").write_text(REAL_DECISIONS, encoding="utf-8")
+        (legacy / "state" / "session-log.md").write_text(REAL_LOG, encoding="utf-8")
+        (legacy / "tasks").mkdir()
+        (legacy / "tasks" / "T-001-real-task.md").write_text(REAL_TASK, encoding="utf-8")
+        sh(self.repo, "git", "add", "-A")
+        sh(self.repo, "git", "commit", "-qm", "legacy install")
+
+    def test_partial_migration_real_legacy_state_wins_over_stubs(self):
+        """T-237 M-01: a partial .agentsflower holding only install stubs stands next
+        to a legacy .agentflow with real ledger rows and Task Files. The real content
+        becomes active in .agentsflower/, the losing stubs are preserved in the
+        leftover directory - nothing is orphaned."""
+        self.make_legacy_install()
+        partial = self.repo / ".agentsflower" / "state"
+        partial.mkdir(parents=True)
+        for name in ("tasks.md", "decisions.md", "session-log.md"):
+            (partial / name).write_text(install.STUBS[f"state/{name}"], encoding="utf-8")
+        self.run_install(update=True)
+        flow = self.repo / ".agentsflower"
+        real_ledger = install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW
+        self.assertEqual((flow / "state" / "tasks.md").read_text(encoding="utf-8"), real_ledger)
+        self.assertEqual((flow / "state" / "decisions.md").read_text(encoding="utf-8"), REAL_DECISIONS)
+        self.assertEqual((flow / "state" / "session-log.md").read_text(encoding="utf-8"), REAL_LOG)
+        self.assertTrue((flow / "tasks" / "T-001-real-task.md").is_file())
+        self.assertEqual((flow / "docs" / "project-rules.md").read_text(encoding="utf-8"), REAL_RULES)
+        self.assertFalse((self.repo / ".agentflow").exists())
+        leftover = self.repo / ".agentflow-migrated-leftover"
+        self.assertTrue(leftover.is_dir())
+        self.assertEqual((leftover / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"], "the losing stub is kept, not deleted")
+
+    def test_partial_migration_keeps_richer_canonical_state(self):
+        """T-237 M-02: the normal partial-migration case still lets canonical state win:
+        a bigger non-stub canonical file beats the legacy one, while a bigger legacy
+        file beats a smaller non-stub canonical file. Losers land in the leftover."""
+        self.make_legacy_install()
+        canonical_ledger = install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW + (
+            "| T-002 | second real task | 1 | tester | devin | review | T-001 | - | - | 2026-11-02 |\n")
+        partial = self.repo / ".agentsflower" / "state"
+        partial.mkdir(parents=True)
+        (partial / "tasks.md").write_text(canonical_ledger, encoding="utf-8")
+        (partial / "session-log.md").write_text("short\n", encoding="utf-8")
+        self.run_install(update=True)
+        flow = self.repo / ".agentsflower"
+        self.assertEqual((flow / "state" / "tasks.md").read_text(encoding="utf-8"), canonical_ledger,
+                         "the richer canonical ledger stays active")
+        self.assertEqual((flow / "state" / "session-log.md").read_text(encoding="utf-8"), REAL_LOG,
+                         "the bigger legacy file beats a smaller non-stub canonical file")
+        self.assertEqual((flow / "state" / "decisions.md").read_text(encoding="utf-8"), REAL_DECISIONS)
+        self.assertTrue((flow / "tasks" / "T-001-real-task.md").is_file())
+        leftover = self.repo / ".agentflow-migrated-leftover"
+        self.assertTrue(leftover.is_dir())
+        self.assertEqual((leftover / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW)
+        self.assertEqual((leftover / "state" / "session-log.md").read_text(encoding="utf-8"), "short\n")
+
+    def test_clean_migration_renames_wholesale(self):
+        """T-237 M-03: with no .agentsflower at all the legacy directory is renamed as
+        one unit - project state and Task Files move along and no leftover appears."""
+        self.make_legacy_install()
+        self.run_install(update=True)
+        flow = self.repo / ".agentsflower"
+        self.assertEqual((flow / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW)
+        self.assertEqual((flow / "state" / "session-log.md").read_text(encoding="utf-8"), REAL_LOG)
+        self.assertTrue((flow / "tasks" / "T-001-real-task.md").is_file())
+        self.assertFalse((self.repo / ".agentflow").exists())
+        self.assertFalse(any(self.repo.glob(".agentflow-migrated-leftover*")))
 
     def test_mcp_cursor_path_and_dry_run(self):
         self.assertEqual(self.plan_mcp(client="cursor", dry=True).actions, ["merge AgentsFlower MCP server into cursor config: " + str(self.repo / ".cursor" / "mcp.json")])
