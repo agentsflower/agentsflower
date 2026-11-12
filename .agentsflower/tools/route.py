@@ -317,6 +317,11 @@ def ask(state, qs, key, jev_model, opener=urllib.request.urlopen, tries=3):
         try:
             with opener(req, timeout=30) as r:
                 d = json.loads(r.read())
+                if not isinstance(d, dict):
+                    raise NoDecision(f"TypeSafe answered HTTP 200 with a top-level "
+                                     f"{type(d).__name__}, not an object")
+                if not isinstance(d.get("answers"), dict):
+                    raise NoDecision("TypeSafe answered HTTP 200 without an 'answers' object")
                 return d["answers"], {"model": d.get("model"), "usage": d.get("usage"),
                                       "requestId": r.headers.get("x-typesafe-request-id")}
         except urllib.error.HTTPError as e:
