@@ -117,9 +117,12 @@ agentsflower --project <dir> ledger <add|set|approve|show>
 agentsflower --project <dir> mcp [--enable-orchestrator-tools]
 agentsflower --project <dir> hooks <args>
 agentsflower --project <dir> dashboard [--open]
+agentsflower project list | attach <dir> | new <dir> [--inside-repo] | update <dir>
 ```
 
 `--project <dir>` ставится перед подкомандой (`run`, `done`, `dashboard` и `studio` принимают его и после своих опций); это может быть любая папка внутри проекта: команда поднимается до установленного `.agentsflower` и запускает собственные скрипты этого проекта. Без пакета у каждой подкоманды есть прямой эквивалент: `python .agentsflower/tools/<tool>.py` из корня проекта.
+
+`agentsflower project new <dir>` создаёт новый проект AgentsFlower в `<dir>` (автономная установка — папка должна быть корнем git-репозитория, см. раздел A). Если `<dir>` лежит внутри рабочего дерева другого репозитория, команда отказывает, а не привязывает новый проект к чужому git; передайте `--inside-repo`, чтобы осознанно установить в родительский репозиторий.
 
 ## E. MCP-сервер (необязательно)
 

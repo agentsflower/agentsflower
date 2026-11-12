@@ -185,6 +185,12 @@ def cmd_studio(a) -> int:
 
 
 
+def git_toplevel(target: Path):
+    p = subprocess.run(["git", "-C", str(target), "rev-parse", "--show-toplevel"],
+                       capture_output=True, text=True)
+    return p.returncode, p.stdout.strip()
+
+
 def cmd_project(a) -> int:
     args = a.args or ["list"]
     subcmd = args[0]
@@ -217,8 +223,16 @@ def cmd_project(a) -> int:
         if not rest:
             print("agentsflower project new: target directory path required", file=sys.stderr)
             return 1
+        inside_repo = "--inside-repo" in rest[1:]
         target = Path(rest[0]).resolve()
         target.mkdir(parents=True, exist_ok=True)
+        if not inside_repo:
+            code, top = git_toplevel(target)
+            if code == 0 and Path(top).resolve() != target:
+                print(f"agentsflower project new: {target} is inside the git work tree {top}; the new project "
+                      "would be bound to that repository's git. To install into it on purpose, pass "
+                      f"--inside-repo: agentsflower project new {rest[0]} --inside-repo", file=sys.stderr)
+                return 1
         code = subprocess.call([sys.executable, str(INSTALLER), str(target), "--inside-repo"])
         if code == 0:
             studio.save_attached_project(str(target))
