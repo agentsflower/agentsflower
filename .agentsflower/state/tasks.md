@@ -310,3 +310,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-324 | Verify positive inference evidence (functional tester) | 10 | tester | devin | in progress |  |  | replaces T-316: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 21:55 |
 | T-325 | Verify git fixture isolation (functional tester) | 10 | tester | devin | in progress |  |  | replaces T-318: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 21:56 |
 | T-326 | Review git fixture isolation (review-only tester) | 10 | tester | devin | in progress |  |  | replaces T-319: review ran on wrong SHA 8c116488 (Goal-text SHA bug); fresh review on T-303 eaf6b23 | 2026-11-12 21:57 |
+| T-327 | Verify foreign staged files excluded (functional tester) | 10 | tester | devin | in progress |  |  | exact-SHA tester for T-241 fd9f616 | 2026-11-12 21:59 |
+| T-328 | Review foreign staged files excluded (review-only tester) | 10 | tester | devin | in progress |  |  | review-only for T-241 fd9f616 | 2026-11-12 21:59 |
+| T-329 | Verify idempotent pool registration (functional tester) | 10 | tester | devin | in progress |  |  | exact-SHA tester for T-233 f2969e2 | 2026-11-12 22:00 |
+| T-330 | Review idempotent pool registration (review-only tester) | 10 | tester | devin | in progress |  |  | review-only for T-233 f2969e2 | 2026-11-12 22:01 |
