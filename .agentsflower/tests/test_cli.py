@@ -1,6 +1,7 @@
 """cli.py routing: project discovery, role validation, passthrough argv and exit codes."""
 import contextlib
 import io
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -10,6 +11,7 @@ from unittest.mock import patch
 FLOW = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FLOW / "tools"))
 import cli  # noqa: E402
+import studio  # noqa: E402
 
 TASK_DEV = """# T-001: sample
 
@@ -168,6 +170,74 @@ class PassthroughTests(unittest.TestCase):
         self.assertEqual(argv[1], str(cli.INSTALLER))
         self.assertEqual(argv[2:], ["some proj", "--update", "--dry-run"])  # argument boundary kept
         self.assertTrue(cli.INSTALLER.is_file())  # checkout: .agentflow/tools/install.py
+
+
+class ProjectNewTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.calls, self.probes = [], []
+        self.git_result = (128, "")
+        self.fake_call = patch.object(cli.subprocess, "call",
+                                      side_effect=lambda argv, cwd=None: self.calls.append(argv) or 0)
+        self.fake_call.start()
+        self.addCleanup(self.fake_call.stop)
+        self.fake_run = patch.object(cli.subprocess, "run", side_effect=self._git)
+        self.fake_run.start()
+        self.addCleanup(self.fake_run.stop)
+        self.save_patcher = patch.object(studio, "save_attached_project")
+        self.fake_save = self.save_patcher.start()
+        self.addCleanup(self.save_patcher.stop)
+
+    def _git(self, argv, **kw):
+        self.probes.append(argv)
+        return subprocess.CompletedProcess(argv, self.git_result[0], stdout=self.git_result[1])
+
+    def test_new_inside_foreign_work_tree_refuses(self):
+        parent = self.base / "outer"
+        target = parent / "proj"
+        self.git_result = (0, str(parent))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code = cli.main(["project", "new", str(target)])
+        self.assertNotEqual(code, 0)
+        self.assertIn(str(parent), err.getvalue())
+        self.assertIn("--inside-repo", err.getvalue())
+        self.assertEqual(self.calls, [])  # the installer is not invoked
+
+    def test_new_inside_repo_opt_in_passes_through(self):
+        parent = self.base / "outer"
+        target = parent / "proj"
+        self.git_result = (0, str(parent))
+        code = cli.main(["project", "new", str(target), "--inside-repo"])
+        self.assertEqual(code, 0)
+        self.assertFalse(self.probes)  # explicit opt-in skips the foreign-tree probe
+        self.assertEqual(self.calls[0][1:], [str(cli.INSTALLER), str(target.resolve()), "--inside-repo"])
+
+    def test_new_outside_any_work_tree_installs(self):
+        target = self.base / "proj"
+        code = cli.main(["project", "new", str(target)])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.calls[0][1:], [str(cli.INSTALLER), str(target.resolve()), "--inside-repo"])
+        self.fake_save.assert_called_once_with(str(target.resolve()))
+
+    def test_new_at_own_repo_root_installs(self):
+        target = self.base / "proj"
+        self.git_result = (0, str(target.resolve()))
+        code = cli.main(["project", "new", str(target)])
+        self.assertEqual(code, 0)
+        self.assertTrue(self.calls)
+
+    def test_attach_and_update_unchanged(self):
+        target = self.base / "proj"
+        target.mkdir()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["project", "attach", str(target)]), 0)
+        self.fake_save.assert_called_once_with(str(target.resolve()))
+        self.assertEqual(cli.main(["project", "update", str(target)]), 0)
+        self.assertEqual(self.calls[0][1:],
+                         [str(cli.INSTALLER), str(target.resolve()), "--update", "--inside-repo"])
+        self.assertFalse(self.probes)  # update runs no foreign-tree probe
 
 
 class FrontMatterTests(unittest.TestCase):
