@@ -8,7 +8,7 @@ Depends on: none
 Independent check: tester
 Branch: t-255-truthful-failover-status
 Worktree: E:/Projects/AgentFlow/worktrees/t-255-truthful-failover-status
-Resume: none
+Resume: 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac
 
 ## Goal
 
@@ -36,6 +36,7 @@ signal for the local tier, bounded by its existing timeout.
 - `.agentsflower/tools/failover.py`
 - `.agentsflower/tests/test_local_adapter.py` (or a new focused
   `test_failover.py` in `.agentsflower/tests/` if none exists - check)
+- `.agentsflower/tests/test_failover.py`
 
 ## Do not touch
 

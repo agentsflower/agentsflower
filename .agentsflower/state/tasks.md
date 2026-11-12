@@ -239,10 +239,10 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-252 | Argument quoting | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group | 2026-11-12 16:25 |
 | T-253 | Probe and worker profile parity | 10 | developer | devin | blocked |  |  | F09b run_task.py resource_check; depends T-252 | 2026-11-12 14:28 |
 | T-254 | Jev top-level JSON type | 10 | developer | devin | in progress |  |  | Jev high swe-2-high | 2026-11-12 15:17 |
-| T-255 | Truthful failover reserve status | 10 | developer | devin | in progress |  |  | Jev medium swe-2-high confirmed | 2026-11-12 14:38 |
+| T-255 | Truthful failover reserve status | 10 | developer | devin | in progress |  |  | Jev medium swe-2-high confirmed | 2026-11-12 17:34 |
 | T-256 | Unified reserve selection | 10 | developer | devin | blocked |  |  | F11b failover.py+route.py+tick.py; depends T-255 | 2026-11-12 14:28 |
 | T-257 | Real context handover | 10 | developer | devin | blocked |  |  | F11c failover.py+run_task.py; depends T-256 | 2026-11-12 14:28 |
-| T-258 | Graft impact target | 10 | developer | devin | in progress |  |  | F12a; Jev medium 0.86 swe-2-high confirmed | 2026-11-12 14:33 |
+| T-258 | Graft impact target | 10 | developer | devin | done |  | 6f6b8057be6e458687dbe0d50b0f39631ff7e738 | F12a; Jev medium 0.86 swe-2-high confirmed | 2026-11-12 17:25 |
 | T-259 | Graft wired into preflight | 10 | developer | devin | blocked |  |  | F12b gate.py graft_blast_radius; depends T-258 | 2026-11-12 14:28 |
 | T-260 | Graft analysis status | 10 | developer | devin | blocked |  |  | F12c graft.py+studio.py; depends T-259 | 2026-11-12 14:28 |
 | T-261 | Studio actions reachable | 10 | developer | devin | in progress |  |  | Jev medium swe-2-high confirmed | 2026-11-12 14:39 |
@@ -293,13 +293,13 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-307 | T-307: Review dashboard snapshot completeness (review-only tester) | 10 | tester | devin | done |  | 7505559086ab6b38f52fefabdabd9a866157a25f |  | 2026-11-12 16:28 |
 | T-308 | T-308: Verify migration preserve partial (functional tester) | 10 | tester | devin | done |  | b489378d97f8a19699965fe9d69990409f2e0f9e |  | 2026-11-12 16:28 |
 | T-309 | T-309: Review migration preserve partial (review-only tester) | 10 | tester | devin | done |  | b489378d97f8a19699965fe9d69990409f2e0f9e |  | 2026-11-12 16:28 |
-| T-310 | T-310: Verify studio actions reachable (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:07 |
+| T-310 | T-310: Verify studio actions reachable (functional tester) | 10 | tester | devin | done |  | 39f9afab7d952f13f9c65d1aa0598c4f57f3190b |  | 2026-11-12 17:18 |
 | T-311 | T-311: Review studio actions reachable (review-only tester) | 10 | tester | devin | done |  | 39f9afab7d952f13f9c65d1aa0598c4f57f3190b |  | 2026-11-12 16:28 |
-| T-312 | T-312: Verify review landed SHA (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:09 |
-| T-313 | T-313: Review review landed SHA (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:09 |
-| T-314 | T-314: Verify jev JSON type safety (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:10 |
+| T-312 | T-312: Verify review landed SHA (functional tester) | 10 | tester | devin | done |  | 9751465ec3763a29af035ec148b5986bc605ae9b |  | 2026-11-12 16:34 |
+| T-313 | T-313: Review review landed SHA (review-only tester) | 10 | tester | devin | done |  | 9751465ec3763a29af035ec148b5986bc605ae9b |  | 2026-11-12 16:34 |
+| T-314 | T-314: Verify jev JSON type safety (functional tester) | 10 | tester | devin | done |  | 8c116488a7135d21ae331bc9f74c8bee98c67b1a |  | 2026-11-12 17:18 |
 | T-315 | T-315: Review jev JSON type safety (review-only tester) | 10 | tester | devin | done |  | 8c116488a7135d21ae331bc9f74c8bee98c67b1a |  | 2026-11-12 16:28 |
-| T-316 | T-316: Verify positive inference evidence (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:16 |
-| T-317 | T-317: Review positive inference evidence (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:17 |
-| T-318 | T-318: Verify git fixture isolation (functional tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:26 |
-| T-319 | T-319: Review git fixture isolation (review-only tester) | 10 | tester | devin | in progress |  |  |  | 2026-11-12 16:27 |
+| T-316 | T-316: Verify positive inference evidence (functional tester) | 10 | tester | devin | done |  | aa8ac6d67953e12656f96803caa1a2ab26e32180 |  | 2026-11-12 17:18 |
+| T-317 | T-317: Review positive inference evidence (review-only tester) | 10 | tester | devin | done |  | aa8ac6d67953e12656f96803caa1a2ab26e32180 |  | 2026-11-12 16:34 |
+| T-318 | T-318: Verify git fixture isolation (functional tester) | 10 | tester | devin | done |  | eaf6b23e381f241e35570203cb47f971b288aa19 |  | 2026-11-12 17:18 |
+| T-319 | T-319: Review git fixture isolation (review-only tester) | 10 | tester | devin | done |  | eaf6b23e381f241e35570203cb47f971b288aa19 |  | 2026-11-12 17:18 |
