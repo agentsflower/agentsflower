@@ -55,7 +55,7 @@ class ModelProbeArgvTests(unittest.TestCase):
                         self.assertEqual(list(Path(cwd).iterdir()), [])
                         self.assertEqual(args, ["fake-cli"] + argv)
                         self.assertEqual(timeout, 17)
-                        return (4 if denied else 0), "never serialize probe output"
+                        return (4 if denied else 0), "ok; never serialize probe output"
 
                     with patch.dict(os.environ, {f"AGENTFLOW_{tool.upper()}_MODEL_PROBE": "on",
                                                  "AGENTFLOW_MODEL_PROBE_TIMEOUT": "17"}, clear=True), \
@@ -162,6 +162,123 @@ class ModelProbeArgvTests(unittest.TestCase):
         self.assertIsNone(run_task.probe_payload_error('{"error": null, "loggedIn": true}'))
         self.assertIsNone(run_task.probe_payload_error('{"type": "result", "is_error": false}'))
 
+    def test_probe_answer_missing_shapes(self):
+        p = run_task.MODEL_PROBE_PROMPT
+        self.assertEqual(run_task.probe_answer_missing("", p), "empty")
+        self.assertEqual(run_task.probe_answer_missing("   \n", p), "empty")
+        self.assertEqual(run_task.probe_answer_missing(p, p), "echo")
+        self.assertEqual(run_task.probe_answer_missing(f'run: devin -p "{p}" --permission-mode auto', p),
+                         "no-answer")
+        self.assertEqual(run_task.probe_answer_missing("the status is broken", p), "no-answer")
+        self.assertEqual(run_task.probe_answer_missing(
+            "Usage: devin [OPTIONS] COMMAND [ARGS]...\n  --help  Show this message and exit.", p), "help")
+        self.assertIsNone(run_task.probe_answer_missing("ok", p))
+        self.assertIsNone(run_task.probe_answer_missing("OK.", p))
+        self.assertIsNone(run_task.probe_answer_missing("assistant: Okay", p))
+        self.assertIsNone(run_task.probe_answer_missing(f"user: {p}\nassistant: ok", p))
+
+    def test_model_probe_needs_a_positive_answer_not_a_clean_exit(self):
+        """T-249: a clean exit is not inference evidence - empty output, a mirrored prompt, or
+        usage/help text refuse the launch; only output carrying the requested answer records ok.
+        The older failure classes (nonzero exit, error payload) classify exactly as before."""
+        rejects = {"empty": "",
+                   "echo": run_task.MODEL_PROBE_PROMPT,
+                   "echo-argv": f'-p "{run_task.MODEL_PROBE_PROMPT}" '
+                                "--respect-workspace-trust false --permission-mode auto",
+                   "help": "Usage: devin [OPTIONS] COMMAND [ARGS]...\n"
+                           "  --help  Show this message and exit.",
+                   "noise": "devin CLI 9.9.9 session started\n"}
+        accepts = ("ok", "OK.\n",
+                   '{"type": "result", "result": "ok"}',
+                   f"user: {run_task.MODEL_PROBE_PROMPT}\nassistant: ok")
+        for shape, out in rejects.items():
+            with self.subTest(shape=shape):
+                def fake_capture(args, timeout, cwd=None):
+                    return (0, "authenticated") if cwd is None else (0, out)
+                with patch.dict(os.environ, {"AGENTFLOW_DEVIN_MODEL_PROBE": "on"}, clear=True), \
+                        patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                        patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                        patch.object(run_task, "limit_until", return_value=None), \
+                        patch.object(run_task, "run_capture", side_effect=fake_capture):
+                    with self.assertRaises(run_task.LaunchError) as e:
+                        run_task.resource_check("devin", "test-model")
+                self.assertEqual(e.exception.kind, "denied")
+                self.assertIn("no positive answer", str(e.exception))
+        for out in accepts:
+            with self.subTest(out=out[:40]):
+                def fake_capture(args, timeout, cwd=None):
+                    return (0, "authenticated") if cwd is None else (0, out)
+                with patch.dict(os.environ, {"AGENTFLOW_DEVIN_MODEL_PROBE": "on"}, clear=True), \
+                        patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                        patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                        patch.object(run_task, "limit_until", return_value=None), \
+                        patch.object(run_task, "run_capture", side_effect=fake_capture):
+                    evidence = run_task.resource_check("devin", "test-model")["modelProbe"]
+                self.assertEqual(evidence["result"], "ok")
+        for code, out in ((3, "denied"), (0, '{"error": "quota"}')):
+            with self.subTest(code=code, out=out):
+                def fake_capture(args, timeout, cwd=None):
+                    return (0, "authenticated") if cwd is None else (code, out)
+                with patch.dict(os.environ, {"AGENTFLOW_DEVIN_MODEL_PROBE": "on"}, clear=True), \
+                        patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                        patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                        patch.object(run_task, "limit_until", return_value=None), \
+                        patch.object(run_task, "run_capture", side_effect=fake_capture):
+                    with self.assertRaises(run_task.LaunchError) as e:
+                        run_task.resource_check("devin", "test-model")
+                self.assertEqual(e.exception.kind, "denied")
+                self.assertNotIn("no positive answer", str(e.exception))
+
+    def test_account_probe_needs_positive_evidence_not_a_clean_exit(self):
+        """T-249 E-05: the account probe obeys the same positive-evidence rule - a silent,
+        self-echoing or help-text exit 0 is not access, for the built-in argv and an operator
+        override alike. The probe asks for no particular word, so any substantive output counts;
+        a nonzero exit or an error payload still classify exactly as before."""
+        usage = "Usage: devin [OPTIONS] COMMAND [ARGS]...\n  --help  Show this message and exit."
+        cases = [({"AGENTFLOW_DEVIN_MODEL_PROBE": "on"},
+                  {"empty": "", "echo": "auth status", "help": usage}),
+                 ({"AGENTFLOW_DEVIN_PROBE": "--check", "AGENTFLOW_DEVIN_MODEL_PROBE": "on"},
+                  {"empty": "", "echo": "--check", "help": usage})]
+        for env, rejects in cases:
+            for shape, out in rejects.items():
+                with self.subTest(shape=shape, env=env):
+                    def fake_capture(args, timeout, cwd=None):
+                        return 0, out
+                    with patch.dict(os.environ, env, clear=True), \
+                            patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                            patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                            patch.object(run_task, "limit_until", return_value=None), \
+                            patch.object(run_task, "run_capture", side_effect=fake_capture):
+                        with self.assertRaises(run_task.LaunchError) as e:
+                            run_task.resource_check("devin", "test-model")
+                    self.assertEqual(e.exception.kind, "denied")
+                    self.assertIn("no positive evidence", str(e.exception))
+                    self.assertNotIn("--check", str(e.exception))  # operator argv stays out of diagnostics
+        for out in ("authenticated", "Logged in (via Devin).\nUser: tester"):
+            with self.subTest(out=out[:30]):
+                def fake_capture(args, timeout, cwd=None):
+                    return (0, out) if cwd is None else (0, "ok")
+                with patch.dict(os.environ, {"AGENTFLOW_DEVIN_MODEL_PROBE": "on"}, clear=True), \
+                        patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                        patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                        patch.object(run_task, "limit_until", return_value=None), \
+                        patch.object(run_task, "run_capture", side_effect=fake_capture):
+                    evidence = run_task.resource_check("devin", "test-model")["modelProbe"]
+                self.assertEqual(evidence["result"], "ok")
+        for code, out in ((3, "denied"), (0, '{"error": "quota"}')):
+            with self.subTest(code=code):
+                def fake_capture(args, timeout, cwd=None):
+                    return (code, out) if cwd is None else (0, "ok")
+                with patch.dict(os.environ, {"AGENTFLOW_DEVIN_MODEL_PROBE": "on"}, clear=True), \
+                        patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                        patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                        patch.object(run_task, "limit_until", return_value=None), \
+                        patch.object(run_task, "run_capture", side_effect=fake_capture):
+                    with self.assertRaises(run_task.LaunchError) as e:
+                        run_task.resource_check("devin", "test-model")
+                self.assertEqual(e.exception.kind, "denied")
+                self.assertNotIn("no positive evidence", str(e.exception))
+
     def test_resource_check_kinds(self):
         """The scheduler's actionable classes: missing executable, hold, denial and unverifiable backend
         are distinct kinds; capacity waits come from the lease claim, not this check."""
@@ -255,9 +372,9 @@ class RunTaskTests(unittest.TestCase):
 
     def fake_devin(self, cmd, sh, probe="ok"):
         """A fake devin CLI; `probe` answers the built-in model check (argv[1] is its fixed prompt)."""
-        pc = {"ok": 'if "%~2"=="reply with the single word ok" exit /b 0\r\n',
+        pc = {"ok": 'if "%~2"=="reply with the single word ok" (echo ok & exit /b 0)\r\n',
               "deny": 'if "%~2"=="reply with the single word ok" exit /b 4\r\n'}.get(probe, "")
-        ps = {"ok": 'if [ "$2" = "reply with the single word ok" ]; then exit 0; fi\n',
+        ps = {"ok": 'if [ "$2" = "reply with the single word ok" ]; then echo ok; exit 0; fi\n',
               "deny": 'if [ "$2" = "reply with the single word ok" ]; then exit 4; fi\n'}.get(probe, "")
         self.env["AGENTFLOW_DEVIN"] = str(fake_tool(self.tmp.name, "fake-devin", pc + cmd, ps + sh))
 
@@ -472,7 +589,8 @@ class RunTaskTests(unittest.TestCase):
         """A corrupt or wrong-shaped tool-limits.json refuses the launch instead of reading as 'no limits'."""
         lim = self.flow / "tasks" / ".runtime" / "tool-limits.json"
         lim.parent.mkdir(exist_ok=True)
-        self.fake_devin("exit /b 0", "exit 0")
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         for bad in ("{ broken", "[]", "null", '{"devin": "not-an-object"}', '{"devin": {"until": 5}}'):
             with self.subTest(bad=bad):
                 lim.write_text(bad, encoding="utf-8")
@@ -525,8 +643,8 @@ class RunTaskTests(unittest.TestCase):
         body = (f'"{sys.executable}" -c "import subprocess,sys,time;'
                 f"c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(120)']);"
                 f"open({str(child)!r},'w').write(str(c.pid));time.sleep(120)\"")
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\n' + body + " %*",
-                        'if [ "$1" = "auth" ]; then exit 0; fi\n' + body + ' "$@"')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\n' + body + " %*",
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n' + body + ' "$@"')
         r = self.launch("T-001", "devin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         deadline = time.monotonic() + 30
@@ -554,10 +672,10 @@ class RunTaskTests(unittest.TestCase):
         """T-066 A-01/A-02: a managed worker and the tool it spawns run on headless consoles
         (CREATE_NO_WINDOW) - no window flash, taskbar button or focus theft. While the fake tool
         lives, MainWindowHandle of both recorded pids must be 0; stdin is DEVNULL so no prompt hangs."""
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\n'
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\n'
                         'set /p X=prompt: \r\necho stdin-read:%X%\r\n'
                         "ping -n 8 127.0.0.1 >nul\r\nexit /b 0",
-                        'if [ "$1" = "auth" ]; then exit 0; fi\n'
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n'
                         'read -t 0.1 X <&0 || true\necho "stdin-read:$X"\nsleep 6\nexit 0')
         r = self.launch("T-001", "devin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -661,8 +779,8 @@ class RunTaskTests(unittest.TestCase):
                 f'"{sys.executable}" -c "import subprocess,sys,time;'
                 f"c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(300)']);"
                 f"open({str(child)!r},'w').write(str(c.pid));time.sleep(300)\"")
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\n' + body + " %*",
-                        'if [ "$1" = "auth" ]; then exit 0; fi\necho EARLY-STREAMED\n' + body + ' "$@"')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\n' + body + " %*",
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\necho EARLY-STREAMED\n' + body + ' "$@"')
         r = self.launch("T-001", "devin", env={"AGENTFLOW_WORKER_TIMEOUT": "5"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         a = self.attempt()
@@ -711,8 +829,8 @@ class RunTaskTests(unittest.TestCase):
             p.wait()
 
     def test_launch_exit_code_and_limit_detection(self):
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\necho hit your usage limit. Try again at 3:30 PM.\r\nexit /b 1',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\necho "hit your usage limit"\nexit 1')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\necho hit your usage limit. Try again at 3:30 PM.\r\nexit /b 1',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\necho "hit your usage limit"\nexit 1')
         r = self.launch("T-001", "devin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         a = self.wait_state("error")
@@ -726,9 +844,9 @@ class RunTaskTests(unittest.TestCase):
     def test_successful_report_mentioning_quota_is_not_a_limit(self):
         """A worker that exits 0 while its report merely discusses quota/rate-limit test cases must not set
         limitHit - the tool stays usable."""
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\n'
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\n'
                         'echo covered rate limit and quota exhaustion cases, all green\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\n'
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n'
                         'echo "covered rate limit and quota exhaustion cases, all green"\nexit 0')
         r = self.launch("T-001", "devin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -739,19 +857,19 @@ class RunTaskTests(unittest.TestCase):
     def test_probe_timeouts_kill_the_probe_tree(self):
         """Both access and model probes are bounded by the launcher and their managed children die with them."""
         child = Path(self.tmp.name) / "probe-child.pid"
-        hang_cmd = ('if "%~1"=="auth" exit /b 0\r\n'
+        hang_cmd = ('if "%~1"=="auth" (echo ok & exit /b 0)\r\n'
                     f'"{sys.executable}" -c "import subprocess,sys,time;'
                     "c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(300)']);"
                     f"open({str(child)!r},'w').write(str(c.pid));time.sleep(300)\"")
-        hang_sh = ('if [ "$1" = "auth" ]; then exit 0; fi\n'
+        hang_sh = ('if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n'
                    f'"{sys.executable}" -c \'import subprocess,sys,time;'
                    'c=subprocess.Popen([sys.executable,"-c","import time;time.sleep(300)"]);'
                    f'open("{child}","w").write(str(c.pid));time.sleep(300)\'')
         # the account probe hangs with a live descendant
-        self.fake_devin('if "%~1"=="--hang" goto :hang\r\nif "%~1"=="auth" exit /b 0\r\nexit /b 0\r\n'
+        self.fake_devin('if "%~1"=="--hang" goto :hang\r\nif "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0\r\n'
                         ':hang\r\n' + hang_cmd.split("\r\n", 1)[1],
                         'if [ "$1" = "--hang" ]; then ' + hang_sh.split("\n", 1)[1] + '; fi\n'
-                        'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin", env={"AGENTFLOW_DEVIN_PROBE": "--hang",
                                              "AGENTFLOW_PROBE_TIMEOUT": "3"})
         self.assertNotEqual(r.returncode, 0)
@@ -772,7 +890,8 @@ class RunTaskTests(unittest.TestCase):
         self.assertFalse(self.rt_file.exists())
 
     def test_failed_handoff_keeps_a_recoverable_attempt(self):
-        self.fake_devin("exit /b 0", "exit 0")
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin",
                         env={"AGENTFLOW_WORKER_PYTHON": str(Path(self.tmp.name) / "no-such-python")})
         self.assertNotEqual(r.returncode, 0)
@@ -786,8 +905,8 @@ class RunTaskTests(unittest.TestCase):
 
     def test_endcheck_violation_then_recheck(self):
         copy = self.wt / ".agentflow" / "tasks" / "T-001-probe.md"
-        self.fake_devin(f'if "%~1"=="auth" exit /b 0\r\necho Outcome: completed>> "{copy}"\r\nexit /b 0',
-                        f'if [ "$1" = "auth" ]; then exit 0; fi\necho "Outcome: completed" >> "{copy}"\nexit 0')
+        self.fake_devin(f'if "%~1"=="auth" (echo ok & exit /b 0)\r\necho Outcome: completed>> "{copy}"\r\nexit /b 0',
+                        f'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\necho "Outcome: completed" >> "{copy}"\nexit 0')
         r = self.launch("T-001", "devin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         a = self.wait_state("error")
@@ -810,9 +929,9 @@ class RunTaskTests(unittest.TestCase):
         (self.wt / "src" / "a.txt").write_text("base\n", encoding="utf-8")
         test_endcheck.git(self.wt, "add", "src/a.txt")
         test_endcheck.git(self.wt, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\n'
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\n'
                         'echo changed>> "%CD%\\src\\a.txt"\r\necho new> "%CD%\\draft-note.txt"\r\nexit /b 2',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\n'
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n'
                         'echo changed >> "$PWD/src/a.txt"\necho new > "$PWD/draft-note.txt"\nexit 2')
         self.assertEqual(self.launch("T-001", "devin").returncode, 0)
         a = self.wait_state("error")
@@ -825,8 +944,8 @@ class RunTaskTests(unittest.TestCase):
         self.assertIn("draft-note.txt", repo["untracked"])
         self.assertFalse(a["recovery"]["hasResult"])
         # the successor sees the handover: on its record and inside the prompt it receives
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\necho args: %*\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\necho "args: $*"\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\necho args: %*\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\necho "args: $*"\nexit 0')
         self.assertEqual(self.launch("T-001", "devin").returncode, 0)
         a = self.wait_state("exited")
         self.assertIn("Recovery handover", a["handover"])
@@ -849,7 +968,8 @@ class RunTaskTests(unittest.TestCase):
         self.rt_file.write_text(json.dumps({"taskId": "T-001", "attempts": [att]}), encoding="utf-8")
         self.tool("ledger.py", "set", "T-001", "--status", "in progress")
         (self.wt / "draft.txt").write_text("kept\n", encoding="utf-8")
-        self.fake_devin("exit /b 0", "exit 0")
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         self.assertEqual(self.launch("T-001", "devin").returncode, 0)
         attempts = json.loads(self.rt_file.read_text(encoding="utf-8-sig"))["attempts"]
         self.assertEqual(len(attempts), 2)
@@ -868,8 +988,8 @@ class RunTaskTests(unittest.TestCase):
         spawn = ("import subprocess,sys;"
                  "c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(120)']);"
                  f"open({str(child)!r},'w').write(str(c.pid))")
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\n' + f'"{sys.executable}" -c "{spawn}"\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\n' + f'"{sys.executable}" -c "{spawn}"\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\n' + f'"{sys.executable}" -c "{spawn}"\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n' + f'"{sys.executable}" -c "{spawn}"\nexit 0')
         self.assertEqual(self.launch("T-001", "devin").returncode, 0)
         self.wait_state("exited")
         deadline = time.monotonic() + 10
@@ -894,8 +1014,8 @@ class RunTaskTests(unittest.TestCase):
     def test_resume_sha_keeps_drafts_bad_sha_refuses_and_start_fresh_resets(self):
         """`Resume: <sha>` continues the preserved worktree (the commit must be an ancestor - drafts are
         never silently discarded); `Resume: start fresh` resets and cleans only this worktree."""
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\necho draft> "%CD%\\draft.txt"\r\nexit /b 2',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\necho draft > "$PWD/draft.txt"\nexit 2')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\necho draft> "%CD%\\draft.txt"\r\nexit /b 2',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\necho draft > "$PWD/draft.txt"\nexit 2')
         self.assertEqual(self.launch("T-001", "devin").returncode, 0)
         self.wait_state("error")
         task = self.flow / "tasks" / "T-001-probe.md"
@@ -947,7 +1067,8 @@ class RunTaskTests(unittest.TestCase):
         lim.parent.mkdir(exist_ok=True)
         until = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
         rec = {"until": until, "reason": "test", "at": until}
-        self.fake_devin("exit /b 0", "exit 0")
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         lim.write_text(json.dumps({"devin:dg": rec}), encoding="utf-8")
         r = self.launch("T-001", "devin")
         self.assertNotEqual(r.returncode, 0)
@@ -974,7 +1095,8 @@ class RunTaskTests(unittest.TestCase):
         lim = self.flow / "tasks" / ".runtime" / "tool-limits.json"
         lim.parent.mkdir(exist_ok=True)
         until = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
-        self.fake_devin("exit /b 0", "exit 0")
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         lim.write_text(json.dumps({"devin": {"until": until, "reason": "test", "at": until}}),
                        encoding="utf-8")
         r = self.launch("T-001", "devin")
@@ -992,8 +1114,11 @@ class RunTaskTests(unittest.TestCase):
         self.assertIn("ready", self.tool("ledger.py", "show", "T-001").stdout)
 
     def test_unsupported_or_failing_access_probe_blocks_unattended_launch(self):
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nif "%~1"=="--probe-fail" exit /b 3\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\nif [ "$1" = "--probe-fail" ]; then exit 3; fi\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nif "%~1"=="--probe-fail" exit /b 3\r\n'
+                        'if "%~1"=="--probe-ok" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n'
+                        'if [ "$1" = "--probe-fail" ]; then exit 3; fi\n'
+                        'if [ "$1" = "--probe-ok" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin", env={"AGENTFLOW_DEVIN_PROBE": "off"})
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("no supported model-access check", r.stdout + r.stderr)
@@ -1015,8 +1140,8 @@ class RunTaskTests(unittest.TestCase):
         """An unattended launch proves the selected model can run inference (an explicit opt-in, bounded check):
         account access alone is not entitlement, custom probe modes fail closed, auth success with the model
         denied fails closed."""
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         env = dict(self.env)
         env.pop("AGENTFLOW_DEVIN_MODEL_PROBE", None)  # no opt-in: fail closed, never a surprise paid call
         r = subprocess.run([sys.executable, str(self.flow / "tools" / "run_task.py"), "T-001", "devin"],
@@ -1034,16 +1159,16 @@ class RunTaskTests(unittest.TestCase):
             self.assertIn("accepts only `on`", r.stdout + r.stderr, bad)
             self.assertFalse(self.rt_file.exists(), bad)
         # account access succeeds but inference with the selected model is denied
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0', probe="deny")
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0', probe="deny")
         r = self.launch("T-001", "devin")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("inference with the selected model", r.stdout + r.stderr)
         self.assertFalse(self.rt_file.exists())
         # `on` opts into the built-in bounded check; the task's concrete model is appended with the tool's flag
         # and recorded with source, time and outcome
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         task = self.flow / "tasks" / "T-001-probe.md"
         task.write_text(task.read_text(encoding="utf-8").replace("Tool: devin", "Tool: devin\nModel: test-model-9"),
                         encoding="utf-8")
@@ -1061,9 +1186,9 @@ class RunTaskTests(unittest.TestCase):
         secret takes; probe output is never recorded; no env handover file is written (dummy secrets only)."""
         secrets = ["DUMMY-TOKEN-VALUE-0123456789abcdef", "hunter2", "--config hunter2"]
         self.fake_devin('if "%~1"=="--token" exit /b 2\r\nif "%~1"=="hunter2" exit /b 2\r\n'
-                        'if "%~1"=="--config" exit /b 2\r\nif "%~1"=="auth" exit /b 0\r\nexit /b 0',
+                        'if "%~1"=="--config" exit /b 2\r\nif "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
                         'for a in "$@"; do case "$a" in --token|hunter2|--config) exit 2;; esac; done\n'
-                        'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         for probe in (f"--token {secrets[0]}", secrets[1], secrets[2]):
             r = self.launch("T-001", "devin", env={"AGENTFLOW_DEVIN_PROBE": probe})
             self.assertNotEqual(r.returncode, 0, probe)
@@ -1077,8 +1202,10 @@ class RunTaskTests(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertNotIn(secrets[0], r.stdout + r.stderr)
         # a succeeding secret-bearing account probe leaves only a hash in the recorded evidence
-        self.fake_devin('if "%~1"=="--token" exit /b 0\r\nif "%~1"=="auth" exit /b 0\r\nexit /b 0',
-                        'if [ "$1" = "--token" ]; then exit 0; fi\nif [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+        self.fake_devin('if "%~1"=="--token" (echo ok & exit /b 0)\r\n'
+                        'if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "--token" ]; then echo ok; exit 0; fi\n'
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin",
                         env={"AGENTFLOW_DEVIN_PROBE": f"--token {secrets[0]}",
                              "AGENTFLOW_DEVIN_ARGS": f"--flag {secrets[1]}"})
@@ -1103,7 +1230,8 @@ class RunTaskTests(unittest.TestCase):
         lim.parent.mkdir(exist_ok=True)
         until = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
         lim.write_text(json.dumps({"devin": {"until": until, "reason": "test", "at": until}}), encoding="utf-8")
-        self.fake_devin("exit /b 0", "exit 0")
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("limited until", r.stdout + r.stderr)
@@ -1122,8 +1250,8 @@ class RunTaskTests(unittest.TestCase):
             subprocess.run([sys.executable, str(helper), "release", token], env=env, check=True)
 
     def test_dispatch_grant_becomes_the_worker_lease(self):
-        self.fake_devin(f'if "%~1"=="auth" exit /b 0\r\n"{sys.executable}" -c "import time;time.sleep(1)"\r\nexit /b 0',
-                        f'if [ "$1" = "auth" ]; then exit 0; fi\n"{sys.executable}" -c "import time;time.sleep(1)"\nexit 0')
+        self.fake_devin(f'if "%~1"=="auth" (echo ok & exit /b 0)\r\n"{sys.executable}" -c "import time;time.sleep(1)"\r\nexit /b 0',
+                        f'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n"{sys.executable}" -c "import time;time.sleep(1)"\nexit 0')
         env = {**self.env, "AGENTFLOW_SHARED_DISPATCHER": "active", "PYTHONPATH": str(self.flow / "tools")}
         setup = ("import dispatch; from pathlib import Path; "
                  f"p=Path({json.dumps(str(self.root))}); dispatch.register(p, [('T-001','devin')]); "
@@ -1144,7 +1272,8 @@ class RunTaskTests(unittest.TestCase):
                         env={"AGENTFLOW_DEVIN": "unused"})
         self.assertNotEqual(r.returncode, 0)
         # the executable check fires before the grant exchange: give a real fake to reach the grant
-        self.fake_devin("exit /b 0", "exit 0")
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin", "--dispatch-grant", "not-a-real-grant")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("grant", r.stdout + r.stderr)
@@ -1218,12 +1347,12 @@ Routing exception: disposable test fixture
         task.write_text(task.read_text(encoding="utf-8").replace(
             "Tool: devin", "Tool: devin\nModel: test-model-x, effort=high"), encoding="utf-8")
         self.fake_devin('if "%~1"=="--version" (echo fake-devin 9.9.9 & exit /b 0)\r\n'
-                        'if "%~1"=="auth" exit /b 0\r\n'
+                        'if "%~1"=="auth" (echo ok & exit /b 0)\r\n'
                         'echo model: test-model-x\r\n'
                         'echo reasoning effort: high\r\n'
                         'echo attempt-marker %AGENTFLOW_ATTEMPT%\r\n',
                         'if [ "$1" = "--version" ]; then echo fake-devin 9.9.9; exit 0; fi\n'
-                        'if [ "$1" = "auth" ]; then exit 0; fi\n'
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n'
                         'echo "model: test-model-x"\n'
                         'echo "reasoning effort: high"\n'
                         'echo "attempt-marker $AGENTFLOW_ATTEMPT"\n')
@@ -1247,10 +1376,10 @@ Routing exception: disposable test fixture
     def test_attempt_identity_is_unknown_when_the_tool_reports_nothing(self):
         """Unavailable runtime identity is 'unknown', never guessed; a missing Model line stays null."""
         self.fake_devin('if "%~1"=="--version" exit /b 7\r\n'
-                        'if "%~1"=="auth" exit /b 0\r\n'
+                        'if "%~1"=="auth" (echo ok & exit /b 0)\r\n'
                         'exit /b 0\r\n',
                         'if [ "$1" = "--version" ]; then exit 7; fi\n'
-                        'if [ "$1" = "auth" ]; then exit 0; fi\n'
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n'
                         'exit 0\n')
         r = self.launch("T-001", "devin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -1420,8 +1549,8 @@ class RoutingAdmissionTests(unittest.TestCase):
         self.fail(f"attempt did not reach '{want}': {self.attempt()}")
 
     def fake_devin(self, cmd, sh, probe="ok"):
-        pc = {"ok": 'if "%~2"=="reply with the single word ok" exit /b 0\r\n'}.get(probe, "")
-        ps = {"ok": 'if [ "$2" = "reply with the single word ok" ]; then exit 0; fi\n'}.get(probe, "")
+        pc = {"ok": 'if "%~2"=="reply with the single word ok" (echo ok & exit /b 0)\r\n'}.get(probe, "")
+        ps = {"ok": 'if [ "$2" = "reply with the single word ok" ]; then echo ok; exit 0; fi\n'}.get(probe, "")
         self.env["AGENTFLOW_DEVIN"] = str(fake_tool(self.tmp.name, "fake-devin", pc + cmd, ps + sh))
 
     def strip_exception(self):
@@ -1483,7 +1612,7 @@ class RoutingAdmissionTests(unittest.TestCase):
             self.assertIn("below the recorded requirement", r.stdout + r.stderr)
         self.assertFalse(self.rt_file.exists())      # nothing spawned, nothing leased
         # an adequate retry passes the same gate and records the admission
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0', 'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0', 'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin", env={"AGENTFLOW_DEVIN_ARGS": "--model swe-2-high"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.wait_state("exited")
@@ -1497,7 +1626,7 @@ class RoutingAdmissionTests(unittest.TestCase):
                                   .replace("Tool: devin", "Tool: devin\nModel: swe-2-high"),
                                   encoding="utf-8")
         self.record()
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0', 'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0', 'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         a = self.wait_state("exited")
@@ -1525,8 +1654,12 @@ class RoutingAdmissionTests(unittest.TestCase):
                            "quota_group": "codex"}}}), encoding="utf-8")
         self.record(selected={"option": "codex-sol", "tool": "codex",
                               "model": "gpt-6.1-sol", "effort": "high"})
-        self.env["AGENTFLOW_CODEX"] = str(fake_tool(self.tmp.name, "fake-codex",
-                                                  "exit /b 0", "exit 0"))
+        self.env["AGENTFLOW_CODEX"] = str(fake_tool(
+            self.tmp.name, "fake-codex",
+            'if "%~1"=="login" (echo ok & exit /b 0)\r\n'
+            'if "%~5"=="reply with the single word ok" (echo ok & exit /b 0)\r\nexit /b 0',
+            'if [ "$1" = "login" ]; then echo ok; exit 0; fi\n'
+            'if [ "$5" = "reply with the single word ok" ]; then echo ok; exit 0; fi\nexit 0'))
         self.env["AGENTFLOW_CODEX_MODEL_PROBE"] = "on"
 
     def test_codex_config_alias_effort_downgrade_is_refused(self):
@@ -1607,8 +1740,8 @@ class RoutingAdmissionTests(unittest.TestCase):
                                   .replace("Tool: devin", "Tool: devin\nModel: swe-2-high"),
                                   encoding="utf-8")
         self.record()
-        self.fake_devin('if "%~1"=="auth" exit /b 0\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then exit 0; fi\nexit 0')
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
         r = self.launch("T-001", "devin", env={"AGENTFLOW_DEVIN_ARGS":
                                              "--config model=swe-2-medium "
                                              "--config model_reasoning_effort=low"})

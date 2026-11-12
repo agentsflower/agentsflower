@@ -107,10 +107,16 @@ class LauncherLifecycleTests(unittest.TestCase):
     def test_process_start_failure_keeps_recoverable_attempt(self):
         if os.name == "nt":
             fake = Path(self.tmp.name) / "fake-worker.cmd"
-            fake.write_text("@echo off\nexit /b 0\n")  # the spawn itself fails, not the tool
+            fake.write_text("@echo off\n"
+                            'if "%~1"=="auth" (echo ok & exit /b 0)\n'
+                            'if "%~2"=="reply with the single word ok" (echo ok & exit /b 0)\n'
+                            "exit /b 0\n")  # the spawn itself fails, not the tool
         else:
             fake = Path(self.tmp.name) / "fake-worker.sh"
-            fake.write_text("#!/bin/sh\nexit 0\n")
+            fake.write_text("#!/bin/sh\n"
+                            'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n'
+                            'if [ "$2" = "reply with the single word ok" ]; then echo ok; exit 0; fi\n'
+                            "exit 0\n")
             fake.chmod(0o755)
         env = dict(self.env, AGENTFLOW_DEVIN=str(fake),
                    AGENTFLOW_WORKER_PYTHON=str(Path(self.tmp.name) / "no-such-python"))
@@ -124,7 +130,9 @@ class LauncherLifecycleTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt" and shutil.which("pwsh"), "Windows PowerShell required")
     def test_tick_launch_uses_launcher_transition_without_model(self):
         fake = Path(self.tmp.name) / "fake-worker.cmd"
-        fake.write_text(f'@echo off\n"{sys.executable}" -c "import time; time.sleep(1)"\nexit /b 0\n')
+        fake.write_text('@echo off\nif "%~1"=="auth" (echo ok & exit /b 0)\n'
+                        'if "%~2"=="reply with the single word ok" (echo ok & exit /b 0)\n'
+                        f'"{sys.executable}" -c "import time; time.sleep(1)"\nexit /b 0\n')
         self.env["AGENTFLOW_DEVIN"] = str(fake)
         script = "import tick; ok, detail = tick.do_launch('T-001', 'devin'); print(detail); raise SystemExit(0 if ok else 1)"
         self.env["PYTHONPATH"] = str(self.flow / "tools")
@@ -150,7 +158,9 @@ class LauncherLifecycleTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt" and shutil.which("pwsh"), "Windows PowerShell required")
     def test_dispatch_grant_becomes_worker_lease(self):
         fake = Path(self.tmp.name) / "fake-worker.cmd"
-        fake.write_text(f'@echo off\n"{sys.executable}" -c "import time; time.sleep(1)"\nexit /b 0\n')
+        fake.write_text('@echo off\nif "%~1"=="auth" (echo ok & exit /b 0)\n'
+                        'if "%~2"=="reply with the single word ok" (echo ok & exit /b 0)\n'
+                        f'"{sys.executable}" -c "import time; time.sleep(1)"\nexit /b 0\n')
         self.env["AGENTFLOW_DEVIN"] = str(fake)
         self.env["AGENTFLOW_SHARED_DISPATCHER"] = "active"
         self.env["PYTHONPATH"] = str(self.flow / "tools")
