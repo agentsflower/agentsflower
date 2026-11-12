@@ -157,6 +157,8 @@
             <div class="stage-filter-group" id="stageFilters">
               <button class="pill-btn active" data-stage="all">All Stages</button>
             </div>
+
+            <input type="search" class="board-search" id="taskBoardSearch" placeholder="Filter tasks by id, title, role or tool..." aria-label="Filter task board">
           </div>
 
           <!-- Kanban Columns Grid -->
@@ -239,6 +241,7 @@
                     <button type="button" class="model-pill" id="chatModelPill" title="Chat model selector">Devin swe-2-high <span class="model-caret">&#8963;</span></button>
                     <div class="model-dropdown" id="chatModelDropdown" role="menu"></div>
                   </div>
+                  <button type="button" class="btn-synthesize" id="btnSynthesizePool" title="Synthesize atomic task contracts from discussion">✨ Synthesize Tasks from Discussion</button>
                   <span class="platform-status-pill status-badge" id="chatPlatformStatus" hidden></span>
                   <span class="composer-spacer"></span>
                   <button type="button" class="chat-send" id="btnChatSend" title="Send message">
