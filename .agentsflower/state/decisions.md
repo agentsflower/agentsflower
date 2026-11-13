@@ -849,3 +849,24 @@ artifact, so T-303's merge lacked a true independent review; T-326 now
 re-reviews eaf6b23 post-merge (branch ref restored at the artifact commit,
 required by tester preflight). Lesson recorded: verify Goal/Verifies SHA
 consistency at generation; commit canonical Results promptly.
+
+### 2026-11-13 — Watchdog managed-descendant kill defect blocks Stage 10 checks
+
+- `test_worker_watchdog.WorkerWatchdogTests.test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease`
+  fails intermittently on this Windows host: a worker-spawned descendant survives `kill_tree` despite
+  taskkill /T, the identity-verified member sweep and `_job_terminate`. Reproduced by T-279's worker at
+  base `cdd0683` in a pristine archive (3x), by the Orchestrator on live `main`, and inside T-269's
+  accept integrated-check (halted the queue at 19:51 local). The same suite passed it in T-269's verify
+  at 16:29Z — intermittent, likely load/timing-sensitive.
+- T-279 (docs sweep) honestly reported the failure as a pre-existing host defect outside its Allowed
+  files rather than claiming a false pass; its artifact `651e6f4` awaits acceptance once the suite is
+  honest again.
+- T-349 registered as the critical-path unblock leaf (files: run_task.py / test_worker_watchdog.py).
+  Jev assessed Hard 1.99 at effort>=ultra — no catalogue option meets ultra — so T-349 was decomposed:
+  T-350 (diagnose which of the three candidate mechanisms fires; evidence-only, no source diff) and
+  T-351 (fix per the diagnosis). Both are the second consecutive case (after T-303's fixture isolation)
+  where a host/environment defect gates the entire accept pipeline.
+- Decomposition policy applied to remaining Hard units: T-234 -> T-337+T-338 (T-338 irreducible 1.98
+  -> swe-2-max); T-238 -> T-339+T-340 -> T-339+(T-341+T-342); T-263 -> T-343+T-344 -> T-343+(T-347+T-348);
+  T-265 -> T-345+T-346. All leaves Jev-assessed and confirmed (swe-2-max only where required effort
+  >=max: T-338, T-348, T-351).

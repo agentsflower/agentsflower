@@ -218,11 +218,11 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-231 | Audit residual agentflow occurrences and classify migration candidates | 10 | developer | devin | cancelled |  |  | Stale record reconciled: attempt 1 recorded running on dead pid 20840 with no log and clean worktree - worker never produced output; superseded by Stage-10 pool F22c leaf which reuses its contract/taxonomy materials; worktree preserved at worktrees/t-231-audit-agentflow-occurrences | 2026-11-12 14:26 |
 | T-232 | Refuse conflicting task-pool IDs | 10 | developer | devin | done |  | 0bc6a02353746317f2c964fe6f0303477ea104b2 | Jev high swe-2-high | 2026-11-12 21:30 |
 | T-233 | Idempotent task-pool registration | 10 | developer | devin | in progress |  |  | F01b studio.py register_task_pool; depends T-232 | 2026-11-12 21:31 |
-| T-234 | Task-pool batch consistency | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group + dep T-232 | 2026-11-12 16:25 |
+| T-234 | Task-pool batch consistency | 10 | developer | devin | blocked |  |  | Jev Hard 1.98 - decomposed into T-337 (atomicity+intra-batch dup) + T-338 (ID-mint serialization) per hard-unit rule; children cover all B-01..B-05 criteria | 2026-11-13 16:23 |
 | T-235 | Executable Checks for API-created tasks | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group | 2026-11-12 16:25 |
 | T-236 | Effort passthrough to launch | 10 | developer | devin | blocked |  |  | F02b studio.py + gate.py parse_model; depends T-235 | 2026-11-12 14:28 |
 | T-237 | Preserve partial state on migration | 10 | developer | devin | done |  | b489378d97f8a19699965fe9d69990409f2e0f9e | unblocked: T-303 merged 7e6d368; artifact b489378 verified by T-308/T-309 | 2026-11-12 20:35 |
-| T-238 | Re-run interrupted migration | 10 | developer | devin | blocked |  |  | F03b install.py; depends T-237 | 2026-11-12 14:28 |
+| T-238 | Re-run interrupted migration | 10 | developer | devin | blocked |  |  | Decomposed: Jev Hard 1.75 -> children T-339 + T-340 (steps 1-2 vs 3-4 of the same merge path) | 2026-11-13 16:25 |
 | T-239 | MCP preflight before any write | 10 | developer | devin | ready |  |  | test_install.py scope held by running T-303 (then T-237 merge); waits for merge | 2026-11-12 23:56 |
 | T-240 | Recoverable install on write error | 10 | developer | devin | blocked |  |  | F04b install.py; depends T-239 | 2026-11-12 14:28 |
 | T-241 | Foreign staged files excluded | 10 | developer | devin | in progress |  |  | F05a install.py | 2026-11-12 21:32 |
@@ -247,12 +247,12 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-260 | Graft analysis status | 10 | developer | devin | blocked |  |  | F12c graft.py+studio.py; depends T-259 | 2026-11-12 14:28 |
 | T-261 | Studio actions reachable | 10 | developer | devin | blocked |  |  | attempt2 required: T-320 functional re-verify FAIL on 39f9afab - artifact has no committed dead-control regression coverage (mutations kept suite green). Contract amended: +test_studio.py scope, A-05 binding existence, A-06 mutation evidence. Launch blocked on T-233 merge (file lock). | 2026-11-12 23:53 |
 | T-262 | Orphaned DOM bindings | 10 | developer | devin | blocked |  |  | F13b studio/studio.js; depends T-261 | 2026-11-12 14:28 |
-| T-263 | Studio HTTP responsiveness | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group | 2026-11-12 16:25 |
+| T-263 | Studio HTTP responsiveness | 10 | developer | devin | blocked |  |  | Decomposed: Jev Hard 1.80 -> children T-343 (concurrent switch) + T-344 (read safety) | 2026-11-13 16:28 |
 | T-264 | Serialized Studio writes | 10 | developer | devin | blocked |  |  | F14b studio.py; depends T-263 | 2026-11-12 14:28 |
-| T-265 | Origin and Host enforcement | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group | 2026-11-12 16:25 |
+| T-265 | Origin and Host enforcement | 10 | developer | devin | blocked |  |  | Decomposed: Jev Hard 1.77 -> children T-345 (Origin) + T-346 (Host+CORS) | 2026-11-13 16:28 |
 | T-266 | Selected-project bounds | 10 | developer | devin | blocked |  |  | F15b studio.py StudioHandler; depends T-265 | 2026-11-12 14:28 |
 | T-267 | No arbitrary pricing | 10 | developer | devin | done |  | af330ae0d41de2d2b7c4fba8a4bf20cddd091a9e | F16a; Jev medium 0.57 swe-2-high confirmed | 2026-11-12 22:56 |
-| T-268 | Estimates vs measured spend | 10 | developer | devin | blocked |  |  | F16b studio.py+dashboard/build.py; depends T-267 | 2026-11-12 14:28 |
+| T-268 | Estimates vs measured spend | 10 | developer | devin | blocked |  |  | F16b studio.py+dashboard/build.py; depends T-267 | 2026-11-13 16:30 |
 | T-269 | Complete dashboard snapshot | 10 | developer | devin | in progress |  |  | attempt2: restore() coverage + stale path, resume 8bd023b | 2026-11-12 15:29 |
 | T-270 | Safe snapshot restore | 10 | developer | devin | blocked |  |  | F17b dashboard/snapshot.py; depends T-269 | 2026-11-12 14:28 |
 | T-271 | MV3 CSP token rules | 10 | developer | devin | in progress |  |  | attempt2: R-05 directive-chain fix, resume 6dceb97, Jev med 0.76 | 2026-11-12 15:18 |
@@ -262,7 +262,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-275 | Review the landed SHA | 10 | developer | devin | in progress |  |  | F21a; Jev medium 0.57 swe-2-high, complexity 1.43 confirmed | 2026-11-12 14:43 |
 | T-276 | Final-release verification | 10 | developer | devin | blocked |  |  | F21b review contracts+release-validation; depends T-275 | 2026-11-12 14:28 |
 | T-277 | Version and MCP doc accuracy | 10 | developer | devin | in progress |  |  | GUIDE.ru.md overlaps open T-242 scope; waits for its merge | 2026-11-12 23:58 |
-| T-279 | Active legacy references | 10 | developer | devin | in progress |  |  | F22c; assessed medium 0.52; deferred: overlaps running T-267 docs scope; launch after T-267 lands | 2026-11-13 11:52 |
+| T-279 | Active legacy references | 10 | developer | devin | in progress |  |  | F22c; assessed medium 0.52; deferred: overlaps running T-267 docs scope; launch after T-267 lands | 2026-11-13 16:22 |
 | T-280 | Confirmed dead code removal | 10 | developer | devin | blocked |  |  | F23a local_adapter+failover+UI | 2026-11-12 14:28 |
 | T-281 | Stage-9 exception closed | 10 | developer | devin | blocked |  |  | F23b runtime+project-rules; late in pool | 2026-11-12 14:28 |
 | T-282 | Completed-artifact cleanup | 10 | developer | devin | blocked |  |  | F23c worktree+runtime inventory; near end | 2026-11-12 14:28 |
@@ -320,3 +320,18 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-334 | Review active legacy references (review-only tester) | 10 | tester | devin | done |  | 2bd6ea6a447a3f07182434f0427519fc711f2790 | review-only for T-279 2bd6ea6 | 2026-11-13 00:39 |
 | T-335 | Verify argument quoting (functional tester) | 10 | tester | devin | done |  | 48d91401757fb7ed9215741aa614529b9cc63fe7 | exact-SHA tester for T-252 48d9140 | 2026-11-13 11:52 |
 | T-336 | Review argument quoting (review-only tester) | 10 | tester | devin | done |  | 48d91401757fb7ed9215741aa614529b9cc63fe7 | review-only for T-252 48d9140 | 2026-11-13 00:54 |
+| T-337 | Pool registration write atomicity | 10 | developer | devin | blocked | T-232 |  | F01c part1 decomposed from T-234 (Jev Hard 1.98); serializes studio.py after T-233 merge | 2026-11-13 16:24 |
+| T-338 | Pool ID allocation serialization | 10 | developer | devin | blocked | T-337 |  | Files: studio.py / test_studio.py. Decomposed leaf of T-234. Jev Hard 1.98 irreducible -> swe-2-max confirmed. | 2026-11-13 16:29 |
+| T-339 | Migration retry-safety: rename + merge loop (F03b, decomposed from T-238) | 10 | developer | devin | blocked | T-241,T-238 |  | Files: .agentsflower/tools/install.py / .agentsflower/tests/test_install.py. Jev medium 0.76 (cx 1.43), swe-2-high confirmed. | 2026-11-13 16:25 |
+| T-340 | Migration retry-safety: _merge_protected + leftover (F03b, decomposed from T-238) | 10 | developer | devin | blocked | T-339,T-238 |  | Decomposed further: Jev Hard 1.92 -> leaves T-341 (_merge_protected) + T-342 (rmdir/leftover) | 2026-11-13 16:26 |
+| T-341 | Migration retry-safety: _merge_protected (F03b, decomposed T-238->T-340) | 10 | developer | devin | blocked | T-339,T-238 |  | Files: install.py / test_install.py. Leaf of T-238->T-340. Jev 1.78 pinned, swe-2-high confirmed. | 2026-11-13 16:29 |
+| T-342 | Migration retry-safety: rmdir/leftover (F03b, decomposed T-238->T-340) | 10 | developer | devin | blocked | T-339,T-238 |  | Files: install.py / test_install.py. Leaf of T-238->T-340. Jev 1.59 pinned, swe-2-high confirmed. | 2026-11-13 16:29 |
+| T-343 | Studio concurrent server switch (F14a, decomposed from T-263) | 10 | developer | devin | blocked | T-337,T-263 |  | Files: studio.py / test_studio.py. Decomposed leaf; serializes on studio chain. | 2026-11-13 16:29 |
+| T-344 | Studio read safety under concurrency (F14a, decomposed from T-263) | 10 | developer | devin | blocked | T-343,T-263 |  | Decomposed: Jev still Hard 1.83 pinned -> leaves T-347 (_capacity_probe_cache) + T-348 (_platform_probe_cache + residual audit) | 2026-11-13 16:29 |
+| T-345 | Studio Origin enforcement (F15a, decomposed from T-265) | 10 | developer | devin | blocked | T-344,T-265 |  | Files: studio.py / test_studio.py. Decomposed leaf. | 2026-11-13 16:29 |
+| T-346 | Studio Host enforcement + CORS tightening (F15a, decomposed from T-265) | 10 | developer | devin | blocked | T-345,T-265 |  | Files: studio.py / test_studio.py. Leaf of T-265. Jev 1.55 borderline, pinned mechanism, swe-2-high confirmed. | 2026-11-13 16:29 |
+| T-347 | _capacity_probe_cache read safety (F14a leaf, decomposed from T-344) | 10 | developer | devin | blocked | T-343,T-344 |  | Files: studio.py / test_studio.py. Per-cache leaf. | 2026-11-13 16:29 |
+| T-348 | _platform_probe_cache + residual globals read safety (F14a leaf, decomposed from T-344) | 10 | developer | devin | blocked | T-343,T-344,T-347 |  | Files: studio.py / test_studio.py. Leaf of T-344. Jev 1.97 (audit clause) -> swe-2-max confirmed. | 2026-11-13 16:29 |
+| T-349 | Watchdog managed-descendant kill (unblock leaf) | 10 | developer | devin | blocked |  |  | Decomposed: Jev 1.99/ultra (no option) -> T-350 (diagnose) + T-351 (fix) | 2026-11-13 16:44 |
+| T-350 | Watchdog descendant-kill diagnosis (leaf of T-349) | 10 | developer | devin | blocked |  |  | Files: .runtime evidence only. Jev low (0.22) after reframe; orchestrator decision: swe-2-high (bounded diagnosis, no source diff). Serializes ahead of watchdog fix chain. | 2026-11-13 16:45 |
+| T-351 | Watchdog managed-descendant kill fix (leaf of T-349) | 10 | developer | devin | blocked | T-350 |  | Files: run_task.py / test_worker_watchdog.py. Jev 1.87/low; orchestrator decision: swe-2-max (critical-path Windows kill fix). Serializes ahead of T-248/T-253/T-257/T-273/T-274. | 2026-11-13 16:45 |
