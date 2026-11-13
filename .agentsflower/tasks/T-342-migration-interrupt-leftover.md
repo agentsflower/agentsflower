@@ -6,7 +6,7 @@ Model: swe-2-high
 Backup Tool: agy
 Backup Model: gemini-3.8-flash-high
 Stage: 10
-Depends on: T-339, T-238
+Depends on: T-341
 Independent check: tester
 Branch: t-342-migration-interrupt-leftover
 Worktree: E:/Projects/AgentFlow/worktrees/t-342-migration-interrupt-leftover

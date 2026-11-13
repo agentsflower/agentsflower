@@ -6,7 +6,7 @@ Model: swe-2-high
 Backup Tool: agy
 Backup Model: gemini-3.8-flash-high
 Stage: 10
-Depends on: T-345, T-265
+Depends on: T-345
 Independent check: tester
 Branch: t-346-studio-host-cors
 Worktree: E:/Projects/AgentFlow/worktrees/t-346-studio-host-cors

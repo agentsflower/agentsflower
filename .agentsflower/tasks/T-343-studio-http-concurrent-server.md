@@ -6,7 +6,7 @@ Model: swe-2-high
 Backup Tool: agy
 Backup Model: gemini-3.8-flash-high
 Stage: 10
-Depends on: T-337, T-263
+Depends on: T-337
 Independent check: tester
 Branch: t-343-studio-concurrent-server
 Worktree: E:/Projects/AgentFlow/worktrees/t-343-studio-concurrent-server

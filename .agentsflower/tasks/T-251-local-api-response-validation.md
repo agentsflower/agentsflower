@@ -2,7 +2,9 @@
 
 Role: developer
 Tool: devin
-Model: swe-2-high, effort=high
+Model: swe-2-high
+Backup Tool: agy
+Backup Model: gemini-3.8-flash-high
 Stage: 10
 Depends on: T-249
 Independent check: tester

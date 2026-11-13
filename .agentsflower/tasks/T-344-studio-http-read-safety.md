@@ -4,7 +4,7 @@ Role: developer
 Tool: devin
 Model: swe-2-high, effort=high
 Stage: 10
-Depends on: T-343, T-263
+Depends on: T-343
 Independent check: tester
 Branch: t-344-studio-read-safety
 Worktree: E:/Projects/AgentFlow/worktrees/t-344-studio-read-safety

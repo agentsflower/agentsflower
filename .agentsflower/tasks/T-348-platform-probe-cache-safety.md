@@ -4,7 +4,7 @@ Role: developer
 Tool: devin
 Model: swe-2-max
 Stage: 10
-Depends on: T-343, T-344, T-347
+Depends on: T-347
 Independent check: tester
 Branch: t-348-platform-cache-safety
 Worktree: E:/Projects/AgentFlow/worktrees/t-348-platform-cache-safety

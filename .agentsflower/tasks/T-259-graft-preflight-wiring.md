@@ -2,7 +2,9 @@
 
 Role: developer
 Tool: devin
-Model: swe-2-high, effort=high
+Model: swe-2-high
+Backup Tool: agy
+Backup Model: gemini-3.8-flash-high
 Stage: 10
 Depends on: T-258
 Independent check: tester
@@ -17,12 +19,14 @@ Resume: none
 ## Read first
 
 - `.agentsflower/tools/gate.py` (`graft_blast_radius`, `preflight`, `main`)
-- `.agentsflower/tests/test_gate.py`
+- `.agentsflower/tests/test_done_gate.py`
+- `.agentsflower/tests/test_graft.py`
 
 ## Allowed files
 
 - `.agentsflower/tools/gate.py`
-- `.agentsflower/tests/test_gate.py`
+- `.agentsflower/tests/test_done_gate.py`
+- `.agentsflower/tests/test_graft.py`
 
 ## Do not touch
 
