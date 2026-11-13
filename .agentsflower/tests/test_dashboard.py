@@ -17,6 +17,11 @@ spec = importlib.util.spec_from_file_location("workflow_dashboard", FLOW / "dash
 dashboard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dashboard)
 
+snap_spec = importlib.util.spec_from_file_location("workflow_dashboard_snapshot",
+                                                   FLOW / "dashboard" / "snapshot.py")
+snapshot = importlib.util.module_from_spec(snap_spec)
+snap_spec.loader.exec_module(snapshot)
+
 DEV = """# T-001: Change something
 Role: developer
 Tool: codex
@@ -162,6 +167,106 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue((out / "roadmap.html").exists())
         index = (out / "index.html").read_text(encoding="utf-8")
         self.assertIn("DEMO DATA", index)
+
+
+class SnapshotTests(unittest.TestCase):
+    """T-269: a saved version covers all three views - every template, shared asset
+    and built page - and reports missing pieces instead of shipping them silently."""
+
+    VIEWS = {"index.html": "template.html", "graph.html": "graph_template.html",
+             "roadmap.html": "roadmap_template.html"}
+
+    def view_sources(self, tpl_name):
+        """files build.render() inlines into one page: the template + its /*MARKER*/ assets"""
+        src = (dashboard.HERE / tpl_name).read_text(encoding="utf-8")
+        files = {tpl_name}
+        for marker in re.findall(r"/\*([A-Z_]+)\*/", src):
+            name, ext = marker.rsplit("_", 1)
+            files.add(f"{name.lower()}.{ext.lower()}")
+        return files
+
+    def fixture(self, base):
+        src, vers = base / "dash", base / "vers"
+        out = src / "out"
+        out.mkdir(parents=True)
+        for f in snapshot.SOURCES:
+            (src / f).write_text(f"/* {f} */", encoding="utf-8")
+        for f in snapshot.PAGES:
+            (out / f).write_text(f"<!-- {f} -->", encoding="utf-8")
+        return src, out, vers
+
+    def save(self, src, out, vers, name):
+        buf = io.StringIO()
+        with patch.object(snapshot, "HERE", src), patch.object(snapshot, "OUT", out), \
+             patch.object(snapshot, "VERS", vers), contextlib.redirect_stdout(buf):
+            d = snapshot.save(name)
+        return d, buf.getvalue()
+
+    def test_snapshot_covers_every_view_source_and_page(self):
+        with tempfile.TemporaryDirectory() as td:
+            src, out, vers = self.fixture(Path(td))
+            d, log = self.save(src, out, vers, "complete")
+            self.assertNotIn("missing", log)
+            self.assertEqual({p.name for p in d.iterdir()},
+                             set(snapshot.SOURCES) | set(snapshot.PAGES) | {"NOTE.txt"})
+            for tpl in self.VIEWS.values():
+                self.assertEqual((d / tpl).read_text(encoding="utf-8"),
+                                 (src / tpl).read_text(encoding="utf-8"), tpl)
+
+    def test_snapshot_set_matches_what_each_live_view_renders(self):
+        """same template/asset set across all three views: nothing a view references
+        can be dropped from the snapshot list without this test noticing."""
+        for page, tpl in self.VIEWS.items():
+            self.assertIn(page, snapshot.PAGES, page)
+            missing = self.view_sources(tpl) - set(snapshot.SOURCES)
+            self.assertEqual(missing, set(), f"{tpl} references {sorted(missing)} not in SOURCES")
+        self.assertIn("build.py", snapshot.SOURCES)
+
+    def test_missing_source_and_page_are_reported(self):
+        with tempfile.TemporaryDirectory() as td:
+            src, out, vers = self.fixture(Path(td))
+            (src / "roadmap_template.html").unlink()
+            (out / "roadmap.html").unlink()
+            d, log = self.save(src, out, vers, "gap")
+            self.assertIn("roadmap_template.html", log)
+            self.assertIn("out/roadmap.html", log)
+            self.assertIn("roadmap_template.html", (d / "NOTE.txt").read_text(encoding="utf-8"))
+            self.assertFalse((d / "roadmap_template.html").exists())
+
+    def test_restore_replays_version_and_notes_every_skipped_file(self):
+        """D-05: a pre-roadmap version restores the files it holds, leaves the
+        roadmap files it lacks at their current content and says so per file."""
+        with tempfile.TemporaryDirectory() as td:
+            src, out, vers = self.fixture(Path(td))
+            (src / "build.py").write_text("# stub build\n", encoding="utf-8")
+            old = vers / "v1-pre-roadmap"
+            old.mkdir(parents=True)
+            skipped = [f for f in snapshot.SOURCES if f.startswith("roadmap")]
+            for f in snapshot.SOURCES:
+                if f not in skipped:
+                    (old / f).write_text("# stub build\n" if f == "build.py"
+                                         else f"/* old {f} */", encoding="utf-8")
+            before = {f: (src / f).read_text(encoding="utf-8") for f in skipped}
+            buf = io.StringIO()
+            with patch.object(snapshot, "HERE", src), patch.object(snapshot, "OUT", out), \
+                 patch.object(snapshot, "VERS", vers), contextlib.redirect_stdout(buf):
+                snapshot.restore("v1")
+            log = buf.getvalue()
+            self.assertEqual(log.count("left unchanged:"), len(skipped))
+            for f in skipped:
+                self.assertIn(f"left unchanged: {f}", log)
+                self.assertEqual((src / f).read_text(encoding="utf-8"), before[f], f)
+            self.assertEqual((src / "common.css").read_text(encoding="utf-8"),
+                             "/* old common.css */")
+            self.assertIn("restored from v1-pre-roadmap", log)
+            before_restore = next(vers.glob("v*-before-restore"))
+            self.assertEqual((before_restore / "common.css").read_text(encoding="utf-8"),
+                             "/* common.css */")
+
+    def test_usage_lines_point_at_agentsflower(self):
+        """D-06: no stale pre-rename .agentflow/ path survives in the usage doc."""
+        self.assertNotIn(".agentflow/", snapshot.__doc__)
+        self.assertIn(".agentsflower/dashboard/", snapshot.__doc__)
 
 
 PLAN_FIXTURE = """# Project Plan
