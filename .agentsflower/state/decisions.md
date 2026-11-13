@@ -870,3 +870,23 @@ consistency at generation; commit canonical Results promptly.
   -> swe-2-max); T-238 -> T-339+T-340 -> T-339+(T-341+T-342); T-263 -> T-343+T-344 -> T-343+(T-347+T-348);
   T-265 -> T-345+T-346. All leaves Jev-assessed and confirmed (swe-2-max only where required effort
   >=max: T-338, T-348, T-351).
+
+### 2026-11-13 — T-350 diagnosis landed; T-351 fix contract pinned to the confirmed mechanism
+
+- T-350 (artifact `053ea9a`, evidence-only) confirmed **M-a + M-c jointly**: `_job_assign` reports success
+  yet `Local\AgentFlow-Worker-<pid>` never persists on this host (spawned processes already sit in the
+  host harness's job, `IsProcessInJob=1`), so `_job_terminate` is a guaranteed no-op; and `kill_tree`'s
+  single pre-kill `managed_tree` snapshot misses a descendant still materializing, which then escapes
+  the sweep, taskkill's own enumeration, and every backstop. M-b ruled out. Bonus fixture finding:
+  `tool_version()` runs `fake-devin.cmd --version`, which falls through to `body` and spawns a stray
+  sleeper tree that writes the shared `wd-child.pid`.
+- Contract/gate conflict recorded honestly: T-350's D-02 required committed evidence, while the end
+  check forbids worktree branches from committing under `.agentsflower/tasks/` (main-folder only). The
+  8 evidence files are exactly what belongs on main as task records; the artifact stands as `053ea9a`
+  and merges them. Future evidence-committing contracts should say "evidence files in the worktree,
+  committed by the Orchestrator on main" or name the conflict explicitly.
+- T-351 contract re-pinned to the confirmed mechanism: post-kill rescan enumerating `descendants()` of
+  every recorded member (Windows preserves dead parents' pids in each live process's ppid, so a
+  post-snapshot escapee still links to a recorded member), identity-guarded kill or survivor report.
+  After pinning, Jev rolled medium 0.50 with required effort >=high — swe-2-high confirmed; the earlier
+  swe-2-max reservation (made while the mechanism was undiagnosed) is superseded honestly.

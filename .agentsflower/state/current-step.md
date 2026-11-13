@@ -75,7 +75,8 @@ BLOCKED ON WATCHDOG DEFECT (T-350 -> T-351 fix -> merge -> restart):
   T-241 (T-327/T-328 @fd9f616), T-271 (T-304/T-305 @16eed0c),
   T-272 (T-291/T-292 @2892dcc), T-275 (T-321/T-322 @9751465),
   T-277 (T-331/T-332 @46bf92b), T-252 (T-335/T-336 @48d9140).
-- T-279: artifact 651e6f4 complete; fresh pair T-352/T-353 running.
+- T-279: artifact 651e6f4 + pair T-352/T-353 done (both pass @ exact
+  SHA); joins accept backlog after the watchdog fix.
 - T-261: blocked, attempt 2 awaits T-233 merge (file-group release).
 
 DECOMPOSED HARD UNITS (all leaves Jev-confirmed):
@@ -84,10 +85,23 @@ DECOMPOSED HARD UNITS (all leaves Jev-confirmed):
   T-265 -> T-345/T-346; T-349 -> T-350/T-351 (swe-2-max).
 - T-268 contract pinned -> Jev 0.92 high, applied.
 
+WATCHDOG FIX CHAIN (critical path - unblocks the accept queue):
+- T-350 done: diagnosis artifact 053ea9a (M-a + M-c confirmed); pair
+  T-356/T-357 running; endcheck flagged the worktree committing
+  .runtime evidence (contract D-02 required it) - accepted honestly,
+  the files belong on main anyway.
+- T-351 contract pinned to confirmed mechanism (post-kill rescan over
+  descendants of recorded members); Jev medium 0.50 -> swe-2-high
+  confirmed (required effort >=high; earlier swe-2-max note superseded
+  once the mechanism was pinned to one function).
+- Launch T-351 as soon as T-350's row is done.
+
 NEXT ACTIONS:
-1. When T-350 reports its diagnosis, finalize T-351's contract for the
-   observed mechanism and launch it (swe-2-max).
-2. After T-351 merges: restart the accept queue on the honest fixed
-   base: T-269, T-233, T-241, T-271, T-272, T-275, T-277, T-252.
-3. Launch T-261 attempt 2 once T-233's merge releases studio files.
-4. Accept T-279 after T-352/T-353 verdicts.
+1. Collect T-356/T-357 verdicts -> gate verify -> accept T-350.
+2. Launch T-351 immediately after T-350 done.
+3. After T-351 merges: restart the accept queue on the honest fixed
+   base: T-269, T-233, T-241, T-271, T-272, T-275, T-277, T-252, T-279,
+   T-350.
+4. Launch T-261 attempt 2 once T-233's merge releases studio files.
+5. Collect T-354 (route producer) + T-251 (API validation) artifacts,
+   then their tester pairs; T-355 unblocks on T-354 merge.
