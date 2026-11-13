@@ -53,3 +53,41 @@ Earlier entry (2026-10-24, Stage 7 closed, AgentsFlower 2.17.0 on main@db7e22f):
 - **Next:** Stage 8 (Advanced Domain Skills) remainder awaits human plan approval.
 - **Latest merges:** T-136 (conversational task inception, verified by T-137) merged at 25fdad6.
 - **Stage 8:** Advanced Domain Skills (Chrome Extensions, Backend Architecture, Algorithms, DevOps) - Phase P1 skills (T-139/T-140) human-authorized 2026-10-25; remainder awaits human approval.
+
+
+## Current status (2026-11-13 17:00 UTC)
+
+Stage 10 pool: 9 developer artifacts merged into local main (T-258, T-303,
+T-232, T-237, T-242, T-267, T-249, T-254, T-255), 44 tester rows done.
+
+IN FLIGHT:
+- T-350 (diagnosis, swe-2-high, pid 63344): watchdog managed-descendant
+  kill defect - the intermittent suite failure that halted T-269's
+  accept. Evidence-only leaf of T-349.
+- T-352/T-353 (tester pair, pid 17672/57428): verify+review T-279's
+  attempt-4 artifact 651e6f4 (docs sweep + AGENTFLOW_GRAFT truth fixes).
+
+BLOCKED ON WATCHDOG DEFECT (T-350 -> T-351 fix -> merge -> restart):
+- Accept queue halted at T-269 (verify #2 passed; integrated check hit
+  the intermittent watchdog failure at 19:51 local).
+- Pending accepts, all with both tester pairs done on exact SHA:
+  T-269 (T-306/T-307 @7505559), T-233 (T-329/T-330 @f2969e2),
+  T-241 (T-327/T-328 @fd9f616), T-271 (T-304/T-305 @16eed0c),
+  T-272 (T-291/T-292 @2892dcc), T-275 (T-321/T-322 @9751465),
+  T-277 (T-331/T-332 @46bf92b), T-252 (T-335/T-336 @48d9140).
+- T-279: artifact 651e6f4 complete; fresh pair T-352/T-353 running.
+- T-261: blocked, attempt 2 awaits T-233 merge (file-group release).
+
+DECOMPOSED HARD UNITS (all leaves Jev-confirmed):
+- T-234 -> T-337 + T-338 (swe-2-max); T-238 -> T-339 + T-340 ->
+  T-341/T-342; T-263 -> T-343 + T-344 -> T-347/T-348 (swe-2-max);
+  T-265 -> T-345/T-346; T-349 -> T-350/T-351 (swe-2-max).
+- T-268 contract pinned -> Jev 0.92 high, applied.
+
+NEXT ACTIONS:
+1. When T-350 reports its diagnosis, finalize T-351's contract for the
+   observed mechanism and launch it (swe-2-max).
+2. After T-351 merges: restart the accept queue on the honest fixed
+   base: T-269, T-233, T-241, T-271, T-272, T-275, T-277, T-252.
+3. Launch T-261 attempt 2 once T-233's merge releases studio files.
+4. Accept T-279 after T-352/T-353 verdicts.

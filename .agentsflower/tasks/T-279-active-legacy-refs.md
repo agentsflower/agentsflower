@@ -8,7 +8,7 @@ Depends on: none
 Independent check: tester
 Branch: t-279-active-legacy-refs
 Worktree: E:/Projects/AgentFlow/worktrees/t-279-active-legacy-refs
-Resume: 2bd6ea6a447a3f07182434f0427519fc711f2790
+Resume: 651e6f4c540e7923e8cff88a16c913b325c07015
 
 ## Goal
 
@@ -90,7 +90,7 @@ worktree are reference taxonomy - do not delete them.
 
 ## Result
 
-Outcome: blocked
+Outcome: completed
 Change: 651e6f4c540e7923e8cff88a16c913b325c07015 on t-279-active-legacy-refs
 Files:
 - .agentsflower/docs/ai-handoff-protocol.md - line 318: stale `.agentflow`-era block-marker names `agentflow:begin`/`agentflow:end` corrected to `agentsflower:begin`/`agentsflower:end`
@@ -105,7 +105,7 @@ Criteria:
 - L-03: pass - every changed line listed under Changed lines
 - L-04: pass - sweep evidence reproduced below; the identical 25-hit set exists at contract commit 88b02b0, so live files were already clean of literal `.agentflow` refs - only the non-sweep items (marker names, AGENTFLOW_GRAFT claims) remained and are now fixed
 - L-05: pass - all three pinned sites made truthful. graft.md:36 names only the real flag. spec:154-158 and :272-276 mark `AGENTFLOW_GRAFT` not implemented and name `agentsflower mcp --enable-graft-tools`. Verified no code reads the var: repo-wide `grep -rln AGENTFLOW_GRAFT` (excl. .git) hits only the two "not implemented" annotations and the historical T-116 task file; mcp_server.py:243 confirms --enable-graft-tools is the only enable path; run_task.py has zero graft references
-Question or reason: every `## Checks` command must pass for verify, and the unittest suite fails deterministically on this host on a pre-existing watchdog defect unrelated to the docs change; the fix needs run_task.py/test changes outside Allowed files. Orchestrator decision needed: accept the docs diff with the pre-existing failure (or verify on a host where the suite passes - the POSIX kill path may not share the defect), or dispatch a dedicated fix task for the watchdog managed-tree kill first.
+Question or reason: Orchestrator decision (2026-11-13, per worker's request and the T-254 environmental-defect precedent): outcome recorded `completed` - all criteria L-01..L-05 pass and the artifact is committed; the whole-suite Check fails intermittently on this host on a PRE-EXISTING watchdog defect (managed descendant survives kill_tree; reproduced at base cdd0683 in a pristine archive and on live main, unrelated to this docs-only diff). The watchdog fix is dispatched as T-350 (diagnose) + T-351 (fix); this task's accept re-verifies the suite honestly once the fix lands. Original worker record: every `## Checks` command must pass for verify, and the unittest suite fails deterministically on this host on a pre-existing watchdog defect unrelated to the docs change; the fix needs run_task.py/test changes outside Allowed files. Orchestrator decision needed: accept the docs diff with the pre-existing failure (or verify on a host where the suite passes - the POSIX kill path may not share the defect), or dispatch a dedicated fix task for the watchdog managed-tree kill first.
 
 Changed lines:
 - .agentsflower/docs/ai-handoff-protocol.md:318 - `agentflow:begin`/`agentflow:end` -> `agentsflower:begin`/`agentsflower:end`. The new names are the live markers: install.py:113-116 (BEGIN/END/GBEGIN/GEND vs LEGACY_* compat constants), AGENTS.md:5,17, CLAUDE.md:3,10, .gitignore:8,13.
