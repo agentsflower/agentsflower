@@ -223,7 +223,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-236 | Effort passthrough to launch | 10 | developer | devin | blocked |  |  | F02b studio.py + gate.py parse_model; depends T-235 | 2026-11-12 14:28 |
 | T-237 | Preserve partial state on migration | 10 | developer | devin | done |  | b489378d97f8a19699965fe9d69990409f2e0f9e | unblocked: T-303 merged 7e6d368; artifact b489378 verified by T-308/T-309 | 2026-11-12 20:35 |
 | T-238 | Re-run interrupted migration | 10 | developer | devin | blocked |  |  | F03b install.py; depends T-237 | 2026-11-12 14:28 |
-| T-239 | MCP preflight before any write | 10 | developer | devin | blocked |  |  | test_install.py scope held by running T-303 (then T-237 merge); waits for merge | 2026-11-12 16:22 |
+| T-239 | MCP preflight before any write | 10 | developer | devin | ready |  |  | test_install.py scope held by running T-303 (then T-237 merge); waits for merge | 2026-11-12 23:56 |
 | T-240 | Recoverable install on write error | 10 | developer | devin | blocked |  |  | F04b install.py; depends T-239 | 2026-11-12 14:28 |
 | T-241 | Foreign staged files excluded | 10 | developer | devin | in progress |  |  | F05a install.py | 2026-11-12 21:32 |
 | T-242 | Git root for project new | 10 | developer | devin | done |  | d82cfe02cc4c5372315792a66a78e43e0a21406a | F05b; Jev high 0.99 swe-2-high | 2026-11-12 22:27 |
@@ -233,25 +233,25 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-246 | Default worker model application | 10 | developer | devin | blocked |  |  | F07a studio.py set_default_worker_model | 2026-11-12 14:28 |
 | T-247 | Disabled models refused in chat | 10 | developer | devin | blocked |  |  | F07b studio.py execute_chat_query; depends T-246 | 2026-11-12 14:28 |
 | T-248 | Unified model admission policy | 10 | developer | devin | blocked |  |  | F07c route.py+run_task.py+studio.py; depends T-247 | 2026-11-12 14:28 |
-| T-249 | Positive inference evidence | 10 | developer | devin | in progress |  |  | attempt2: widened scope - 4 fake-CLI fixtures + account probe, resume d854280 | 2026-11-12 15:56 |
+| T-249 | Positive inference evidence | 10 | developer | devin | done |  | aa8ac6d67953e12656f96803caa1a2ab26e32180 | attempt2: widened scope - 4 fake-CLI fixtures + account probe, resume d854280 | 2026-11-12 23:32 |
 | T-250 | CLI JSON error in Studio chat | 10 | developer | devin | blocked |  |  | F08b studio.py execute_chat_query; depends T-249 | 2026-11-12 14:28 |
 | T-251 | Local API response validation | 10 | developer | devin | blocked |  |  | F08c local_adapter.py; depends T-249 | 2026-11-12 14:28 |
-| T-252 | Argument quoting | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group | 2026-11-12 16:25 |
+| T-252 | Argument quoting | 10 | developer | devin | in progress |  |  | F09a; Jev high 0.94 swe-2-high | 2026-11-12 23:58 |
 | T-253 | Probe and worker profile parity | 10 | developer | devin | blocked |  |  | F09b run_task.py resource_check; depends T-252 | 2026-11-12 14:28 |
-| T-254 | Jev top-level JSON type | 10 | developer | devin | in progress |  |  | Jev high swe-2-high | 2026-11-12 15:17 |
-| T-255 | Truthful failover reserve status | 10 | developer | devin | in progress |  |  | Jev medium swe-2-high confirmed | 2026-11-12 17:34 |
+| T-254 | Jev top-level JSON type | 10 | developer | devin | done |  | 8c116488a7135d21ae331bc9f74c8bee98c67b1a | Jev high swe-2-high | 2026-11-13 00:03 |
+| T-255 | Truthful failover reserve status | 10 | developer | devin | done |  | 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac | Jev medium swe-2-high confirmed | 2026-11-13 00:38 |
 | T-256 | Unified reserve selection | 10 | developer | devin | blocked |  |  | F11b failover.py+route.py+tick.py; depends T-255 | 2026-11-12 14:28 |
 | T-257 | Real context handover | 10 | developer | devin | blocked |  |  | F11c failover.py+run_task.py; depends T-256 | 2026-11-12 14:28 |
 | T-258 | Graft impact target | 10 | developer | devin | done |  | 6f6b8057be6e458687dbe0d50b0f39631ff7e738 | F12a; Jev medium 0.86 swe-2-high confirmed | 2026-11-12 17:25 |
 | T-259 | Graft wired into preflight | 10 | developer | devin | blocked |  |  | F12b gate.py graft_blast_radius; depends T-258 | 2026-11-12 14:28 |
 | T-260 | Graft analysis status | 10 | developer | devin | blocked |  |  | F12c graft.py+studio.py; depends T-259 | 2026-11-12 14:28 |
-| T-261 | Studio actions reachable | 10 | developer | devin | in progress |  |  | attempt2 blocked on scope: test_studio.py held by unmerged T-233 (pair T-329/T-330 running); T-320 verifier found missing dead-control coverage | 2026-11-12 22:17 |
+| T-261 | Studio actions reachable | 10 | developer | devin | blocked |  |  | attempt2 required: T-320 functional re-verify FAIL on 39f9afab - artifact has no committed dead-control regression coverage (mutations kept suite green). Contract amended: +test_studio.py scope, A-05 binding existence, A-06 mutation evidence. Launch blocked on T-233 merge (file lock). | 2026-11-12 23:53 |
 | T-262 | Orphaned DOM bindings | 10 | developer | devin | blocked |  |  | F13b studio/studio.js; depends T-261 | 2026-11-12 14:28 |
 | T-263 | Studio HTTP responsiveness | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group | 2026-11-12 16:25 |
 | T-264 | Serialized Studio writes | 10 | developer | devin | blocked |  |  | F14b studio.py; depends T-263 | 2026-11-12 14:28 |
 | T-265 | Origin and Host enforcement | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group | 2026-11-12 16:25 |
 | T-266 | Selected-project bounds | 10 | developer | devin | blocked |  |  | F15b studio.py StudioHandler; depends T-265 | 2026-11-12 14:28 |
-| T-267 | No arbitrary pricing | 10 | developer | devin | in progress |  |  | F16a; Jev medium 0.57 swe-2-high confirmed | 2026-11-12 14:31 |
+| T-267 | No arbitrary pricing | 10 | developer | devin | done |  | af330ae0d41de2d2b7c4fba8a4bf20cddd091a9e | F16a; Jev medium 0.57 swe-2-high confirmed | 2026-11-12 22:56 |
 | T-268 | Estimates vs measured spend | 10 | developer | devin | blocked |  |  | F16b studio.py+dashboard/build.py; depends T-267 | 2026-11-12 14:28 |
 | T-269 | Complete dashboard snapshot | 10 | developer | devin | in progress |  |  | attempt2: restore() coverage + stale path, resume 8bd023b | 2026-11-12 15:29 |
 | T-270 | Safe snapshot restore | 10 | developer | devin | blocked |  |  | F17b dashboard/snapshot.py; depends T-269 | 2026-11-12 14:28 |
@@ -261,8 +261,8 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-274 | Vanished executor consistency | 10 | developer | devin | blocked |  |  | F20b run_task.py+tick.py+dashboard; depends T-273 | 2026-11-12 14:28 |
 | T-275 | Review the landed SHA | 10 | developer | devin | in progress |  |  | F21a; Jev medium 0.57 swe-2-high, complexity 1.43 confirmed | 2026-11-12 14:43 |
 | T-276 | Final-release verification | 10 | developer | devin | blocked |  |  | F21b review contracts+release-validation; depends T-275 | 2026-11-12 14:28 |
-| T-277 | Version and MCP doc accuracy | 10 | developer | devin | blocked |  |  | GUIDE.ru.md overlaps open T-242 scope; waits for its merge | 2026-11-12 16:19 |
-| T-279 | Active legacy references | 10 | developer | devin | blocked |  |  | F22c; assessed medium 0.52; deferred: overlaps running T-267 docs scope; launch after T-267 lands | 2026-11-12 14:44 |
+| T-277 | Version and MCP doc accuracy | 10 | developer | devin | in progress |  |  | GUIDE.ru.md overlaps open T-242 scope; waits for its merge | 2026-11-12 23:58 |
+| T-279 | Active legacy references | 10 | developer | devin | in progress |  |  | F22c; assessed medium 0.52; deferred: overlaps running T-267 docs scope; launch after T-267 lands | 2026-11-13 11:52 |
 | T-280 | Confirmed dead code removal | 10 | developer | devin | blocked |  |  | F23a local_adapter+failover+UI | 2026-11-12 14:28 |
 | T-281 | Stage-9 exception closed | 10 | developer | devin | blocked |  |  | F23b runtime+project-rules; late in pool | 2026-11-12 14:28 |
 | T-282 | Completed-artifact cleanup | 10 | developer | devin | blocked |  |  | F23c worktree+runtime inventory; near end | 2026-11-12 14:28 |
@@ -303,14 +303,20 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-317 | T-317: Review positive inference evidence (review-only tester) | 10 | tester | devin | done |  | aa8ac6d67953e12656f96803caa1a2ab26e32180 |  | 2026-11-12 16:34 |
 | T-318 | T-318: Verify git fixture isolation (functional tester) | 10 | tester | devin | done |  | eaf6b23e381f241e35570203cb47f971b288aa19 | VERDICT EVIDENCE DAMAGED: canonical Result lost in task-file restore; .runtime evidence dir preserved; superseded by T-325 re-verification on same SHA | 2026-11-12 21:53 |
 | T-319 | T-319: Review git fixture isolation (review-only tester) | 10 | tester | devin | done |  | eaf6b23e381f241e35570203cb47f971b288aa19 | verdict reviewed wrong artifact SHA 8c116488 (Goal-text SHA bug); superseded by T-326 on eaf6b23 | 2026-11-12 21:53 |
-| T-320 | Verify studio actions reachable (functional tester) | 10 | tester | devin | in progress |  |  | replaces T-310: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 21:54 |
-| T-321 | Verify review landed SHA (functional tester) | 10 | tester | devin | in progress |  |  | replaces T-312: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 21:54 |
-| T-322 | Review review landed SHA (review-only tester) | 10 | tester | devin | in progress |  |  | replaces T-313: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 21:55 |
-| T-323 | Verify jev JSON type safety (functional tester) | 10 | tester | devin | in progress |  |  | replaces T-314: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 21:55 |
-| T-324 | Verify positive inference evidence (functional tester) | 10 | tester | devin | in progress |  |  | replaces T-316: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 21:55 |
-| T-325 | Verify git fixture isolation (functional tester) | 10 | tester | devin | in progress |  |  | replaces T-318: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 21:56 |
-| T-326 | Review git fixture isolation (review-only tester) | 10 | tester | devin | in progress |  |  | replaces T-319: review ran on wrong SHA 8c116488 (Goal-text SHA bug); fresh review on T-303 eaf6b23 | 2026-11-12 21:57 |
-| T-327 | Verify foreign staged files excluded (functional tester) | 10 | tester | devin | in progress |  |  | exact-SHA tester for T-241 fd9f616 | 2026-11-12 21:59 |
-| T-328 | Review foreign staged files excluded (review-only tester) | 10 | tester | devin | in progress |  |  | review-only for T-241 fd9f616 | 2026-11-12 21:59 |
-| T-329 | Verify idempotent pool registration (functional tester) | 10 | tester | devin | in progress |  |  | exact-SHA tester for T-233 f2969e2 | 2026-11-12 22:00 |
-| T-330 | Review idempotent pool registration (review-only tester) | 10 | tester | devin | in progress |  |  | review-only for T-233 f2969e2 | 2026-11-12 22:01 |
+| T-320 | Verify studio actions reachable (functional tester) | 10 | tester | devin | done |  | 39f9afab7d952f13f9c65d1aa0598c4f57f3190b | replaces T-310: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 23:55 |
+| T-321 | Verify review landed SHA (functional tester) | 10 | tester | devin | done |  | 9751465ec3763a29af035ec148b5986bc605ae9b | replaces T-312: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 23:55 |
+| T-322 | Review review landed SHA (review-only tester) | 10 | tester | devin | done |  | 9751465ec3763a29af035ec148b5986bc605ae9b | replaces T-313: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-13 00:00 |
+| T-323 | Verify jev JSON type safety (functional tester) | 10 | tester | devin | done |  | 8c116488a7135d21ae331bc9f74c8bee98c67b1a | replaces T-314: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 23:54 |
+| T-324 | Verify positive inference evidence (functional tester) | 10 | tester | devin | done |  | aa8ac6d67953e12656f96803caa1a2ab26e32180 | replaces T-316: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 23:55 |
+| T-325 | Verify git fixture isolation (functional tester) | 10 | tester | devin | done |  | eaf6b23e381f241e35570203cb47f971b288aa19 | replaces T-318: canonical Result lost in task-file restore; fresh re-verification on same SHA | 2026-11-12 23:54 |
+| T-326 | Review git fixture isolation (review-only tester) | 10 | tester | devin | done |  | eaf6b23e381f241e35570203cb47f971b288aa19 | replaces T-319: review ran on wrong SHA 8c116488 (Goal-text SHA bug); fresh review on T-303 eaf6b23 | 2026-11-12 23:55 |
+| T-327 | Verify foreign staged files excluded (functional tester) | 10 | tester | devin | done |  | fd9f616220503dd1bc3ff70876848136b36ebec2 | exact-SHA tester for T-241 fd9f616 | 2026-11-12 23:54 |
+| T-328 | Review foreign staged files excluded (review-only tester) | 10 | tester | devin | done |  | fd9f616220503dd1bc3ff70876848136b36ebec2 | review-only for T-241 fd9f616 | 2026-11-12 23:54 |
+| T-329 | Verify idempotent pool registration (functional tester) | 10 | tester | devin | done |  | f2969e2703310c3e57fdf9be0df271024f7b726b | exact-SHA tester for T-233 f2969e2 | 2026-11-12 23:54 |
+| T-330 | Review idempotent pool registration (review-only tester) | 10 | tester | devin | done |  | f2969e2703310c3e57fdf9be0df271024f7b726b | review-only for T-233 f2969e2 | 2026-11-12 23:54 |
+| T-331 | Verify version + MCP doc accuracy (functional tester) | 10 | tester | devin | done |  | 46bf92b569a07467a98a6f8e042f8602108c5cb3 | exact-SHA tester for T-277 46bf92b | 2026-11-13 00:39 |
+| T-332 | Review version + MCP doc accuracy (review-only tester) | 10 | tester | devin | done |  | 46bf92b569a07467a98a6f8e042f8602108c5cb3 | review-only for T-277 46bf92b | 2026-11-13 00:27 |
+| T-333 | Verify active legacy references (functional tester) | 10 | tester | devin | cancelled |  |  | Verdict partial on 2bd6ea6: all-but-one criteria pass; V-04 partial - live docs graft.md:36 and graft-integration-spec.md:154,270 document AGENTFLOW_GRAFT env var that no code reads (only --enable-graft-tools works). Predates T-279 but inside its docs scope - folded into T-279 attempt-3 contract; fresh pair after new artifact. | 2026-11-13 11:52 |
+| T-334 | Review active legacy references (review-only tester) | 10 | tester | devin | done |  | 2bd6ea6a447a3f07182434f0427519fc711f2790 | review-only for T-279 2bd6ea6 | 2026-11-13 00:39 |
+| T-335 | Verify argument quoting (functional tester) | 10 | tester | devin | done |  | 48d91401757fb7ed9215741aa614529b9cc63fe7 | exact-SHA tester for T-252 48d9140 | 2026-11-13 11:52 |
+| T-336 | Review argument quoting (review-only tester) | 10 | tester | devin | done |  | 48d91401757fb7ed9215741aa614529b9cc63fe7 | review-only for T-252 48d9140 | 2026-11-13 00:54 |
