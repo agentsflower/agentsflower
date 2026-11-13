@@ -236,7 +236,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-249 | Positive inference evidence | 10 | developer | devin | done |  | aa8ac6d67953e12656f96803caa1a2ab26e32180 | attempt2: widened scope - 4 fake-CLI fixtures + account probe, resume d854280 | 2026-11-12 23:32 |
 | T-250 | CLI JSON error in Studio chat | 10 | developer | devin | blocked |  |  | F08b studio.py execute_chat_query; depends T-249 | 2026-11-12 14:28 |
 | T-251 | Local API response validation | 10 | developer | devin | in progress |  |  | ready: deps met (T-249 done); local_adapter.py group free; Jev 0.98 applied swe-2-high | 2026-11-13 17:06 |
-| T-252 | Argument quoting | 10 | developer | devin | in progress |  |  | F09a; Jev high 0.94 swe-2-high | 2026-11-12 23:58 |
+| T-252 | Argument quoting | 10 | developer | devin | done |  | 48d91401757fb7ed9215741aa614529b9cc63fe7 | F09a; Jev high 0.94 swe-2-high | 2026-11-13 18:57 |
 | T-253 | Probe and worker profile parity | 10 | developer | devin | blocked |  |  | F09b run_task.py resource_check; depends T-252 | 2026-11-12 14:28 |
 | T-254 | Jev top-level JSON type | 10 | developer | devin | done |  | 8c116488a7135d21ae331bc9f74c8bee98c67b1a | Jev high swe-2-high | 2026-11-13 00:03 |
 | T-255 | Truthful failover reserve status | 10 | developer | devin | done |  | 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac | Jev medium swe-2-high confirmed | 2026-11-13 00:38 |
@@ -334,7 +334,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-348 | _platform_probe_cache + residual globals read safety (F14a leaf, decomposed from T-344) | 10 | developer | devin | blocked | T-347 |  | Files: studio.py / test_studio.py. Leaf of T-344. Jev 1.97 (audit clause) -> swe-2-max confirmed. | 2026-11-13 17:05 |
 | T-349 | Watchdog managed-descendant kill (unblock leaf) | 10 | developer | devin | blocked |  |  | Decomposed: Jev 1.99/ultra (no option) -> T-350 (diagnose) + T-351 (fix) | 2026-11-13 16:44 |
 | T-350 | Watchdog descendant-kill diagnosis (leaf of T-349) | 10 | developer | devin | done |  | f4a91ef1898c8410ce16e0ea96f264e6d292b783 | Files: .runtime evidence only. Jev low (0.22) after reframe; orchestrator decision: swe-2-high (bounded diagnosis, no source diff). Serializes ahead of watchdog fix chain. | 2026-11-13 17:41 |
-| T-351 | Watchdog managed-descendant kill fix (leaf of T-349) | 10 | developer | devin | ready | T-350 |  | Files: run_task.py / test_worker_watchdog.py. Jev 1.87/low; orchestrator decision: swe-2-max (critical-path Windows kill fix). Serializes ahead of T-248/T-253/T-257/T-273/T-274. | 2026-11-13 17:41 |
+| T-351 | Watchdog managed-descendant kill fix (leaf of T-349) | 10 | developer | devin | in progress | T-350 |  | Files: run_task.py / test_worker_watchdog.py. Jev 1.87/low; orchestrator decision: swe-2-max (critical-path Windows kill fix). Serializes ahead of T-248/T-253/T-257/T-273/T-274. | 2026-11-13 18:57 |
 | T-352 | Verify active legacy references (functional tester) | 10 | tester | devin | done | T-279 | 651e6f4c540e7923e8cff88a16c913b325c07015 | Verifies T-279 @ 651e6f4 (attempt 4) | 2026-11-13 17:08 |
 | T-353 | Review active legacy references (review-only tester) | 10 | tester | devin | done | T-279 | 651e6f4c540e7923e8cff88a16c913b325c07015 | Verifies T-279 @ 651e6f4 (attempt 4) | 2026-11-13 17:08 |
 | T-354 | Unified candidate-selection source (F11b leaf of T-256) | 10 | developer | devin | in progress | T-255 |  | Files: route.py / tick.py + tests. Producer leaf. | 2026-11-13 17:05 |

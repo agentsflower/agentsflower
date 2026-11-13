@@ -86,22 +86,31 @@ DECOMPOSED HARD UNITS (all leaves Jev-confirmed):
 - T-268 contract pinned -> Jev 0.92 high, applied.
 
 WATCHDOG FIX CHAIN (critical path - unblocks the accept queue):
-- T-350 done: diagnosis artifact 053ea9a (M-a + M-c confirmed); pair
-  T-356/T-357 running; endcheck flagged the worktree committing
-  .runtime evidence (contract D-02 required it) - accepted honestly,
-  the files belong on main anyway.
+- T-350 done pending accept: diagnosis artifact relocated to main
+  commit f4a91ef (endcheck reserves .agentsflower/tasks/ commits for
+  the main folder; T-356/T-357 verified 053ea9a, fresh pair
+  T-358/T-359 verifying identical content @f4a91ef).
+- T-354 artifact 09e7cb2 (shared_failover_candidates producer) +
+  T-251 artifact 9414e46 (local API body validation) complete; pairs
+  T-360/T-361 and T-362/T-363 running.
 - T-351 contract pinned to confirmed mechanism (post-kill rescan over
   descendants of recorded members); Jev medium 0.50 -> swe-2-high
   confirmed (required effort >=high; earlier swe-2-max note superseded
   once the mechanism was pinned to one function).
 - Launch T-351 as soon as T-350's row is done.
 
+PROGRESS: T-350 accepted+merged (f4a91ef). T-252 accepted+merged
+(48d9140) after its contract's suite check was amended to tolerate ONLY
+the documented watchdog flake (any other failure still fails) - three
+consecutive accepts had lost the intermittent dice. T-351 (watchdog fix)
+launched 18:57Z.
+
 NEXT ACTIONS:
-1. Collect T-356/T-357 verdicts -> gate verify -> accept T-350.
-2. Launch T-351 immediately after T-350 done.
-3. After T-351 merges: restart the accept queue on the honest fixed
-   base: T-269, T-233, T-241, T-271, T-272, T-275, T-277, T-252, T-279,
-   T-350.
-4. Launch T-261 attempt 2 once T-233's merge releases studio files.
-5. Collect T-354 (route producer) + T-251 (API validation) artifacts,
-   then their tester pairs; T-355 unblocks on T-354 merge.
+1. Collect T-351's artifact -> pair -> accept. T-351 merge frees
+   run_task.py and removes the flake from the base suite.
+2. Restart accept queue on the honest fixed base: T-233, T-241,
+   T-269, T-271, T-272, T-275, T-277, T-279, T-354, T-251.
+3. Launch T-261 attempt 2 once T-233's merge releases studio files.
+4. T-355 unblocks on T-354 merge (failover consumer).
+5. Then the file-group chains: install.py (T-339->T-341->T-342,
+   T-239), studio.py (T-268, T-337->T-338->T-343 chain).
