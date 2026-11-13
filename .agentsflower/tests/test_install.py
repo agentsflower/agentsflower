@@ -440,6 +440,35 @@ class InstallTests(unittest.TestCase):
         self.assertFalse(any("git init" in a for a in plan.actions), plan.actions)
         self.assertFalse(any("git commit" in a for a in plan.actions), plan.actions)
 
+    def test_initial_commit_excludes_foreign_staged_files(self):
+        """T-241 F-01/F-02: on a repository without commits the initial commit contains
+        only the files the install placed; files staged before the install keep their
+        staged state and their staged contents (a commit of the whole index would
+        sweep them in)."""
+        repo = Path(self.tmp.name) / "fresh"
+        repo.mkdir()
+        sh(repo, "git", "init", "-q", "-b", "main")
+        sh(repo, "git", "config", "user.email", "t@example.invalid")
+        sh(repo, "git", "config", "user.name", "t")
+        (repo / "docs").mkdir()
+        (repo / "docs" / "draft.md").write_text("foreign draft\n", encoding="utf-8")
+        (repo / "staged.txt").write_text("staged version\n", encoding="utf-8")
+        sh(repo, "git", "add", "docs/draft.md", "staged.txt")
+        (repo / "staged.txt").write_text("worktree version\n", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            plan = install.install(repo, False, False)
+        self.assertTrue(any("git commit" in a for a in plan.actions), plan.actions)
+        committed = sh(repo, "git", "show", "--pretty=", "--name-only", "HEAD").stdout.split()
+        self.assertTrue(committed)
+        self.assertIn(".agentsflower/VERSION", committed)
+        self.assertNotIn("docs/draft.md", committed)
+        self.assertNotIn("staged.txt", committed)
+        status = sh(repo, "git", "status", "--porcelain").stdout.splitlines()
+        self.assertEqual(sorted(line[3:] for line in status), ["docs/draft.md", "staged.txt"],
+                         "only the foreign files stay uncommitted; the installed files are committed clean")
+        self.assertIn("staged version", sh(repo, "git", "show", ":staged.txt").stdout)
+        self.assertEqual((repo / "staged.txt").read_text(encoding="utf-8"), "worktree version\n")
+
 
 class WorkspaceInstallTests(unittest.TestCase):
     """A folder with several repositories and its own files, like a real multi-repository workspace."""

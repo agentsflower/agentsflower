@@ -55,9 +55,11 @@ credentials; it needs the optional `mcp` extra.
 import argparse
 import filecmp
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -557,7 +559,9 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
     if head_rc:
         plan.actions.append(f"git commit (initial AgentsFlower commit): {target}")
         if not dry:
-            # commit the installed files only; unrelated files stay on disk, uncommitted
+            # commit the installed files only; unrelated files stay on disk, uncommitted. The commit
+            # tree is built in a throwaway index so files the user staged before the install keep
+            # their staged state instead of being swept into the initial commit.
             rels = sorted({p.resolve().relative_to(target).as_posix() for p in plan.written})
             if rels:
                 subprocess.run(["git", "-C", str(target), "add", "-f", "--", *rels], check=True)
@@ -565,8 +569,22 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
             for key, val in (("user.name", "AgentsFlower"), ("user.email", "agentsflower@localhost")):
                 if not git(target, "config", key)[1]:
                     ident += ["-c", f"{key}={val}"]
-            subprocess.run(["git", "-C", str(target), *ident, "commit", "-q", "-m",
-                            "chore: initialize AgentsFlower"], check=True)
+            fd, tmp_index = tempfile.mkstemp(prefix="agentsflower-index-")
+            os.close(fd)
+            os.unlink(tmp_index)  # git recreates it on the first add; a missing file means an empty index
+            env = {**os.environ, "GIT_INDEX_FILE": tmp_index}
+            try:
+                if rels:
+                    subprocess.run(["git", "-C", str(target), "add", "-f", "--", *rels],
+                                   check=True, env=env)
+                tree = subprocess.run(["git", "-C", str(target), "write-tree"], check=True, env=env,
+                                      capture_output=True, text=True).stdout.strip()
+                sha = subprocess.run(["git", "-C", str(target), *ident, "commit-tree", tree, "-m",
+                                      "chore: initialize AgentsFlower"], check=True,
+                                     capture_output=True, text=True).stdout.strip()
+                subprocess.run(["git", "-C", str(target), "update-ref", "HEAD", sha], check=True)
+            finally:
+                Path(tmp_index).unlink(missing_ok=True)
     return plan
 
 
