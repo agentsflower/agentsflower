@@ -217,15 +217,15 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-230 | Carry the verified runtime and distribution repair onto current main | 9 | developer | devin | done | T-225 | 478ba0d269db9836ccfecb361c544133d9065dc8 | Merge-only stale-branch carrier: T-225 @ d6b4e75 verified by T-229 (pass) but conflicts with T-227 on main in 4 files; resolve keeping both sides | 2026-11-11 16:36 |
 | T-231 | Audit residual agentflow occurrences and classify migration candidates | 10 | developer | devin | cancelled |  |  | Stale record reconciled: attempt 1 recorded running on dead pid 20840 with no log and clean worktree - worker never produced output; superseded by Stage-10 pool F22c leaf which reuses its contract/taxonomy materials; worktree preserved at worktrees/t-231-audit-agentflow-occurrences | 2026-11-12 14:26 |
 | T-232 | Refuse conflicting task-pool IDs | 10 | developer | devin | done |  | 0bc6a02353746317f2c964fe6f0303477ea104b2 | Jev high swe-2-high | 2026-11-12 21:30 |
-| T-233 | Idempotent task-pool registration | 10 | developer | devin | in progress |  |  | F01b studio.py register_task_pool; depends T-232 | 2026-11-12 21:31 |
+| T-233 | Idempotent task-pool registration | 10 | developer | devin | done |  | f2969e2703310c3e57fdf9be0df271024f7b726b | Merged 79ab620 after fresh gate verify on post-T-351 base; suite 740/0/6 | 2026-11-13 20:53 |
 | T-234 | Task-pool batch consistency | 10 | developer | devin | blocked |  |  | Jev Hard 1.98 - decomposed into T-337 (atomicity+intra-batch dup) + T-338 (ID-mint serialization) per hard-unit rule; children cover all B-01..B-05 criteria | 2026-11-13 16:23 |
 | T-235 | Executable Checks for API-created tasks | 10 | developer | devin | blocked |  |  | contract authored; serializes on its file group | 2026-11-12 16:25 |
 | T-236 | Effort passthrough to launch | 10 | developer | devin | blocked |  |  | F02b studio.py + gate.py parse_model; depends T-235 | 2026-11-12 14:28 |
 | T-237 | Preserve partial state on migration | 10 | developer | devin | done |  | b489378d97f8a19699965fe9d69990409f2e0f9e | unblocked: T-303 merged 7e6d368; artifact b489378 verified by T-308/T-309 | 2026-11-12 20:35 |
 | T-238 | Re-run interrupted migration | 10 | developer | devin | blocked |  |  | Decomposed: Jev Hard 1.75 -> children T-339 + T-340 (steps 1-2 vs 3-4 of the same merge path) | 2026-11-13 16:25 |
-| T-239 | MCP preflight before any write | 10 | developer | devin | ready |  |  | ready: deps met (T-237 done); install.py group free until T-241 merge; Jev med confirmed swe-2-high | 2026-11-13 17:35 |
+| T-239 | MCP preflight before any write | 10 | developer | devin | in progress |  |  | ready: deps met (T-237 done); install.py group free until T-241 merge; Jev med confirmed swe-2-high | 2026-11-13 22:57 |
 | T-240 | Recoverable install on write error | 10 | developer | devin | blocked |  |  | F04b install.py; depends T-239 | 2026-11-12 14:28 |
-| T-241 | Foreign staged files excluded | 10 | developer | devin | in progress |  |  | F05a install.py | 2026-11-12 21:32 |
+| T-241 | Foreign staged files excluded | 10 | developer | devin | done |  | fd9f616220503dd1bc3ff70876848136b36ebec2 | F05a install.py | 2026-11-13 22:53 |
 | T-242 | Git root for project new | 10 | developer | devin | done |  | d82cfe02cc4c5372315792a66a78e43e0a21406a | F05b; Jev high 0.99 swe-2-high | 2026-11-12 22:27 |
 | T-243 | Full requirements extraction | 10 | developer | devin | blocked |  |  | F06a studio.py _extract_discussion_items | 2026-11-12 14:28 |
 | T-244 | Selected product file scope | 10 | developer | devin | blocked |  |  | F06b studio.py synthesize_tasks_from_chat; depends T-243 | 2026-11-12 14:28 |
@@ -237,7 +237,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-250 | CLI JSON error in Studio chat | 10 | developer | devin | blocked |  |  | F08b studio.py execute_chat_query; depends T-249 | 2026-11-12 14:28 |
 | T-251 | Local API response validation | 10 | developer | devin | in progress |  |  | ready: deps met (T-249 done); local_adapter.py group free; Jev 0.98 applied swe-2-high | 2026-11-13 17:06 |
 | T-252 | Argument quoting | 10 | developer | devin | done |  | 48d91401757fb7ed9215741aa614529b9cc63fe7 | F09a; Jev high 0.94 swe-2-high | 2026-11-13 18:57 |
-| T-253 | Probe and worker profile parity | 10 | developer | devin | in progress |  |  | F09b run_task.py resource_check; depends T-252 | 2026-11-13 20:04 |
+| T-253 | Probe and worker profile parity | 10 | developer | devin | done |  | f98de2647aa4205af7eb55d6ada07dad4d000c99 | F09b run_task.py resource_check; depends T-252 | 2026-11-13 22:01 |
 | T-254 | Jev top-level JSON type | 10 | developer | devin | done |  | 8c116488a7135d21ae331bc9f74c8bee98c67b1a | Jev high swe-2-high | 2026-11-13 00:03 |
 | T-255 | Truthful failover reserve status | 10 | developer | devin | done |  | 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac | Jev medium swe-2-high confirmed | 2026-11-13 00:38 |
 | T-256 | Unified reserve selection | 10 | developer | devin | blocked |  |  | Decomposed: Jev Hard 1.78 -> T-354 (route.py shared selection) + T-355 (failover consumer) | 2026-11-13 17:01 |
@@ -245,7 +245,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-258 | Graft impact target | 10 | developer | devin | done |  | 6f6b8057be6e458687dbe0d50b0f39631ff7e738 | F12a; Jev medium 0.86 swe-2-high confirmed | 2026-11-12 17:25 |
 | T-259 | Graft wired into preflight | 10 | developer | devin | ready |  |  | ready: deps met (T-258 done); gate.py group free; Jev med confirmed swe-2-high | 2026-11-13 20:05 |
 | T-260 | Graft analysis status | 10 | developer | devin | blocked |  |  | F12c graft.py+studio.py; depends T-259 | 2026-11-12 14:28 |
-| T-261 | Studio actions reachable | 10 | developer | devin | blocked |  |  | attempt2 required: T-320 functional re-verify FAIL on 39f9afab - artifact has no committed dead-control regression coverage (mutations kept suite green). Contract amended: +test_studio.py scope, A-05 binding existence, A-06 mutation evidence. Launch blocked on T-233 merge (file lock). | 2026-11-12 23:53 |
+| T-261 | Studio actions reachable | 10 | developer | devin | in progress |  |  | attempt2 required: T-320 functional re-verify FAIL on 39f9afab - artifact has no committed dead-control regression coverage (mutations kept suite green). Contract amended: +test_studio.py scope, A-05 binding existence, A-06 mutation evidence. Launch blocked on T-233 merge (file lock). | 2026-11-13 21:18 |
 | T-262 | Orphaned DOM bindings | 10 | developer | devin | blocked |  |  | F13b studio/studio.js; depends T-261 | 2026-11-12 14:28 |
 | T-263 | Studio HTTP responsiveness | 10 | developer | devin | blocked |  |  | Decomposed: Jev Hard 1.80 -> children T-343 (concurrent switch) + T-344 (read safety) | 2026-11-13 16:28 |
 | T-264 | Serialized Studio writes | 10 | developer | devin | blocked |  |  | F14b studio.py; depends T-263 | 2026-11-12 14:28 |
@@ -349,5 +349,11 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-363 | Review local API response validation (review-only tester) | 10 | tester | devin | done | T-251 | 9414e46369c1a2550f0190e2084e3268b4fb8883 | Verifies T-251 @ 9414e46 | 2026-11-13 17:41 |
 | T-364 | Verify watchdog descendant-kill fix (functional tester) | 10 | tester | devin | done | T-351 | 1b66414aa4a3aff45cacefad9bbe505f0624e365 | Verifies T-351 @ 1b66414 | 2026-11-13 19:32 |
 | T-365 | Review watchdog descendant-kill fix (review-only tester) | 10 | tester | devin | done | T-351 | 1b66414aa4a3aff45cacefad9bbe505f0624e365 | Verifies T-351 @ 1b66414 | 2026-11-13 19:32 |
-| T-366 | Verify probe/worker profile parity (functional tester) | 10 | tester | devin | ready | T-253 |  | Verifies T-253 @ f98de26 | 2026-11-13 20:34 |
-| T-367 | Review probe/worker profile parity (review-only tester) | 10 | tester | devin | ready | T-253 |  | Verifies T-253 @ f98de26 | 2026-11-13 20:34 |
+| T-366 | Verify probe/worker profile parity (functional tester) | 10 | tester | devin | done | T-253 | f98de2647aa4205af7eb55d6ada07dad4d000c99 | Functional verify PASS on f98de26; probe/worker env-args parity + secret masking confirmed | 2026-11-13 20:48 |
+| T-367 | Review probe/worker profile parity (review-only tester) | 10 | tester | devin | done | T-253 | f98de2647aa4205af7eb55d6ada07dad4d000c99 | Review verify PASS on f98de26 attempt 2; R-05 wording nit resolved via corrected P-02 | 2026-11-13 20:59 |
+| T-368 | Watchdog orphan rescan closes never-recorded-intermediate escape | 10 | developer | devin | in progress | T-253 |  | F20c residual watchdog escape (T-365 disclosed); launches after T-253 merges run_task.py | 2026-11-13 22:06 |
+| T-369 | Dry-run git-init plan includes the commit action | 10 | developer | devin | blocked | T-241 |  | F05c deterministic dry-run plan defect found by T-261; install.py group, serial behind T-241+T-239 | 2026-11-13 21:18 |
+| T-370 | Verify Studio actions reachable (functional tester) | 10 | tester | devin | done | T-261 | b00d4fde290eeb559de1db6a4b44d86b2a710951 | Functional verify PASS on b00d4fd; live POST + independent mutation reproduction | 2026-11-13 22:42 |
+| T-371 | Review Studio actions reachable (review-only tester) | 10 | tester | devin | done | T-261 | b00d4fde290eeb559de1db6a4b44d86b2a710951 | Review PASS on b00d4fd; mutation-sim reproduced dead-control detection | 2026-11-13 22:22 |
+| T-372 | Verify watchdog orphan rescan (functional tester) | 10 | tester | devin | done | T-368 | f4964f43748a65644d70f7d02954c4d22d625168 | PASS on f4964f4; pre-change failure + post-change orphan kill verified | 2026-11-13 23:02 |
+| T-373 | Review watchdog orphan rescan (review-only tester) | 10 | tester | devin | done | T-368 | f4964f43748a65644d70f7d02954c4d22d625168 | PASS on f4964f4; pre-change failure + post-change orphan kill verified | 2026-11-13 23:02 |

@@ -99,18 +99,31 @@ WATCHDOG FIX CHAIN (critical path - unblocks the accept queue):
   once the mechanism was pinned to one function).
 - Launch T-351 as soon as T-350's row is done.
 
-PROGRESS: T-350 accepted+merged (f4a91ef). T-252 accepted+merged
-(48d9140) after its contract's suite check was amended to tolerate ONLY
-the documented watchdog flake (any other failure still fails) - three
-consecutive accepts had lost the intermittent dice. T-351 (watchdog fix)
-launched 18:57Z.
+PROGRESS: T-351 accepted+merged (1b66414, merge 62d1270) - the
+watchdog descendant escape is fixed on main (bounded post-kill rescan
+anchored at root+recorded members; KILL_TIMEOUT preserved; POSIX
+untouched). Known residual disclosed: dead never-recorded-intermediate
+orphans can still escape (T-365, mini_repro). Accept queue restarted on
+the fixed base. T-233 merged as 79ab620 - suite green 740/0/6 in
+31min - but the final ledger set was refused: the pre-existing verify
+record went stale when base moved (T-351+chore commits); fresh
+gate.py verify running now, then ledger set --done. T-253 developer
+done (f98de26, run_task.py probe/worker env-args parity, suite 740/0/6);
+pair T-366 (functional, PASS) + T-367 (review, partial -> Result
+wording nit corrected on main, attempt 2 re-review running).
+T-354 artifact 09e7cb2 pair T-360/T-361 both PASS+done - accept-ready.
+T-251 artifact 9414e46 pair T-362/T-363 both PASS+done - accept-ready.
+T-279 artifact 651e6f4 pair T-352/T-353 both PASS+done - accept-ready.
 
 NEXT ACTIONS:
-1. Collect T-351's artifact -> pair -> accept. T-351 merge frees
-   run_task.py and removes the flake from the base suite.
-2. Restart accept queue on the honest fixed base: T-233, T-241,
-   T-269, T-271, T-272, T-275, T-277, T-279, T-354, T-251.
-3. Launch T-261 attempt 2 once T-233's merge releases studio files.
-4. T-355 unblocks on T-354 merge (failover consumer).
-5. Then the file-group chains: install.py (T-339->T-341->T-342,
-   T-239), studio.py (T-268, T-337->T-338->T-343 chain).
+1. T-233: gate.py verify completes -> ledger set --status done ->
+   restart queue (T-241 next - it releases install.py).
+2. Queue order: T-241, T-269, T-271, T-272, T-275, T-277, T-279,
+   T-354, T-251, T-253 (append after T-367 re-review).
+3. Launch T-261 attempt 2 once T-233's merge releases studio files
+   (already merged - launch now).
+4. T-259 launchable after T-275 merge (gate.py overlap wiring, Jev
+   medium confirmed).
+5. File-group chains after merges: install.py (T-339->T-341->T-342,
+   T-239), studio.py (T-268, T-337->T-338->T-343 chain),
+   run_task.py (T-273 serial after T-253 merge).

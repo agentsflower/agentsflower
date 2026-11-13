@@ -60,3 +60,21 @@ merges unconfirmable strays into the managed record for
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_worker_watchdog.py"` -> pass (20 passed / 0 failed, 19.2s)
+- `python -m unittest discover -s .agentsflower/tests` -> pass (738 ran / 0 failed, 6 skipped, 451.2s)
+- `git diff --check` -> pass (exit 0, clean; commit-scoped `git diff HEAD^ HEAD --check` also clean)
+Criteria:
+- V-01: pass - test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease passed at SHA 1b66414 inside the 20-test file run and the full suite reported zero failures (738 ran / 0 failed / 6 skipped, not a masked flake); evidence: .agentsflower/tasks/.runtime/T-364.evidence/T-364.watchdog-tests.txt , .agentsflower/tasks/.runtime/T-364.evidence/T-364.full-suite.txt
+- V-02: pass - rescan at run_task.py kill_tree nt branch: anchors = root pid + every recorded member, descendants() enumerated under each anchor; a stray is killed only when pid_start(d) is measurable and >= bound (max recorded start over the anchors it hangs under, i.e. start not before the recorded ancestor); s None / bound None / s < bound continue before the kill; every stray is appended to extras and write_managed(pid, tree + extras) merges it so leftover_processes surfaces unconfirmed strays (mocked test asserts stray 202 in strays and read_managed(99)[202] == its start)
+- V-03: pass - one time.sleep(0.5) settle plus one enumeration pass total; every stray kill is taskkill /PID <pid> /F under env_seconds("AGENTFLOW_KILL_TIMEOUT", KILL_TIMEOUT) with TimeoutExpired caught via SubprocessError; no new unbounded wait
+- V-04: pass - both diff hunks sit inside `if os.name == "nt"` (the worker_start capture at the branch top and the rescan block before `return`); the POSIX tree_pgroups/killpg/20x0.1s-wait path is byte-identical to HEAD^
+- V-05: pass - test_kill_tree_rescans_a_descendant_missed_by_the_snapshot reproduces the diagnosed escape deterministically with real processes (mid recorded at the snapshot exits before taskkill via a managed_tree hook; grandchild misses the snapshot, survives taskkill /T as an orphan, is killed by the rescan: assertFalse alive(g)); test_kill_tree_rescan_never_kills_an_unconfirmed_stray covers the never-kill-unconfirmed guard via mocked seams in both directions (stray_start None and 50 < bound 200 not killed + surfaced, 250 killed); fake-devin now answers --version before body (vc/vs guards on %~1 / $1 ahead of the probe and body lines), so tool_version() probes no longer spawn the stray sleeper
+New defects (outside the task):
+- none observed; the blind spot the developer already declared stands unchanged (a stray under a dead never-recorded intermediate still escapes silently - needs the job backstop, absent on this host)
+Cannot verify, needs:
+- none
+Proposed memory updates:
+- known-issues: T-351's bounded rescan verified at 1b66414 (watchdog file 20/0, suite 738/0); its remaining blind spot is a stray under a dead never-recorded intermediate - if the watchdog test flakes again suspect that shape and instrument _job_assign's silent no-op rather than widening the rescan

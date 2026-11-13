@@ -195,3 +195,25 @@ Errors, dead ends, and constraints of the AgentFlow template. Each entry: date, 
   Frequency on this host is higher than the single prior observations - if it keeps
   rising, schedule the documented remedies (bounded os.replace retry on ledger writes,
   fixture teardown hardening in test_run_task.py).
+- 2026-11-13 - Deterministic pre-existing failure
+  `test_install.InstallTests.test_git_init_dry_run_creates_nothing`: the dry-run
+  `install(..., git_init=True)` plan omits the `git commit` action although the real
+  install performs it. Verified at pristine base 787f042 by T-261 attempt 1
+  (change stashed) and again on attempt 2's full-suite run (702/1). install.py /
+  test_install.py are Stage-10 pool files - repair tracked as T-369 on the
+  install.py file group.
+- 2026-11-13 - Residual watchdog escape after T-351: a descendant whose
+  intermediate parent was never recorded in the pre-kill snapshot and exits
+  before the rescan is still unreachable (orphan ppid references a dead,
+  never-recorded pid). Reproduced by T-350's mini_repro at the T-351 artifact
+  (T-365 review). Repair tracked as T-368 (ancestor-walk rescan); accept-phase
+  contracts tolerate the named `test_watchdog_enforces_the_persisted_deadline`
+  flake until it lands.
+- 2026-11-13 - T-368 (f4964f4) sharpened the residual watchdog boundary: the union
+  ppid-map rescan now covers dead never-recorded intermediates that were alive at
+  kill_tree entry (missed by the managed snapshot). An intermediate dead BEFORE
+  kill_tree entry leaves no recorded linkage anywhere and remains unreachable
+  without a working job backstop or lifetime recording - the literal
+  T-350 mini_repro still prints ESCAPED at f4964f4. Fixing that last shape needs
+  the Windows job backstop (absent on this host) or recording during the worker's
+  life.

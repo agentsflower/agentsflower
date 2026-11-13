@@ -95,3 +95,23 @@ rescan:
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: 1b66414aa4a3aff45cacefad9bbe505f0624e365 on t-351-watchdog-descendant-fix
+Files:
+- .agentsflower/tools/run_task.py - nt kill_tree: capture the worker's start pre-kill; after _job_terminate, one bounded rescan (0.5s settle + one pass) enumerates descendants under the root and every recorded member; confirmable strays are killed under KILL_TIMEOUT, unconfirmable ones are never killed and are merged into the managed record so leftover_processes surfaces them
+- .agentsflower/tests/test_worker_watchdog.py - fake-devin answers --version without running body (no more stray sleeper racing wd-child.pid); two new tests: a deterministic real-process rescan test and a mocked-seams guard test
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_worker_watchdog.py"` -> pass (20 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> pass (738 ran / 0 failed, 6 skipped)
+- `git diff --check` -> pass
+Criteria:
+- W-01: pass - test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease passes on this host (in the 20-test file run, 18.9s; the rescan reaches the post-snapshot escapee through the ppid a dead recorded member leaves behind)
+- W-02: pass - unconfirmed strays (unmeasurable start, or start predating the recorded ancestor) are never killed and surface via leftover_processes: test_kill_tree_rescan_never_kills_an_unconfirmed_stray (subTests stray_start None/50/250); the recorded-member sweep guard is unchanged
+- W-03: pass - every rescan taskkill runs under env_seconds(AGENTFLOW_KILL_TIMEOUT, KILL_TIMEOUT); one settle sleep + one enumeration pass, no new unbounded wait; test_taskkill_is_bounded passes
+- W-04: pass - the POSIX branch of kill_tree is untouched (diff adds lines only inside `os.name == "nt"`); POSIX behavior provably equivalent
+- W-05: pass - test_kill_tree_rescans_a_descendant_missed_by_the_snapshot reproduces the diagnosed escape deterministically (mid recorded at the snapshot, exits before taskkill via a managed_tree hook; the grandchild misses the snapshot, survives taskkill /T, and is killed by the rescan)
+Found, not fixed:
+- Blind spot by design: a stray whose intermediate ancestor was never recorded AND is already dead by rescan time still escapes (mini_repro's terminal shape, ppid chain unrecoverable); only a working job backstop would catch it, and _job_assign stays a silent no-op on this host (instrumenting it was optional, not taken)
+- The 0.5s settle pause adds that much latency to every nt kill_tree call (bounded, inside KILL_TIMEOUT's spirit)
+Proposed memory updates:
+- known-issues: T-351's rescan anchors are the recorded members + root; a stray hanging under a dead never-recorded intermediate still escapes silently - if the watchdog test flakes again, suspect that shape and instrument _job_assign's silent no-op rather than widening the rescan
