@@ -2,7 +2,9 @@
 
 Role: developer
 Tool: devin
-Model: swe-2-max, effort=max
+Model: swe-2-high
+Backup Tool: agy
+Backup Model: gemini-3.8-flash-high
 Stage: 10
 Depends on: T-350
 Independent check: tester
@@ -13,45 +15,47 @@ Resume: none
 ## Goal
 
 Implement the fix for the Windows watchdog managed-descendant escape
-diagnosed by T-350 (its Result pins which mechanism fires:
-job-assignment failure, snapshot identity miss, or mid-kill chain
-break). The guarantee: after `kill_tree(pid)` returns, every process
-the worker managed - including descendants spawned before the snapshot
-that are still the same identity - is dead, or is surfaced as a
-confirmed survivor, never silently alive.
+diagnosed by T-350: a descendant that materializes around the single
+pre-kill `managed_tree` snapshot escapes every kill reach. The
+guarantee: after `kill_tree(pid)` returns, every process the worker
+managed is dead, or is surfaced as a confirmed survivor via
+`leftover_processes`, never silently alive.
 
 Constraints, pinned:
 - Identity guards stay: a member whose start cannot be confirmed is
   never killed (reused-pid safety).
-- `KILL_TIMEOUT` bound stays: a hung `taskkill` never wedges the kill.
-- The `_job_*` job-object path stays best-effort but must no longer
-  fail SILENTLY when the fix relies on it: record diagnosably when
-  assignment/termination cannot run.
+- `KILL_TIMEOUT` bound stays: a hung `taskkill` never wedges the
+  kill; the rescan adds no unbounded wait.
 - POSIX `kill_tree` behavior unchanged (or provably equivalent).
 
-The concrete change follows T-350's diagnosis - it reports one of:
-- M-a (job missing): `_job_assign` failed silently at spawn. Fix
-  shape: make `_job_assign` record diagnosably (attempt note or
-  `.managed.json` field) when CreateJobObject/AssignProcessToJobObject
-  fails, AND give `kill_tree` a second reach: re-run `descendants(pid)`
-  + `managed_tree` once more AFTER `taskkill /T` returns, identity-
-  check each still-alive member, kill confirmed ones individually -
-  the sweep already does this, so the gap to close is exactly what
-  T-350 observes.
-- M-b (`start: None` in snapshot): the descendant was seen but
-  unconfirmable. Fix shape: re-measure `pid_start` once at sweep time;
-  if it becomes measurable and matches nothing (no recorded start to
-  compare), the member stays protected - report it as survivor via
-  `leftover_processes`; if the record had a start and it matches,
-  kill it.
-- M-c (descendant absent from snapshot): the parent died before the
-  level was enumerated. Fix shape: take the `managed_tree` snapshot
-  BEFORE `taskkill /T` (it already does - verify the ordering is not
-  racy: snapshot must complete before any kill), plus the job-object
-  terminate as the fallback reach; if `_job_assign` demonstrably
-  never lands on this host, make the snapshot two-phase (immediate
-  + one delayed re-scan within KILL_TIMEOUT).
-Pick the smallest change that makes the failing test pass honestly.
+T-350's confirmed diagnosis is in
+`.agentsflower/tasks/T-350-watchdog-kill-diagnosis.md` (Result) and
+`.agentsflower/tasks/.runtime/T-350.evidence/`: a descendant that
+materializes around the single pre-kill `managed_tree` snapshot
+escapes the sweep, taskkill's own enumeration, and the job backstop
+(the job never persists on this host).
+
+Required change in `kill_tree` (nt branch, after the recorded-member
+sweep and `_job_terminate(pid)` at ~837) - a bounded post-kill
+rescan:
+
+- For each recorded member `m` of `tree` (and the root `pid`),
+  enumerate `descendants(m["pid"])` - Windows keeps a dead parent's
+  pid in each live process's ppid, so a post-snapshot escapee still
+  links through dead ancestors to a recorded member.
+- For every live pid found that is not a recorded member: if
+  `pid_start` is measurable AND its start is not before the
+  worker's recorded start, kill it with `taskkill /PID <pid> /F`
+  under `KILL_TIMEOUT`; if identity is not confirmable, never kill
+  it - report it via `leftover_processes` as a survivor.
+- One rescan pass plus at most one short settle sleep inside
+  `KILL_TIMEOUT`; no new unbounded waits.
+2. Optional, in scope: `fake-devin.cmd` in
+   `test_worker_watchdog.py` runs `body` even for `--version`
+   probes (`tool_version()`), spawning a stray sleeper tree that
+   writes the shared `wd-child.pid` - a fixture artifact the fix
+   may tighten if it hardens the test honestly. The `_job_assign`
+   silent no-op is likewise in scope to instrument, not required.
 
 ## Read first
 
@@ -79,7 +83,10 @@ Pick the smallest change that makes the failing test pass honestly.
 - [ ] W-03: `kill_tree` still terminates on a hung `taskkill` within
   `KILL_TIMEOUT`; no new unbounded waits.
 - [ ] W-04: POSIX `kill_tree` path unchanged (or provably equivalent).
-- [ ] W-05: Regression coverage exercises the diagnosed escape path.
+- [ ] W-05: Regression coverage exercises the diagnosed escape path
+  (a descendant missed by the pre-kill snapshot is still killed or
+  surfaced as a confirmed survivor; the T-350 `mini_repro` shape is
+  the deterministic harness).
 
 ## Checks
 
