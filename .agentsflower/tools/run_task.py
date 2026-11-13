@@ -853,6 +853,7 @@ def kill_tree(pid, record=True):
     persists the pre-kill snapshot so a mid-kill orphan stays findable by identity; ad-hoc probes that no
     attempt tracks pass record=False."""
     if os.name == "nt":
+        worker_start = pid_start(pid)
         tree = managed_tree(pid)
         if record:
             write_managed(pid, tree)   # before the kill: a mid-kill orphan stays findable by identity
@@ -873,6 +874,35 @@ def kill_tree(pid, record=True):
                 except (OSError, subprocess.SubprocessError):
                     pass
         _job_terminate(pid)  # orphans that already left the parent chain still belong to the job
+        # A descendant that materialized around the snapshot was never recorded, but Windows keeps a
+        # dead parent's pid in every live process's ppid, so it still links to a recorded member or
+        # the root through its dead ancestors. One bounded rescan (one short settle pause plus one
+        # pass, each kill still under KILL_TIMEOUT) finds those strays: a stray whose start is
+        # measurable and not before any recorded ancestor it hangs under is killed; one whose
+        # identity cannot be confirmed is never killed - it joins the recorded set instead so
+        # leftover_processes surfaces it as a survivor.
+        time.sleep(0.5)
+        anchors = {int(pid): worker_start}
+        anchors.update({m["pid"]: m["start"] for m in tree or []})
+        strays = {}
+        for a in anchors:
+            for d in descendants(a):
+                if d not in anchors:
+                    strays.setdefault(d, set()).add(a)
+        extras = []
+        for d, via in strays.items():
+            bound = max((anchors[a] for a in via if anchors[a] is not None), default=None)
+            s = pid_start(d)
+            extras.append({"pid": d, "start": s})
+            if s is None or bound is None or s < bound:
+                continue   # identity not confirmable (a possibly reused pid): reported, not killed
+            try:
+                subprocess.run(["taskkill", "/PID", str(d), "/F"], capture_output=True,
+                               timeout=env_seconds("AGENTFLOW_KILL_TIMEOUT", KILL_TIMEOUT))
+            except (OSError, subprocess.SubprocessError):
+                pass
+        if record and extras:
+            write_managed(pid, (tree or []) + extras)   # strays stay findable by identity
         return
     # Only the tree rooted at pid is signalled: the tool leads its own group, so the caller's group
     # (which is also the worker's) is never targeted.
