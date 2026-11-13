@@ -121,6 +121,84 @@ class ModelProbeArgvTests(unittest.TestCase):
         self.assertEqual(calls[1][-4:], ["--model", "m-env", "--effort", "high"])
         self.assertEqual((evidence["model"], evidence["effort"]), ("m-env", "high"))
 
+    def test_probes_execute_the_workers_own_env_args(self):
+        """T-253 P-01/P-03: a non-default launch config is what both probes execute - the identical
+        AGENTFLOW_<TOOL>_ARGS slice the worker argv embeds (account/profile config; the task's Model
+        line already wins inside env_args), the model probe adding the resolved model flags. Secret-
+        bearing env tokens reach only the spawned argv: evidence and refusals keep <env arg>
+        placeholders and a hash, never the tokens."""
+        secret = "DUMMY-TOKEN-VALUE-0123456789abcdef"
+        env = {"AGENTFLOW_DEVIN_MODEL_PROBE": "on",
+               "AGENTFLOW_DEVIN_ARGS": f'--profile ops --token {secret} --model m-env'}
+        eargs = ["--profile", "ops", "--token", secret]    # the env --model loses to the task's Model
+        calls = []
+
+        def fake_capture(args, timeout, cwd=None):
+            calls.append(args)
+            return 0, "ok"
+
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                patch.object(run_task, "limit_until", return_value=None), \
+                patch.object(run_task, "run_capture", side_effect=fake_capture):
+            check = run_task.resource_check("devin", "task-model")
+            worker = run_task.tool_argv("devin", "developer", "<prompt>", "task-model", None)
+        tail = eargs + ["--model", "task-model"]
+        self.assertEqual(calls[0], ["fake-cli", "auth", "status"] + eargs)
+        self.assertEqual(calls[1], ["fake-cli"] + run_task.MODEL_PROBE_ARGS["devin"] + tail)
+        self.assertEqual(worker[-len(tail):], tail)        # the identical tail the worker launches with
+        mask = ["<env arg>"] * len(eargs)
+        self.assertEqual(check["probe"], run_task.PROBE_ARGS["devin"] + mask)
+        self.assertEqual(check["envArgsHash"], run_task.argv_hash(eargs))
+        self.assertEqual(check["modelProbe"]["argv"],
+                         run_task.MODEL_PROBE_ARGS["devin"] + mask + ["--model", "task-model"])
+        self.assertNotIn(secret, str(check))
+        self.assertNotIn("m-env", str(check))
+
+        def deny(args, timeout, cwd=None):
+            return (0, "ok") if cwd is None else (4, "denied")
+
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                patch.object(run_task, "limit_until", return_value=None), \
+                patch.object(run_task, "run_capture", side_effect=deny):
+            with self.assertRaises(run_task.LaunchError) as e:
+                run_task.resource_check("devin", "task-model")
+        self.assertIn("<env arg>", str(e.exception))
+        self.assertNotIn(secret, str(e.exception))
+        self.assertNotIn("ops", str(e.exception))
+
+    def test_probes_execute_env_args_identity_without_a_task_model(self):
+        """T-253 P-01/P-04, second parity case: with no task Model line the env args carry the whole
+        launch identity - both probes embed the identical env-args slice the worker argv ends with,
+        and the model probe re-declares the resolved model and effort the worker effectively gets."""
+        env = {"AGENTFLOW_CLAUDE_MODEL_PROBE": "on",
+               "AGENTFLOW_CLAUDE_ARGS": "--profile work --effort high --model m-env"}
+        eargs = ["--profile", "work", "--effort", "high", "--model", "m-env"]
+        calls = []
+
+        def fake_capture(args, timeout, cwd=None):
+            calls.append(args)
+            return 0, "ok"
+
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                patch.object(run_task, "limit_until", return_value=None), \
+                patch.object(run_task, "run_capture", side_effect=fake_capture):
+            check = run_task.resource_check("claude", None, None)
+            worker = run_task.tool_argv("claude", "developer", "<prompt>", None, None)
+        self.assertEqual(calls[0], ["fake-cli", "auth", "status"] + eargs)
+        mp = calls[1][1:]
+        base = run_task.MODEL_PROBE_ARGS["claude"]
+        self.assertEqual(mp[:len(base)], base)
+        self.assertEqual(mp[len(base):-4], eargs)                       # env-args slice, verbatim
+        self.assertEqual(mp[-4:], ["--model", "m-env", "--effort", "high"])  # the resolved identity
+        self.assertEqual(worker[-len(eargs):], eargs)                   # identical to the worker's slice
+        self.assertEqual((check["model"], check["effort"]), ("m-env", "high"))
+
     def test_an_error_payload_at_exit_zero_fails_both_probes(self):
         """A CLI that exits 0 while reporting an error payload proves neither account access nor model
         inference; the payload's contents stay out of diagnostics and evidence."""
