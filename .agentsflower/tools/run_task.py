@@ -92,8 +92,10 @@ probe (AGENTFLOW_<TOOL>_MODEL_PROBE), observed quota/access limits (machine_capa
 tasks/.runtime/tool-limits.json), and machine capacity (slot + PORT claim). What was checked, from where, and when
 is recorded in the attempt's `resourceCheck` as safe metadata only (observation source and time, the selected
 model, the outcome, and a hash of operator-supplied probe arguments); built-in probe arguments are recorded
-verbatim because they are constants of this file. User-supplied argv and probe output are never serialized
-into runtime files or diagnostics, and no remaining-quota percentage is ever claimed.
+verbatim because they are constants of this file. Every probe runs the worker's own AGENTFLOW_<TOOL>_ARGS -
+the account/profile and launch config the worker will actually use - recorded as `<env arg>` placeholders or
+a hash, never the tokens. User-supplied argv and probe output are never serialized into runtime files or
+diagnostics, and no remaining-quota percentage is ever claimed.
 Observed limits are records of what a tool reported, not an enforceable time or attempt budget: when a tool's
 remaining quota is unknown it stays unknown. A managed worker runs with no automatic deadline unless the
 operator opts into a bound: a positive AGENTFLOW_WORKER_TIMEOUT seconds value is a per-attempt wall clock the
@@ -1393,13 +1395,22 @@ def resource_check(tool, model=None, effort=None):
                           f"Set AGENTFLOW_{tool.upper()}_PROBE to a check that exits 0 on access "
                           f"(for example an auth/status subcommand), or start this task with --manual.",
                           kind="unavailable")
+    # Probe/worker parity: both probes execute the worker's own AGENTFLOW_<TOOL>_ARGS - the
+    # account/profile and launch config the worker will actually run, the task's Model line already
+    # winning inside env_args - so a non-default profile is what gets probed, never the default. The
+    # tokens may carry a secret anywhere, so they reach only the spawned argv: evidence keeps
+    # <env arg> placeholders and a hash, diagnostics never show them.
+    eargs = env_args(tool, model, effort)
+    mask = ["<env arg>"] * len(eargs)
+    check["envArgsHash"] = argv_hash(eargs) if eargs else None
     # An operator-supplied probe may carry a secret anywhere in its argv: record only its source and a hash,
     # and keep the argv itself out of diagnostics.
     check["probeSource"] = "env" if override is not None else "builtin"
-    check["probe"] = probe if override is None else None
-    check["probeHash"] = argv_hash(probe) if override is not None else None
-    probe_desc = f"{exe} {' '.join(probe)}" if override is None \
-        else f"{exe} <custom probe sha256:{check['probeHash']}>"
+    check["probe"] = probe + mask if override is None else None
+    check["probeHash"] = argv_hash(probe + eargs) if override is not None else None
+    probe_desc = f"{exe} {' '.join(probe + mask)}" if override is None \
+        else f"{exe} <custom probe sha256:{check['probeHash']}>" + " <env arg>" * len(eargs)
+    probe = probe + eargs
     probe_timeout = env_seconds("AGENTFLOW_PROBE_TIMEOUT", PROBE_TIMEOUT)
     try:
         code, out = run_capture([exe] + probe, timeout=probe_timeout)
@@ -1446,33 +1457,34 @@ def resource_check(tool, model=None, effort=None):
     if not margv:
         raise LaunchError(f"no built-in model inference check for {tool}: {menv}=on cannot run here. "
                           "Start this task with --manual.", kind="unavailable")
-    if chosen or eff:
-        margv += model_args(tool, chosen, eff)
+    tail = model_args(tool, chosen, eff) if chosen or eff else []
+    shown = margv + mask + tail  # the record-safe argv: the executed env tokens stay <env arg> placeholders
+    margv += eargs + tail
     model_probe_timeout = env_seconds("AGENTFLOW_MODEL_PROBE_TIMEOUT", MODEL_PROBE_TIMEOUT)
     check["modelProbe"] = {"at": now(), "model": chosen, "effort": eff, "source": "builtin",
-                           "argv": margv, "timeout": model_probe_timeout}
+                           "argv": shown, "timeout": model_probe_timeout}
     try:
         with tempfile.TemporaryDirectory(prefix="af-model-probe-") as probe_dir:
             code, out = run_capture([exe] + margv, timeout=model_probe_timeout, cwd=probe_dir)
     except subprocess.TimeoutExpired:
         raise LaunchError(f"{tool} model inference check timed out after {model_probe_timeout}s "
-                          f"(model: {chosen or 'tool default'}): {exe} {' '.join(margv)}. "
+                          f"(model: {chosen or 'tool default'}): {exe} {' '.join(shown)}. "
                           "Fix the CLI, or use --manual.", kind="denied")
     if code:
         raise LaunchError(f"{tool} account access probe passed but inference with the selected model "
                           f"({chosen or 'tool default'}) was denied (exit {code}): "
-                          f"{exe} {' '.join(margv)}. Check the model name and the account's "
+                          f"{exe} {' '.join(shown)}. Check the model name and the account's "
                           "entitlement, or use --manual. The attempt was not created.", kind="denied")
     if bad := probe_payload_error(out):
         raise LaunchError(f"{tool} account access probe passed but inference with the selected model "
                           f"({chosen or 'tool default'}) returned an error payload ({bad}) at exit 0: "
-                          f"{exe} {' '.join(margv)}. A reported error is not inference evidence - check the "
+                          f"{exe} {' '.join(shown)}. A reported error is not inference evidence - check the "
                           "model name and the account's entitlement, or use --manual. The attempt was not "
                           "created.", kind="denied")
     if missing := probe_answer_missing(out, MODEL_PROBE_PROMPT):
         raise LaunchError(f"{tool} account access probe passed but inference with the selected model "
                           f"({chosen or 'tool default'}) produced no positive answer ({missing}) at "
-                          f"exit 0: {exe} {' '.join(margv)}. Silence, a mirrored prompt or help text is "
+                          f"exit 0: {exe} {' '.join(shown)}. Silence, a mirrored prompt or help text is "
                           "not inference evidence - check the CLI, or use --manual. The attempt was not "
                           "created.", kind="denied")
     check["modelProbe"]["result"] = "ok"
