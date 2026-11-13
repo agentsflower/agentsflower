@@ -8,7 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -417,6 +417,90 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(sorted(route.available(opts, "tester", avoid_tool="claude")), ["a"])
             self.assertEqual(sorted(route.available({"x": {"tool": "claude"}}, "tester", avoid_tool="claude")), ["x"],
                              "the only option stays when nothing else is left")
+
+
+class SharedFailoverCandidatesTests(unittest.TestCase):
+    """T-354 U-01..U-03: shared_failover_candidates is the single ordered reserve source a
+    failover consumer shares with routing - no second static table. The admission order and
+    the configured 'recommended' list rank it; the option catalogue, local usable flags and
+    the hold registry tick.py records decide who can serve."""
+
+    CFG = {
+        "prefer": ["devin"],
+        "recommended": {"high": ["devin-swe-2", "codex-x"], "default": ["devin-swe-2"]},
+        "options": {
+            "devin-swe-2": {"tool": "devin", "quota_group": "devin",
+                            "model_by_effort": {"medium": "swe-2-medium", "high": "swe-2-high"},
+                            "roles": ["developer", "tester"]},
+            "codex-x": {"tool": "codex", "model": "gpt-x", "quota_group": "codex",
+                        "efforts": ["low", "medium", "high"]},
+            "codex-y": {"tool": "codex", "model": "gpt-y",
+                        "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"]},
+            "agy-low": {"tool": "agy", "model": "gemini-low", "quota_group": "agy-gemini",
+                        "efforts": ["low"]},
+            "claude-old": {"tool": "claude", "model": "sonnet", "until": "2020-01-01"},
+        },
+    }
+
+    def setUp(self):
+        sys.path.insert(0, str(FLOW / "tools"))
+        import route  # noqa: E402
+        self.route = route
+
+    def candidates(self, cfg=None, required_effort=None, lim=None, usable=True):
+        route = self.route
+        lim = lim or (lambda tool, group=None: None)
+        usable = usable if callable(usable) else (lambda tool, group=None: usable)
+        with patch.object(route.machine_capacity, "limit_until", side_effect=lim) as limits, \
+                patch.object(route, "cli_usable", side_effect=usable):
+            res = route.shared_failover_candidates(cfg or self.CFG, required_effort)
+        return res, limits
+
+    def test_order_identity_and_exclusion_reasons(self):
+        res, limits = self.candidates(required_effort="high")
+        self.assertEqual([c["option"] for c in res["candidates"]],
+                         ["devin-swe-2", "codex-x", "codex-y"],
+                         "preferred CLIs first, then the configured recommended order, then name")
+        first, _x, y = res["candidates"]
+        self.assertEqual((first["tool"], first["model"], first["effort"], first["resolved_tier"]),
+                         ("devin", "swe-2-high", None, "high"))
+        self.assertIs(first["usable_locally"], True)
+        self.assertEqual((first["held_state"], first["held_until"], first["state"], first["reason"]),
+                         ("free", None, "unknown", ""))
+        self.assertEqual((y["model"], y["effort"], y["resolved_tier"]), ("gpt-y", "high", "high"))
+        self.assertEqual(res["excluded"]["claude-old"], "until 2020-01-01 has passed")
+        self.assertIn("needs effort >= high", res["excluded"]["agy-low"])
+        limits.assert_any_call("devin", "devin")
+        limits.assert_any_call("codex", "codex")
+
+    def test_held_and_missing_states_are_honest(self):
+        end = datetime.now(timezone.utc) + timedelta(hours=1)
+        stamp = end.strftime("%Y-%m-%dT%H:%M:%SZ")
+        res, _ = self.candidates(required_effort="high",
+                                 lim=lambda tool, group=None: end
+                                 if (tool, group) == ("devin", "devin") else None,
+                                 usable=lambda tool, group=None: tool != "codex")
+        devin, codex, _y = res["candidates"]
+        self.assertEqual((devin["held_state"], devin["held_until"], devin["state"],
+                          devin["usable_locally"], devin["reason"]),
+                         ("held", stamp, "held", False, f"limited until {stamp}"))
+        self.assertEqual((codex["held_state"], codex["state"], codex["usable_locally"], codex["reason"]),
+                         ("free", "missing", False, "no codex executable"))
+
+    def test_without_requirement_the_option_ceiling_is_reported(self):
+        res, _ = self.candidates()
+        agy = next(c for c in res["candidates"] if c["option"] == "agy-low")
+        self.assertEqual((agy["model"], agy["effort"], agy["resolved_tier"]),
+                         ("gemini-low", "low", "low"),
+                         "adequate below the default tier: the entry reports the best it can express")
+        self.assertIn("claude-old", res["excluded"], "static windows still rule options out")
+
+    def test_floor_effort_is_the_requirement_when_none_is_given(self):
+        cfg = {**self.CFG, "floor": {"option": "devin-swe-2", "effort": "high"}}
+        res, _ = self.candidates(cfg=cfg)
+        self.assertIn("agy-low", res["excluded"],
+                      "the project floor lifts an unstated requirement; it never lowers it")
+        self.assertEqual(res["required"], {"effort": "high", "complexity": None})
 
 
 if __name__ == "__main__":

@@ -240,6 +240,59 @@ def admission_order(candidates, cfg, probabilities, required_effort=None):
     return sorted(candidates, key=key)
 
 
+def shared_failover_candidates(cfg, required_effort=None, complexity=None, role="developer",
+                               avoid_tool=None, today=None):
+    """The ordered failover/reserve candidate list - the single selection source a failover
+    consumer shares with routing, instead of a second static table.
+
+    Drawn from the same inputs admission_order and recommended_order use: cfg's 'options'
+    catalogue, its 'prefer' CLIs and the 'recommended' per-tier order, the local cli_usable
+    flags, and the held/limited bookkeeping tick.py records (machine_capacity.limit_until on
+    each option's quota group - the same signal live_reason consults). `required_effort` is
+    the tier a candidate must reach (None resolves to the project floor's effort - the
+    minimum permitted default, never an override of a stated need); `complexity` applies
+    declared max_complexity caps the same way. `role`/`avoid_tool` are the routing contract
+    restrictions (role lists, tester independence).
+
+    Returns {"required": ..., "candidates": [...], "excluded": {name: reason}}. 'candidates'
+    lists the statically eligible, requirement-adequate options in admission order -
+    preferred CLIs first, then the configured 'recommended' order for the tier, then name.
+    Each entry carries:
+      option, tool, model, effort, resolved_tier - the identity it would run to meet the
+        requirement (its own ceiling when it is adequate only below the default tier);
+      usable_locally - False the moment no executable or an observed hold rules it out;
+      held_state / held_until - 'held' plus its reset time, or 'free';
+      state / reason - T-255's honest vocabulary: 'held', 'missing' (no executable), or
+        'unknown' (nothing rules it out and nothing was live-checked).
+    'excluded' honestly reports every catalogued option the contract rules out (role,
+    from/until window, below the requirement): those names are never candidates."""
+    today = today or date.today().isoformat()
+    eff = required_effort or (cfg.get("floor") or {}).get("effort")
+    required = {"effort": eff, "complexity": complexity}
+    eligible, excluded = {}, {}
+    for name, o in (cfg.get("options") or {}).items():
+        r = static_reason(o, role, avoid_tool, today) or adequate_reason(o, required)
+        (excluded if r else eligible).__setitem__(name, r or o)
+    candidates = []
+    for name in admission_order(eligible, cfg, {}, eff):
+        o = eligible[name]
+        model, effort, tier = resolve_requirement(o, eff)
+        if model is None and option_ceiling(o) >= 0:
+            model, effort, tier = resolve_requirement(o, EFFORT_ORDER[option_ceiling(o)])
+        end = machine_capacity.limit_until(o.get("tool"), o.get("quota_group"))
+        held_until = end.strftime("%Y-%m-%dT%H:%M:%SZ") if end else None
+        cli = cli_usable(o.get("tool"), o.get("quota_group")) if end is None else False
+        candidates.append({"option": name, "tool": o.get("tool"), "model": model,
+                           "effort": effort, "resolved_tier": tier,
+                           "quota_group": o.get("quota_group"),
+                           "usable_locally": bool(end is None and cli),
+                           "held_state": "held" if end else "free", "held_until": held_until,
+                           "state": "held" if end else "missing" if not cli else "unknown",
+                           "reason": f"limited until {held_until}" if end
+                                     else "" if cli else f"no {o.get('tool')} executable"})
+    return {"required": required, "candidates": candidates, "excluded": excluded}
+
+
 def criterion(o):
     """Object-form choice criterion (docs: Advanced structure): what / not_for / examples, plus the facts."""
     c = {"what": o.get("what") or o.get("describe", "")}
