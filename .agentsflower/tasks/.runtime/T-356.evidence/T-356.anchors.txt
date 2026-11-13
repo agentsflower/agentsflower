@@ -1,0 +1,66 @@
+=== anchors (grep -n) ===
+615:def managed_tree(pid):
+632:def _job_assign(pid):
+648:def _job_active(pid):
+671:def _job_terminate(pid):
+690:def write_managed(pid, tree):
+811:def kill_tree(pid, record=True):
+816:        tree = managed_tree(pid)
+818:            write_managed(pid, tree)   # before the kill: a mid-kill orphan stays findable by identity
+835:        _job_terminate(pid)  # orphans that already left the parent chain still belong to the job
+1977:        _job_assign(p.pid)  # leftover tracking survives broken parent chains (no-op off Windows)
+
+=== kill_tree body 811-836 ===
+def kill_tree(pid, record=True):
+    """Kill the worker and its managed descendants (the tool process and what it spawned). `record`
+    persists the pre-kill snapshot so a mid-kill orphan stays findable by identity; ad-hoc probes that no
+    attempt tracks pass record=False."""
+    if os.name == "nt":
+        tree = managed_tree(pid)
+        if record:
+            write_managed(pid, tree)   # before the kill: a mid-kill orphan stays findable by identity
+        try:
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, text=True,
+                           timeout=env_seconds("AGENTFLOW_KILL_TIMEOUT", KILL_TIMEOUT))
+        except (OSError, subprocess.SubprocessError):
+            pass  # a hung or failed taskkill is covered by the recorded sweep and job terminate below
+        # taskkill /T ends a mid-tree parent before enumerating that level, so a deeper descendant leaves
+        # the chain mid-kill and is missed. Each recorded member is checked by identity and a member that
+        # is still itself is ended individually; one whose start cannot be confirmed is never killed
+        # (a possibly reused pid) and is reported by leftover_processes instead.
+        for m in tree or []:
+            if m["start"] is not None and alive(m["pid"], m["start"]):
+                try:
+                    subprocess.run(["taskkill", "/PID", str(m["pid"]), "/F"], capture_output=True,
+                                   timeout=env_seconds("AGENTFLOW_KILL_TIMEOUT", KILL_TIMEOUT))
+                except (OSError, subprocess.SubprocessError):
+                    pass
+        _job_terminate(pid)  # orphans that already left the parent chain still belong to the job
+        return
+
+=== _job_assign body 632-645 ===
+def _job_assign(pid):
+    """Assign the worker process to its named job; best-effort (an already-exited process or a Windows
+    that disallows nesting simply leaves the parent-chain scan as the fallback)."""
+    if os.name != "nt":
+        return
+    k = ctypes.windll.kernel32
+    job = k.CreateJobObjectW(None, _job_name(pid))
+    if not job:
+        return
+    handle = k.OpenProcess(0x0100 | 0x0001, False, int(pid))  # PROCESS_SET_QUOTA | PROCESS_TERMINATE
+    if handle:
+        k.AssignProcessToJobObject(job, handle)
+        k.CloseHandle(handle)
+    k.CloseHandle(job)  # the object persists while any member process lives
+
+=== _job_terminate body 671-679 ===
+def _job_terminate(pid):
+    """End every process in the worker's job, including orphans that left the parent chain."""
+    if os.name != "nt":
+        return
+    k = ctypes.windll.kernel32
+    job = k.OpenJobObjectW(0x0001, False, _job_name(pid))  # JOB_OBJECT_TERMINATE
+    if job:
+        k.TerminateJobObject(job, 1)
+        k.CloseHandle(job)

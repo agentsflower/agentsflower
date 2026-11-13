@@ -1,0 +1,28 @@
+== HEAD ==
+053ea9ad6cf92523c4c001225ccab5259af3f42e
+== worktree status ==
+0
+== git diff --check (## Checks) ==
+clean
+== git diff bf89cbc..HEAD --stat ==
+ .../tasks/.runtime/T-350.evidence/README.md        | 36 ++++++++++++
+ .../tasks/.runtime/T-350.evidence/job_probe.py     | 62 +++++++++++++++++++++
+ .../tasks/.runtime/T-350.evidence/job_probe.txt    | 15 +++++
+ .../tasks/.runtime/T-350.evidence/mini_repro.py    | 43 +++++++++++++++
+ .../tasks/.runtime/T-350.evidence/mini_repro.txt   | 11 ++++
+ .../tasks/.runtime/T-350.evidence/probe.txt        | 27 +++++++++
+ .../.runtime/T-350.evidence/probe_failrun.txt      | 35 ++++++++++++
+ .../tasks/.runtime/T-350.evidence/run_probe.py     | 64 ++++++++++++++++++++++
+ 8 files changed, 293 insertions(+)
+== evidence dir listing ==
+README.md
+job_probe.py
+job_probe.txt
+mini_repro.py
+mini_repro.txt
+probe.txt
+probe_failrun.txt
+run_probe.py
+== tree= member lines across probe files (all carry start) ==
+13
+no null/None start in any tree= member

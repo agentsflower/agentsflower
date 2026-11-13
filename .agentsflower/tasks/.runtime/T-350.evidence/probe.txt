@@ -1,0 +1,27 @@
+test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease (test_worker_watchdog.WorkerWatchdogTests.test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease)
+A real launch's own deadline is the watchdog's clock: a worker that outlives it is ... --- launch ('T-001', 'devin') rc=0 ---
+worktree C:\Users\Win10Pro\AppData\Local\Temp\tmpobh3wpe7\wt\p-t-001-probe exists on t-001-probe: resume
+T-001 attempt 1 started in devin (pid 79292). log: C:\Users\Win10Pro\AppData\Local\Temp\tmpobh3wpe7\p\.agentflow\tasks\.runtime\T-001.1.log
+T-001: 'Routing exception' note recorded; admission stands on Jev evidence: disposable test fixture
+T350: tree=[{'pid': 49752, 'start': 639301862454032101}, {'pid': 24736, 'start': 639301862454181936}, {'pid': 18260, 'start': 639301862454419881}]
+T350: root=59096(浣⹤硥e數) chain=[(49752, 639301862454032101, (59096, '潣桮獯\u2e74硥e敶彲楷摮睯彳㙸⸴硥e')), (24736, 639301862454181936, (59096, '祰桴湯攮數')), (18260, 639301862454419881, (24736, '祰桴湯攮數'))]
+T350: forest=[]
+T350: job_active=None
+T350: alive_after={49752: False, 24736: False, 18260: False}
+T350: worker_pid=79292(python.exe) child_pid=18260(?) child_alive=False child_ppid=None managed={}
+T350: survivor_chain(child->root)=[]
+--- launch ('T-001', '--watchdog') rc=0 ---
+T-001  watchdog: attempt 1 stopped at its deadline 2026-11-13T17:04:20Z
+T350: tree=[{'pid': 78772, 'start': 639301862606835535}, {'pid': 22948, 'start': 639301862608377556}, {'pid': 90352, 'start': 639301862608404539}, {'pid': 47856, 'start': 639301862608559065}, {'pid': 48548, 'start': 639301862608792810}]
+T350: root=79292(祰桴湯攮數攀數开楷摮睯彳㙸⸴硥e) chain=[(78772, 639301862606835535, (79292, '潣桮獯\u2e74硥e數开楷摮睯彳㙸⸴硥e')), (22948, 639301862608377556, (79292, '浣\u2e64硥e硥e數开楷摮睯彳㙸⸴硥e')), (90352, 639301862608404539, (22948, '潣桮獯\u2e74硥e數开楷摮睯彳㙸⸴硥e')), (47856, 639301862608559065, (22948, '祰桴湯攮數')), (48548, 639301862608792810, (47856, '祰桴湯攮數'))]
+T350: forest=[]
+T350: job_active=None
+T350: alive_after={78772: False, 22948: False, 90352: False, 47856: False, 48548: False}
+T350: worker_pid=79292(?) child_pid=48548(?) child_alive=False child_ppid=None managed={}
+T350: survivor_chain(child->root)=[]
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 17.068s
+
+OK

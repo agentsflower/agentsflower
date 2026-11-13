@@ -339,5 +339,5 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-353 | Review active legacy references (review-only tester) | 10 | tester | devin | done | T-279 | 651e6f4c540e7923e8cff88a16c913b325c07015 | Verifies T-279 @ 651e6f4 (attempt 4) | 2026-11-13 17:08 |
 | T-354 | Unified candidate-selection source (F11b leaf of T-256) | 10 | developer | devin | in progress | T-255 |  | Files: route.py / tick.py + tests. Producer leaf. | 2026-11-13 17:05 |
 | T-355 | Failover consumes shared candidate source (F11b leaf of T-256) | 10 | developer | devin | blocked | T-354 |  | Files: failover.py + test_failover.py. Consumer leaf. | 2026-11-13 17:04 |
-| T-356 | Verify watchdog descendant-kill diagnosis (functional tester) | 10 | tester | devin | ready | T-350 |  | Verifies T-350 @ 053ea9a | 2026-11-13 17:17 |
-| T-357 | Review watchdog descendant-kill diagnosis (review-only tester) | 10 | tester | devin | ready | T-350 |  | Verifies T-350 @ 053ea9a | 2026-11-13 17:18 |
+| T-356 | Verify watchdog descendant-kill diagnosis (functional tester) | 10 | tester | devin | done | T-350 | 053ea9ad6cf92523c4c001225ccab5259af3f42e | Verifies T-350 @ 053ea9a | 2026-11-13 17:27 |
+| T-357 | Review watchdog descendant-kill diagnosis (review-only tester) | 10 | tester | devin | done | T-350 | 053ea9ad6cf92523c4c001225ccab5259af3f42e | Verifies T-350 @ 053ea9a | 2026-11-13 17:27 |

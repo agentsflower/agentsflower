@@ -1,0 +1,35 @@
+[First instrumented probe run (run_probe.py, 3-line T350 instrumentation). This run FAILED:
+ the watchdog's pre-kill snapshot captured only 2 members (the real managed tree has 5 -
+ see probe_run*.txt passing runs), the deepest descendant escaped, and
+ "managed descendant survived the watchdog" fired. Captured verbatim from the session;
+ an earlier probe.txt draft was overwritten by later runs.]
+
+test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease (test_worker_watchdog.WorkerWatchdogTests.test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease)
+A real launch's own deadline is the watchdog's clock: a worker that outlives it is ... --- launch ('T-001', 'devin') rc=0 ---
+worktree C:\Users\Win10Pro\AppData\Local\Temp\tmp_7f_exbb\wt\p-t-001-probe exists on t-001-probe: resume
+T-001 attempt 1 started in devin (pid 87352). log: C:\Users\Win10Pro\AppData\Local\Temp\tmp_7f_exbb\p\.agentflow\tasks\.runtime\T-001.1.log
+T-001: 'Routing exception' note recorded; admission stands on Jev evidence: disposable test fixture
+T350: tree=[{'pid': 50876, 'start': 639301859511778232}, {'pid': 89328, 'start': 639301859511961617}, {'pid': 80276, 'start': 639301859512183143}]
+T350: job_active=None
+T350: alive_after={50876: False, 89328: False, 80276: False}
+--- launch ('T-001', '--watchdog') rc=0 ---
+T-001  watchdog: attempt 1 stopped at its deadline 2026-11-13T16:59:25Z
+T350: tree=[{'pid': 37644, 'start': 639301859665579599}, {'pid': 65424, 'start': 639301859667190238}]
+T350: job_active=None
+T350: alive_after={37644: False, 65424: False}
+FAIL
+
+======================================================================
+FAIL: test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease (test_worker_watchdog.WorkerWatchdogTests.test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease)
+A real launch's own deadline is the watchdog's clock: a worker that outlives it is
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\AgentFlow\worktrees\t-350-watchdog-kill-diagnosis\.agentsflower\tests\test_worker_watchdog.py", line 269, in test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease
+    self.assertFalse(run_task.alive(child_pid), "managed descendant survived the watchdog")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: True is not false : managed descendant survived the watchdog
+
+----------------------------------------------------------------------
+Ran 1 test in 31.957s
+
+FAILED (failures=1)

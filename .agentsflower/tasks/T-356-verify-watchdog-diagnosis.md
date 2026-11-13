@@ -65,3 +65,20 @@ Checks do not include the suite; do not run it as a gate.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `python .agentsflower/tasks/.runtime/T-350.evidence/mini_repro.py` -> pass (exit 0; prints RESULT: ESCAPED, the diagnosed terminal condition; rerun output saved)
+- `git diff --check` -> pass (exit 0, no output; worktree clean at detached HEAD 053ea9a)
+Criteria:
+- V-01: pass -- `git diff --name-status bf89cbc..053ea9a` lists exactly 8 added files, all under `.agentsflower/tasks/.runtime/T-350.evidence/` (README.md, job_probe.py/.txt, mini_repro.py/.txt, probe.txt, probe_failrun.txt, run_probe.py); zero production/test/doc changes; `git status --porcelain` empty, so no uncommitted instrumentation remains either evidence: .agentsflower/tasks/.runtime/T-356.evidence/T-356.diff_scope.txt
+- V-02: pass -- re-ran committed mini_repro.py on this host: `pre-kill: G alive=True G_in_descendants=False`, `managed_tree=[]`, `job_active=None`, `post-kill: W alive=False G alive=True` -> `RESULT: ESCAPED - G survived kill_tree`; the post-snapshot orphan is invisible to the sweep and no job backstop exists, exactly the diagnosis evidence: .agentsflower/tasks/.runtime/T-356.evidence/T-356.mini_repro_rerun.txt
+- V-03: pass -- real failing run: watchdog `T350: tree=` snapshot in the checked artifact's committed probe_failrun.txt (verbatim copy cited) holds only 2 members (37644, 65424) vs the 5-member tree in the passing probe.txt run; `alive_after` shows both recorded members dead yet the test FAILs with `assertFalse(alive(child_pid))` -> "managed descendant survived the watchdog" (live survivor after the watchdog); `--- launch ('T-001', '--watchdog') rc=0 ---` shows watchdog rc=0 evidence: .agentsflower/tasks/.runtime/T-356.evidence/T-356.probe_failrun-copy.txt
+- V-04: pass -- `host process in a job: 1`, `spawned child in a job: 1` (IsProcessInJob=1); `manual AssignProcessToJobObject: 1 err: 0` (assign reports success); `OpenJobObjectW(Local\AgentFlow-Worker-<pid>) after _job_assign: 0 err: 2` and `_job_active(pid): None` -> no queryable job persists; control proves an unnamed job held open does retain its member and TerminateJobObject works evidence: .agentsflower/tasks/.runtime/T-356.evidence/T-356.job_probe-copy.txt .agentsflower/tasks/.runtime/T-356.evidence/T-356.job_probe_rerun.txt
+- V-05: pass -- `tree = managed_tree(pid)` is the single pre-kill snapshot at run_task.py:816 inside kill_tree (def 811); `_job_assign` def at 632, body through ~644 (spawn call site 1977); `_job_terminate` def at 671, called at 835 inside kill_tree - the cited "~837" is off by 2 lines, within the "~" approximation; all named anchors exist and match the diagnosis's control-flow description evidence: .agentsflower/tasks/.runtime/T-356.evidence/T-356.anchors.txt
+New defects (outside the task):
+- None. Cosmetic note only: process-image names in probe.txt/mini_repro.txt render as mojibake (console codepage artifact in the probes' output), which does not affect the diagnosis or evidence content.
+Cannot verify, needs:
+- Nothing; all five criteria verified directly on this host at the Verifies SHA in a clean detached checkout.
+Proposed memory updates:
+- known-issues: adopt T-350's proposals - on hosts whose processes already sit in a job, `_job_assign` reports success yet leaves no queryable job (`_job_active`=None), so the job backstop cannot be relied on; verify `_job_active` after assignment. The watchdog descendant-kill test is timing-flaky on such hosts (snapshot vs tool-spawn race).

@@ -1,0 +1,10 @@
+host process in a job: 1
+spawned child in a job: 1
+OpenJobObjectW(Local\AgentFlow-Worker-<pid>) after _job_assign: 0 err: 2
+_job_active(pid): None
+manual AssignProcessToJobObject: 1 err: 0
+manual named job after CloseHandle: 0 err: 2
+control: p3 in unnamed job: 1
+control: TerminateJobObject: 1
+control: p3 alive: False
+EXIT=0

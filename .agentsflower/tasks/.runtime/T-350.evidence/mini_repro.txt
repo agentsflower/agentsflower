@@ -1,0 +1,11 @@
+T350: tree=[]
+T350: root=76684(祰桴湯攮數) chain=[]
+T350: forest=[]
+T350: job_active=None
+T350: alive_after={}
+W=76684 G=76444
+pre-kill: G alive=True G_in_descendants=False
+pre-kill: managed_tree=[]
+pre-kill: job_active=None
+post-kill: W alive=False G alive=True
+RESULT: ESCAPED - G survived kill_tree (absent from snapshot, no job)

@@ -74,3 +74,19 @@ cite, or `partial` with the specific gap):
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `git diff --check` -> pass (clean, no output)
+Criteria:
+- R-01: pass - M-a: job_probe.txt lines 7-8 show IsProcessInJob=1 (host + spawned child), line 11 shows AssignProcessToJobObject=1 err=0 for the identical manual sequence, lines 9/12 show OpenJobObjectW -> 0 err 2 for the named jobs after CloseHandle; control lines 13-15 show an unnamed job does hold the member and TerminateJobObject works. M-c: probe_failrun.txt line 17 shows the watchdog tree= holding only 2 members (vs the 5-member tree in the passing probe.txt line 15), line 18 job_active=None, line 19 all recorded members dead, and lines 23-30 the FAIL "managed descendant survived the watchdog" = a live unrecorded survivor. mini_repro.txt deterministically repeats the terminal condition (managed_tree=[], job_active=None, G survives). No unsupported causal leap in the mechanism claims.
+- R-02: pass - all 13 'pid'/'start' member entries across the four tree= lines in probe_failrun.txt and probe.txt carry a numeric start; grep for 'start': None/null finds none; the survivor was absent from tree= entirely evidence: .agentsflower/tasks/.runtime/T-357.evidence/T-357.t357_checks.txt
+- R-03: pass - run_task.py kill_tree (line 811): managed_tree(pid) runs once at line 816 before taskkill /PID /T /F at line 820; the identity sweep at lines 828-834 iterates only `tree or []` members with `m["start"] is not None` guard; _job_terminate at line 835 opens _job_name(pid) via OpenJobObjectW (line 676); _job_assign runs at spawn (line 1977) and discards the assign result (line 643), so a non-persisting job leaves _job_terminate a no-op - exactly the named escape point
+- R-04: pass - tool_version (run_task.py:402) calls run_capture([exe, "--version"], 15s) at line 406; the watchdog test's fake-devin.cmd (test_worker_watchdog.py:247) guards only %~1=="auth" and %~2==probe-phrase, so `--version` falls through to `body`, which spawns the sleeper tree and writes wd-child.pid; run_capture's timeout kill calls kill_tree (line 952), matching the launch-internal kill_tree seen first in probe.txt lines 6-10
+- R-05: pass - `git diff bf89cbc..HEAD --stat` lists only the 8 T-350.evidence files (293 insertions, nothing else); every Result claim checked against the captured outputs is consistent. Note: the ancillary counts "reproduced failing twice" and "17 subsequent instrumented runs passed" are not independently reproduced in the committed evidence files, but nothing captured contradicts them and they carry no causal weight evidence: .agentsflower/tasks/.runtime/T-357.evidence/T-357.t357_checks.txt
+New defects (outside the task):
+- none
+Cannot verify, needs:
+- The two ancillary run-count claims above (only one failing run and one passing run are committed); they do not affect any criterion.
+Proposed memory updates:
+- none (the developer already proposed the known-issues entries; review agrees they are supported by the evidence)

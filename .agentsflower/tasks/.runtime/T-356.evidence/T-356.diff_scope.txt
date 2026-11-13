@@ -1,0 +1,29 @@
+=== HEAD ===
+053ea9ad6cf92523c4c001225ccab5259af3f42e
+
+=== git status ===
+(end status)
+
+=== git diff --name-status bf89cbc..053ea9a ===
+A	.agentsflower/tasks/.runtime/T-350.evidence/README.md
+A	.agentsflower/tasks/.runtime/T-350.evidence/job_probe.py
+A	.agentsflower/tasks/.runtime/T-350.evidence/job_probe.txt
+A	.agentsflower/tasks/.runtime/T-350.evidence/mini_repro.py
+A	.agentsflower/tasks/.runtime/T-350.evidence/mini_repro.txt
+A	.agentsflower/tasks/.runtime/T-350.evidence/probe.txt
+A	.agentsflower/tasks/.runtime/T-350.evidence/probe_failrun.txt
+A	.agentsflower/tasks/.runtime/T-350.evidence/run_probe.py
+
+=== git diff --stat bf89cbc..053ea9a ===
+ .../tasks/.runtime/T-350.evidence/README.md        | 36 ++++++++++++
+ .../tasks/.runtime/T-350.evidence/job_probe.py     | 62 +++++++++++++++++++++
+ .../tasks/.runtime/T-350.evidence/job_probe.txt    | 15 +++++
+ .../tasks/.runtime/T-350.evidence/mini_repro.py    | 43 +++++++++++++++
+ .../tasks/.runtime/T-350.evidence/mini_repro.txt   | 11 ++++
+ .../tasks/.runtime/T-350.evidence/probe.txt        | 27 +++++++++
+ .../.runtime/T-350.evidence/probe_failrun.txt      | 35 ++++++++++++
+ .../tasks/.runtime/T-350.evidence/run_probe.py     | 64 ++++++++++++++++++++++
+ 8 files changed, 293 insertions(+)
+
+=== git diff --check ===
+exit=0
