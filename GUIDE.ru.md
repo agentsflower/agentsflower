@@ -110,11 +110,11 @@ Wheel содержит весь шаблон установщика в `agentsfl
 ```bash
 agentsflower install <project> [--update] [--dry-run] [--inside-repo] [--workspace] [--repos a,b] [--git-init] [--mcp [--mcp-client claude|cursor]]
 agentsflower --project <dir> run T-NNN --role <developer|tester|deployer>
-agentsflower --project <dir> gate <task|preflight|endcheck|verify|stage> <args>
+agentsflower --project <dir> gate <task|preflight|endcheck|verify|done|stage> <args>
 agentsflower --project <dir> done T-NNN
 agentsflower --project <dir> accept T-NNN
 agentsflower --project <dir> ledger <add|set|approve|show>
-agentsflower --project <dir> mcp [--enable-orchestrator-tools]
+agentsflower --project <dir> mcp [--enable-orchestrator-tools] [--enable-graft-tools]
 agentsflower --project <dir> hooks <args>
 agentsflower --project <dir> dashboard [--open]
 agentsflower project list | attach <dir> | new <dir> [--inside-repo] | update <dir>
@@ -133,7 +133,7 @@ python -m pip install "agentsflower-sdlc[mcp]"   # или: python -m pip install
 python .agentsflower/tools/mcp_server.py         # или: agentsflower mcp
 ```
 
-Инструменты по умолчанию (только чтение): `agentflow_status`, `agentflow_get_task`, `agentflow_query_ledger`, плюс `agentflow_run_gate`, который вызывает настоящий `gate.py`. `agentflow_accept_task` существует только за явным флагом оператора `--enable-orchestrator-tools`. Флаг определяет поверхность сервера; он не доказывает роль вызывающего — что доступно серверу, то и вызовет любой, кто до него достучится.
+Инструменты по умолчанию: read-only `agentflow_status`, `agentflow_get_task` и `agentflow_query_ledger`, плюс `agentflow_run_gate`, который вызывает настоящий `gate.py` и меняет состояние так же, как он. `agentflow_accept_task` существует только за явным флагом оператора `--enable-orchestrator-tools`; `--enable-graft-tools` добавляет read-only инструменты графа кода `graft_query`, `graft_impact` и `graft_symbols`. Эти флаги определяют поверхность сервера; они не доказывают роль вызывающего — что доступно серверу, то и вызовет любой, кто до него достучится.
 
 Подключить клиента в конфиг проекта — перезапустить установщик с явным флагом:
 

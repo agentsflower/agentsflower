@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/agentsflower/agentsflower/actions/workflows/ci.yml/badge.svg)](https://github.com/agentsflower/agentsflower/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.18.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.18.2-blue.svg)](CHANGELOG.md)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![MCP ready](https://img.shields.io/badge/MCP-optional%20server-green.svg)](#mcp-server-optional)
 
@@ -102,7 +102,7 @@ python -m pip install "agentsflower-sdlc[mcp]"   # official SDK, opt-in extra
 python .agentsflower/tools/install.py <project> --update --mcp
 ```
 
-Read-only tools by default; `agentsflower_accept_task` only behind the explicit operator flag `--enable-orchestrator-tools`. The core tools never need the SDK.
+Read-only `agentflow_status`, `agentflow_get_task`, `agentflow_query_ledger` plus `agentflow_run_gate` (mutating, like `gate.py`) by default; `agentflow_accept_task` only behind the explicit operator flag `--enable-orchestrator-tools`. The core tools never need the SDK.
 
 ## Verification status
 
