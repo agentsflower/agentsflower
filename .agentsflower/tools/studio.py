@@ -1306,10 +1306,15 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
         if not existing_files and tid not in idx_map:
             continue
         incoming_header = ledger.header(item["task_text"])
-        if not any(
-            ledger.header(p.read_text(encoding="utf-8-sig")) == incoming_header
-            for p in existing_files
-        ):
+        item["identical_to"] = next(
+            (
+                p
+                for p in existing_files
+                if ledger.header(p.read_text(encoding="utf-8-sig")) == incoming_header
+            ),
+            None,
+        )
+        if item["identical_to"] is None:
             conflicting_ids.append(tid)
     if conflicting_ids:
         return {
@@ -1322,21 +1327,34 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             "tasks": [],
         }
 
-    for item in prepared:
-        item["file_path"].write_text(item["task_text"], encoding="utf-8")
-        item["plan_path"].write_text(item["plan_text"], encoding="utf-8")
+    ledger_changed = False
+    for idx, item in enumerate(prepared):
         tid = item["tid"]
-        row = item["row"]
+        identical_to = item.get("identical_to")
+        if identical_to is None:
+            item["file_path"].write_text(item["task_text"], encoding="utf-8")
+            item["plan_path"].write_text(item["plan_text"], encoding="utf-8")
+            file_ref = item["rel_path"]
+        else:
+            file_ref = (
+                identical_to.relative_to(target_root).as_posix()
+                if identical_to.is_relative_to(target_root)
+                else str(identical_to)
+            )
         if tid in idx_map:
-            rows[idx_map[tid]] = row
+            if identical_to is None:
+                rows[idx_map[tid]] = item["row"]
+                ledger_changed = True
         else:
             idx_map[tid] = len(rows)
-            rows.append(row)
+            rows.append(item["row"])
+            ledger_changed = True
         registered_ids.append(tid)
-        created_files.append(item["rel_path"])
+        created_files.append(file_ref)
         created_plan_files.append(item["rel_plan_path"])
+        normalized_tasks[idx]["file"] = file_ref
 
-    if registered_ids:
+    if ledger_changed:
         ledger.save(ledger_file, lines, head, end, rows)
 
     return {

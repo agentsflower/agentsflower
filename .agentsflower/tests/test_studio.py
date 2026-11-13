@@ -15,6 +15,7 @@ TOOLS_DIR = Path(__file__).resolve().parent.parent / "tools"
 sys.path.insert(0, str(TOOLS_DIR))
 
 import studio
+import ledger
 
 
 def _pin_repo_project_state(test):
@@ -751,6 +752,185 @@ class TestTaskSynthesisAndPool(StudioApiCase):
                 self.assertEqual(code, 200, res)
                 self.assertEqual(res.get("registered"), ["T-202"])
                 self.assertTrue(list((flow / "tasks").glob("T-202-*.md")))
+            finally:
+                try:
+                    attached = json.loads(studio.ATTACHED_FILE.read_text(encoding="utf-8"))
+                    attached = [x for x in attached if str(proj.resolve()) != str(Path(x).resolve())]
+                    studio.ATTACHED_FILE.write_text(
+                        json.dumps(attached, indent=2, ensure_ascii=False), encoding="utf-8"
+                    )
+                except Exception:
+                    pass
+
+    def test_batch_register_pool_repeat_identical_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / "idem_pool_proj"
+            flow = proj / ".agentsflower"
+            (flow / "state").mkdir(parents=True)
+            (flow / "tasks").mkdir(parents=True)
+            studio.save_attached_project(str(proj))
+            try:
+                pool = [
+                    {
+                        "id": "T-201",
+                        "title": "Idempotent pool task",
+                        "stage": "7",
+                        "role": "developer",
+                        "tool": "devin",
+                        "model": "swe-2-high",
+                        "effort": "medium",
+                        "goal": "First goal text.",
+                        "allowed_files": [".agentsflower/tools/studio.py"],
+                        "criteria": ["C-01: First criterion."],
+                    },
+                    {
+                        "id": "T-202",
+                        "title": "Second idempotent pool task",
+                        "stage": "7",
+                        "role": "developer",
+                        "tool": "devin",
+                        "model": "swe-2-high",
+                        "effort": "medium",
+                        "goal": "Second goal text.",
+                        "allowed_files": ["second.py"],
+                        "criteria": ["C-01: Second criterion."],
+                    },
+                ]
+                code, res = self.api(
+                    "/api/task/pool/register",
+                    method="POST",
+                    body={"project": str(proj), "tasks": pool},
+                )
+                self.assertEqual(code, 200, res)
+                self.assertEqual(res.get("registered"), ["T-201", "T-202"])
+
+                ledger_file = flow / "state" / "tasks.md"
+                t201_file = next((flow / "tasks").glob("T-201-*.md"))
+                t201_file.write_text(
+                    t201_file.read_text(encoding="utf-8")
+                    + "Outcome: completed\nChange: deadbeef on t-201-idempotent-pool-task\n",
+                    encoding="utf-8",
+                )
+                lines, cols, rows, head, end = ledger.load(ledger_file)
+                for r in rows:
+                    if r[0] == "T-201":
+                        r[cols.index("Status")] = "in progress"
+                ledger.save(ledger_file, lines, head, end, rows)
+                runtime_dir = flow / "tasks" / ".runtime"
+                runtime_dir.mkdir()
+                (runtime_dir / "T-201.json").write_text(
+                    json.dumps({"taskId": "T-201", "attempts": [{"n": 1, "status": "running"}]}),
+                    encoding="utf-8",
+                )
+
+                before = {
+                    p.name: p.read_bytes()
+                    for p in (flow / "tasks").glob("T-*")
+                    if p.is_file()
+                }
+                ledger_bytes = ledger_file.read_bytes()
+                runtime_bytes = (runtime_dir / "T-201.json").read_bytes()
+
+                code, res = self.api(
+                    "/api/task/pool/register",
+                    method="POST",
+                    body={"project": str(proj), "tasks": pool},
+                )
+                self.assertEqual(code, 200, res)
+                self.assertTrue(res.get("ok"), res)
+                self.assertEqual(res.get("registered"), ["T-201", "T-202"])
+
+                after = {
+                    p.name: p.read_bytes()
+                    for p in (flow / "tasks").glob("T-*")
+                    if p.is_file()
+                }
+                self.assertEqual(before, after)
+                self.assertEqual(ledger_file.read_bytes(), ledger_bytes)
+                self.assertEqual((runtime_dir / "T-201.json").read_bytes(), runtime_bytes)
+                ledger_text = ledger_file.read_text(encoding="utf-8")
+                t201_row = next(l for l in ledger_text.splitlines() if l.startswith("| T-201 "))
+                self.assertIn("in progress", t201_row)
+            finally:
+                try:
+                    attached = json.loads(studio.ATTACHED_FILE.read_text(encoding="utf-8"))
+                    attached = [x for x in attached if str(proj.resolve()) != str(Path(x).resolve())]
+                    studio.ATTACHED_FILE.write_text(
+                        json.dumps(attached, indent=2, ensure_ascii=False), encoding="utf-8"
+                    )
+                except Exception:
+                    pass
+
+    def test_batch_register_pool_mixed_replay_registers_only_new(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / "mixed_pool_proj"
+            flow = proj / ".agentsflower"
+            (flow / "state").mkdir(parents=True)
+            (flow / "tasks").mkdir(parents=True)
+            studio.save_attached_project(str(proj))
+            try:
+                t201_contract = {
+                    "id": "T-201",
+                    "title": "Replayed pool task",
+                    "stage": "7",
+                    "role": "developer",
+                    "tool": "devin",
+                    "model": "swe-2-high",
+                    "effort": "medium",
+                    "goal": "Replayed goal text.",
+                    "allowed_files": [".agentsflower/tools/studio.py"],
+                    "criteria": ["C-01: Replayed criterion."],
+                }
+                code, res = self.api(
+                    "/api/task/pool/register",
+                    method="POST",
+                    body={"project": str(proj), "tasks": [t201_contract]},
+                )
+                self.assertEqual(code, 200, res)
+                self.assertEqual(res.get("registered"), ["T-201"])
+
+                ledger_file = flow / "state" / "tasks.md"
+                t201_file = next((flow / "tasks").glob("T-201-*.md"))
+                t201_file.write_text(
+                    t201_file.read_text(encoding="utf-8")
+                    + "Outcome: completed\nChange: deadbeef on t-201-replayed-pool-task\n",
+                    encoding="utf-8",
+                )
+                before = {
+                    p.name: p.read_bytes()
+                    for p in (flow / "tasks").glob("T-201*")
+                    if p.is_file()
+                }
+                t203_contract = {
+                    "id": "T-203",
+                    "title": "Brand-new pool task",
+                    "stage": "7",
+                    "role": "developer",
+                    "tool": "devin",
+                    "model": "swe-2-high",
+                    "effort": "medium",
+                    "goal": "New goal text.",
+                    "allowed_files": ["new_file.py"],
+                    "criteria": ["C-01: New criterion."],
+                }
+                code, res = self.api(
+                    "/api/task/pool/register",
+                    method="POST",
+                    body={"project": str(proj), "tasks": [t201_contract, t203_contract]},
+                )
+                self.assertEqual(code, 200, res)
+                self.assertEqual(res.get("registered"), ["T-201", "T-203"])
+
+                after = {
+                    p.name: p.read_bytes()
+                    for p in (flow / "tasks").glob("T-201*")
+                    if p.is_file()
+                }
+                self.assertEqual(before, after)
+                self.assertTrue(list((flow / "tasks").glob("T-203-*.md")))
+                ledger_text = ledger_file.read_text(encoding="utf-8")
+                self.assertIn("| T-201 |", ledger_text)
+                self.assertIn("| T-203 |", ledger_text)
             finally:
                 try:
                     attached = json.loads(studio.ATTACHED_FILE.read_text(encoding="utf-8"))
