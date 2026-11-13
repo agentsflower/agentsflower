@@ -77,3 +77,51 @@ switch is T-355's job - do not change it here.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: 09e7cb2 on t-354-unified-candidate-source
+Files:
+- .agentsflower/tools/route.py - new shared_failover_candidates(cfg, required_effort=None,
+  complexity=None, role="developer", avoid_tool=None, today=None) right after admission_order
+  (route.py:243): the single ordered failover/reserve candidate source, built from the same
+  inputs admission_order and recommended_order use - the cfg 'options' catalogue, 'prefer'
+  CLIs, the 'recommended' per-tier order, static_reason (role/window/tester independence),
+  adequate_reason (effort and max_complexity; required_effort None resolves to the project
+  floor's effort), the local cli_usable flags, and machine_capacity.limit_until on each
+  option's quota_group (the registry tick.py record_limit writes - T-255's hold signal, so
+  tick.py needed no field). Returns {"required", "candidates", "excluded"}: candidates are
+  the statically eligible, adequate options in admission order, each carrying option, tool,
+  resolved model/effort/resolved_tier (its own ceiling when adequate only below the default
+  tier), quota_group, usable_locally, held_state/held_until, state (held|missing|unknown per
+  T-255) and reason; excluded honestly reports role/window/below-requirement rejects. Pure
+  addition - no existing caller touched.
+- .agentsflower/tests/test_route.py - SharedFailoverCandidatesTests (4 tests): admission
+  ordering + resolved identity + exclusion reasons + quota-group pass-through; held vs
+  missing honest marking (usable_locally, held_until, reason); ceiling resolution with no
+  requirement; floor effort as the unstated requirement.
+Checks:
+- `python -m unittest discover -s .agentsflower/tests` -> fail (730 passed / 1 failed of 731,
+  6 skipped; the failure is pre-existing and unrelated - see Found, not fixed)
+- `git diff --check` -> pass
+Criteria:
+- U-01: pass - shared_failover_candidates returns one result carrying ordered candidates,
+  usable_locally and held_state/held_until from the same sources admission_order and
+  recommended_order already use; verified by SharedFailoverCandidatesTests and a live run
+  against the real model-options.json (devin-swe-2 first, configured order follows).
+- U-02: pass - codex/claude window-expired options and below-requirement options never
+  appear in candidates; they land in 'excluded' with reasons; no-executable tools are
+  marked usable_locally=False, state 'missing'.
+- U-03: pass - an observed hold on the option's quota group (machine_capacity.limit_until,
+  the same signal tick.py records and live_reason consults) yields held_state 'held',
+  held_until, state 'held', usable_locally False, reason 'limited until ...'; verified by
+  test_held_and_missing_states_are_honest.
+- U-04: pass - the change is an addition only; all pre-existing route tests pass unchanged
+  (RouteTests 16/16, plus the rest of the suite except the pre-existing failure below).
+Found, not fixed:
+- test_worker_watchdog.WorkerWatchdogTests.test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease
+  fails on this host ("managed descendant survived the watchdog"), identically on the main
+  checkout at 803f0f8 without this change; already tracked by T-350 watchdog-kill-diagnosis.
+  run_task.py/test_worker_watchdog.py are outside Allowed files.
+Proposed memory updates:
+- none new - the watchdog failure is already covered by T-350; T-355 can consume
+  shared_failover_candidates() to replace FAILOVER_TIERS (its local-tier entries are not in
+  the options catalogue and stay local_adapter's job).

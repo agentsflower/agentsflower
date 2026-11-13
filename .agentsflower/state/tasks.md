@@ -223,7 +223,7 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-236 | Effort passthrough to launch | 10 | developer | devin | blocked |  |  | F02b studio.py + gate.py parse_model; depends T-235 | 2026-11-12 14:28 |
 | T-237 | Preserve partial state on migration | 10 | developer | devin | done |  | b489378d97f8a19699965fe9d69990409f2e0f9e | unblocked: T-303 merged 7e6d368; artifact b489378 verified by T-308/T-309 | 2026-11-12 20:35 |
 | T-238 | Re-run interrupted migration | 10 | developer | devin | blocked |  |  | Decomposed: Jev Hard 1.75 -> children T-339 + T-340 (steps 1-2 vs 3-4 of the same merge path) | 2026-11-13 16:25 |
-| T-239 | MCP preflight before any write | 10 | developer | devin | blocked |  |  | ready: deps met (T-237 done); install.py group free until T-241 merge; Jev med confirmed swe-2-high | 2026-11-13 17:02 |
+| T-239 | MCP preflight before any write | 10 | developer | devin | ready |  |  | ready: deps met (T-237 done); install.py group free until T-241 merge; Jev med confirmed swe-2-high | 2026-11-13 17:35 |
 | T-240 | Recoverable install on write error | 10 | developer | devin | blocked |  |  | F04b install.py; depends T-239 | 2026-11-12 14:28 |
 | T-241 | Foreign staged files excluded | 10 | developer | devin | in progress |  |  | F05a install.py | 2026-11-12 21:32 |
 | T-242 | Git root for project new | 10 | developer | devin | done |  | d82cfe02cc4c5372315792a66a78e43e0a21406a | F05b; Jev high 0.99 swe-2-high | 2026-11-12 22:27 |
@@ -341,9 +341,9 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-355 | Failover consumes shared candidate source (F11b leaf of T-256) | 10 | developer | devin | blocked | T-354 |  | Files: failover.py + test_failover.py. Consumer leaf. | 2026-11-13 17:04 |
 | T-356 | Verify watchdog descendant-kill diagnosis (functional tester) | 10 | tester | devin | done | T-350 | 053ea9ad6cf92523c4c001225ccab5259af3f42e | Verifies T-350 @ 053ea9a | 2026-11-13 17:27 |
 | T-357 | Review watchdog descendant-kill diagnosis (review-only tester) | 10 | tester | devin | done | T-350 | 053ea9ad6cf92523c4c001225ccab5259af3f42e | Verifies T-350 @ 053ea9a | 2026-11-13 17:27 |
-| T-358 | Verify watchdog diagnosis, relocated artifact (functional tester) | 10 | tester | devin | in progress | T-350 |  | Verifies T-350 @ f4a91ef (evidence relocated to main per endcheck; T-356/T-357 verified identical content @053ea9a) | 2026-11-13 17:30 |
-| T-359 | Review watchdog diagnosis, relocated artifact (review-only tester) | 10 | tester | devin | in progress | T-350 |  | Verifies T-350 @ f4a91ef | 2026-11-13 17:30 |
-| T-360 | Verify unified candidate source (functional tester) | 10 | tester | devin | ready | T-354 |  | Verifies T-354 @ 09e7cb2 | 2026-11-13 17:32 |
-| T-361 | Review unified candidate source (review-only tester) | 10 | tester | devin | ready | T-354 |  | Verifies T-354 @ 09e7cb2 | 2026-11-13 17:32 |
-| T-362 | Verify local API response validation (functional tester) | 10 | tester | devin | ready | T-251 |  | Verifies T-251 @ 9414e46 | 2026-11-13 17:32 |
-| T-363 | Review local API response validation (review-only tester) | 10 | tester | devin | ready | T-251 |  | Verifies T-251 @ 9414e46 | 2026-11-13 17:32 |
+| T-358 | Verify watchdog diagnosis, relocated artifact (functional tester) | 10 | tester | devin | done | T-350 | f4a91ef1898c8410ce16e0ea96f264e6d292b783 | Verifies T-350 @ f4a91ef (evidence relocated to main per endcheck; T-356/T-357 verified identical content @053ea9a) | 2026-11-13 17:41 |
+| T-359 | Review watchdog diagnosis, relocated artifact (review-only tester) | 10 | tester | devin | done | T-350 | f4a91ef1898c8410ce16e0ea96f264e6d292b783 | Verifies T-350 @ f4a91ef | 2026-11-13 17:41 |
+| T-360 | Verify unified candidate source (functional tester) | 10 | tester | devin | in progress | T-354 |  | Verifies T-354 @ 09e7cb2 | 2026-11-13 17:32 |
+| T-361 | Review unified candidate source (review-only tester) | 10 | tester | devin | in progress | T-354 |  | Verifies T-354 @ 09e7cb2 | 2026-11-13 17:33 |
+| T-362 | Verify local API response validation (functional tester) | 10 | tester | devin | done | T-251 | 9414e46369c1a2550f0190e2084e3268b4fb8883 | Verifies T-251 @ 9414e46 | 2026-11-13 17:41 |
+| T-363 | Review local API response validation (review-only tester) | 10 | tester | devin | done | T-251 | 9414e46369c1a2550f0190e2084e3268b4fb8883 | Verifies T-251 @ 9414e46 | 2026-11-13 17:41 |

@@ -72,3 +72,17 @@ Checks do not include the suite; do not run it as a gate.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `python .agentsflower/tasks/.runtime/T-350.evidence/mini_repro.py` -> pass (terminal condition reproduced: managed_tree=[], job_active=None, G alive=True post-kill, RESULT: ESCAPED)
+- `git diff --check` -> pass (rc=0)
+Criteria:
+- V-01: pass -`git show --stat f4a91ef` lists exactly 8 files under .agentsflower/tasks/.runtime/T-350.evidence/ (README.md, job_probe.py/.txt, mini_repro.py/.txt, probe.txt, probe_failrun.txt, run_probe.py); every other path in the commit is .agentsflower/tasks/ bookkeeping (T-356/T-357 task files + evidence) or .agentsflower/state/tasks.md - no production/test/doc code changes evidence: .agentsflower/tasks/.runtime/T-358.evidence/T-358.checks.txt
+- V-02: pass -.agentsflower/tasks/.runtime/T-358.evidence/T-358.mini_repro_rerun.txt - re-run on this host in the f4a91ef checkout: W=43044 G=73440, pre-kill managed_tree=[], job_active=None, post-kill W dead / G alive, RESULT: ESCAPED evidence: .agentsflower/tasks/.runtime/T-358.evidence/T-358.checks.txt
+- V-03: pass -probe_failrun.txt shows the watchdog launch's `T350: tree=` with only 2 members (vs the full 5-member tree in probe.txt's passing run), `alive_after` all dead yet the unrecorded descendant lived - FAIL "managed descendant survived the watchdog", watchdog `rc=0` evidence: .agentsflower/tasks/.runtime/T-358.evidence/T-358.checks.txt evidence: .agentsflower/tasks/.runtime/T-358.evidence/T-358.probe_failrun-copy.txt
+- V-04: pass -job_probe.txt: host and spawned child `in a job: 1`, `_job_assign` + manual `AssignProcessToJobObject: 1 err: 0`, then `OpenJobObjectW(Local\AgentFlow-Worker-<pid>): 0 err: 2` and `_job_active: None`; control unnamed job holds and TerminateJobObject works evidence: .agentsflower/tasks/.runtime/T-358.evidence/T-358.checks.txt .agentsflower/tasks/.runtime/T-358.evidence/T-358.job_probe-copy.txt
+- V-05: pass -run_task.py:816 `tree = managed_tree(pid)` single pre-kill snapshot inside kill_tree (def :811, NT branch), `_job_assign` def :632, `_job_terminate` def :671 called at :835 (task cites ~837 - same call, ~2 lines off) evidence: .agentsflower/tasks/.runtime/T-358.evidence/T-358.checks.txt
+Notes: disposable checkout at exact SHA f4a91ef1898c8410ce16e0ea96f264e6d292b783, clean before and after checks; evidence combined in .agentsflower/tasks/.runtime/T-358.evidence/T-358.checks.txt. Mini-repro sleeps were short (~2s); full run well under timeout.
+Proposed memory updates:
+- none beyond T-350's own proposal (job backstop cannot be trusted on hosts whose processes already sit in a job)

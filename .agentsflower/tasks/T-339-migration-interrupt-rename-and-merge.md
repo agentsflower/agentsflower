@@ -2,9 +2,11 @@
 
 Role: developer
 Tool: devin
-Model: swe-2-high, effort=high
+Model: swe-2-high
+Backup Tool: agy
+Backup Model: gemini-3.8-flash-high
 Stage: 10
-Depends on: T-241, T-238
+Depends on: T-241
 Independent check: tester
 Branch: t-339-migration-interrupt-merge
 Worktree: E:/Projects/AgentFlow/worktrees/t-339-migration-interrupt-merge

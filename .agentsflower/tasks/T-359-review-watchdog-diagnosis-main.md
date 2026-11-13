@@ -77,3 +77,19 @@ cite, or `partial` with the specific gap):
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `git diff --check` -> pass (clean; detached checkout of f4a91ef, empty diff)
+Criteria:
+- R-01: pass - M-a: job_probe.txt shows spawned child "in a job: 1", manual AssignProcessToJobObject=1 err 0, OpenJobObjectW(Local\AgentFlow-Worker-<pid>)=0 err 2 after both _job_assign and the manual replica, _job_active=None; M-c: probe_failrun.txt watchdog tree= holds 2 members vs the 5-member full tree in probe.txt, job_active=None, all recorded members dead, yet the test fails on "managed descendant survived the watchdog". No unsupported causal leap: the code proves absent-from-snapshot => never swept => no job backstop (mini_repro.txt confirms the terminal condition deterministically).
+- R-02: pass - every member dict on every `T350: tree=` line in probe.txt (3+5 members) and probe_failrun.txt (3+2 members) carries a numeric 'start'; grep finds no `'start': None` anywhere in T-350.evidence; mini_repro.txt's `tree=[]` is vacuous. Evidence: .agentsflower/tasks/.runtime/T-359.evidence/T-359.review-checks.txt
+- R-03: pass - run_task.py kill_tree: single pre-kill `tree = managed_tree(pid)` (line 815) built from the live parent-chain walk in descendants(); write_managed records only that snapshot (817); taskkill /T /F (819-821); the identity sweep iterates only `tree` members (826-833); `_job_terminate(pid)` (835) opens `Local\AgentFlow-Worker-<pid>` which _job_assign (632-645, CloseHandle right after AssignProcessToJobObject) leaves non-persistent on this host - exactly the named escape point.
+- R-04: pass - tool_version (run_task.py:402-410) runs `[exe, "--version"]` under VERSION_TIMEOUT=15; the test's fake-devin.cmd (fake_devin at ~96-103 + fake_tool at ~31-39) guards only `%~1`=="auth" and `%~2`==probe-prompt, so `--version` falls through to `body %*` which spawns the sleeper descendant and writes wd-child.pid; run_capture's TimeoutExpired path (951-952) calls kill_tree(record=False) - matching the launch-internal kill_tree block that appears first under `launch ('T-001', 'devin')` in probe.txt.
+- R-05: pass - `git show f4a91ef --stat` lists the 8 T-350.evidence files plus orchestrator bookkeeping only (T-356/T-357 evidence copies, T-356/T-357 task files, state/tasks.md); no source, tool or test file touched. No Result claim contradicts the captured outputs.
+New defects (outside the task):
+- none found in review scope.
+Cannot verify, needs:
+- Frequency claims ("test reproduced failing twice", "17 subsequent instrumented runs passed", "1 fail in ~19 runs") rest on uncommitted runs; only one failing and one passing trace are committed. Not contradicted, and the mechanism support does not depend on them.
+Proposed memory updates:
+- none. Note: T-350's Result already proposes a known-issues entry (job backstop unreliable when the host job pre-claims processes; watchdog test timing-flaky); this checkout's known-issues.md does not yet contain it - orchestrator's decision.
