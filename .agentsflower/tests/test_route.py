@@ -33,6 +33,7 @@ def complexity(score, confidence=0.8):
 
 class Fake(BaseHTTPRequestHandler):
     answers = {}
+    raw = None  # a literal response body, for top-level shapes the documented object cannot express
     status = 200
     seen = []
 
@@ -41,6 +42,8 @@ class Fake(BaseHTTPRequestHandler):
         Fake.seen.append({"auth": self.headers.get("Authorization"), "body": body})
         if Fake.status != 200:
             data = json.dumps({"error": "rejected"}).encode()
+        elif Fake.raw is not None:
+            data = Fake.raw.encode()
         else:
             data = json.dumps({"model": "jev-1.13.0", "answers": Fake.answers,
                                "usage": {"input_tokens": 300, "output_tokens": 30}}).encode()
@@ -99,6 +102,7 @@ class RouteTests(unittest.TestCase):
     def setUp(self):
         Fake.seen.clear()
         Fake.status = 200
+        Fake.raw = None
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name) / "p"
         flow = self.root / ".agentflow"
@@ -256,6 +260,50 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(r.returncode, 3)
         self.assertIn("HTTP 422", r.stdout)
         self.assertIn("request req_test", r.stdout)
+
+    def test_http200_malformed_top_level_is_a_persisted_failure(self):
+        """T-254 J-01/J-02: an HTTP 200 whose top-level JSON is a list, null, a bare string or
+        number, or an object without an 'answers' object persists a failed assessment with a
+        diagnosable reason - never an uncaught TypeError/KeyError traceback."""
+        for bad in ("[]", "null", '"text"', "7", '{"model": "jev-1.13.0"}'):
+            with self.subTest(body=bad):
+                Fake.raw = bad
+                r = self.route("T-001")
+                self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+                self.assertNotIn("Traceback", r.stdout + r.stderr)
+                rec = self.log()[-1]
+                self.assertEqual(rec["status"], "failed")
+                self.assertIn("HTTP 200", rec["error"])
+
+    def test_ask_rejects_non_object_bodies_via_the_injected_opener(self):
+        """T-254 J-04: ask() through the injected opener - every malformed top-level shape is a
+        NoDecision naming the HTTP 200 shape problem; the healthy body still parses."""
+        sys.path.insert(0, str(FLOW / "tools"))
+        import route  # noqa: E402
+
+        class Resp:
+            def __init__(self, payload):
+                self._data = payload.encode()
+                self.headers = {"x-typesafe-request-id": "req_shape"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return self._data
+
+        for bad in ("[]", "null", '"text"', "7", "{}", '{"answers": []}'):
+            with self.subTest(body=bad):
+                with self.assertRaises(route.NoDecision) as cm:
+                    route.ask({}, {}, "k", "jev-x", opener=lambda req, timeout=None: Resp(bad))
+                self.assertIn("HTTP 200", str(cm.exception))
+        healthy = '{"model": "jev-1.13.0", "answers": {"option": {}}, "usage": {}}'
+        answers, meta = route.ask({}, {}, "k", "jev-x", opener=lambda req, timeout=None: Resp(healthy))
+        self.assertEqual(answers, {"option": {}})
+        self.assertEqual(meta["requestId"], "req_shape")
 
     def test_started_task_is_not_rewritten(self):
         led = self.root / ".agentflow" / "tools" / "ledger.py"
