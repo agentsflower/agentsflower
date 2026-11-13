@@ -63,3 +63,19 @@ verdict weighs the criteria, not the suite.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_route.py"` -> pass (20 passed / 0 failed: 16 RouteTests + 4 SharedFailoverCandidatesTests)
+- `git diff --check` -> pass (clean worktree run is trivially empty; `git diff --check HEAD^ HEAD` also clean)
+Criteria:
+- V-01: pass - `shared_failover_candidates` at route.py:243, immediately after `admission_order` (route.py:228-240). Same inputs verified in code, not the Result: options catalogue cfg['options'] (:273), prefer CLIs + recommended per-tier order via `admission_order`/`recommended_order` (:233-234), `static_reason`+`adequate_reason` (:274), `cli_usable` (:284), `machine_capacity.limit_until(tool, quota_group)` (:282, identical to `live_reason` :147). Evidence: .agentsflower/tasks/.runtime/T-360.evidence/T-360.shared_failover_candidates_src.txt .agentsflower/tasks/.runtime/T-360.evidence/T-360.commit_diff.patch
+- V-02: pass - every named field present on candidates: option, tool, model, effort, resolved_tier, quota_group, usable_locally, held_state, held_until, state, reason (route.py:285-292). `excluded` is {name: reason}; below-requirement ("needs effort >= high; this option reaches only medium") and window-expired ("until 2026-10-17 has passed") options never appear in candidates on a live run of the real model-options.json. No-executable tools stay listed but marked usable_locally=False, state 'missing'. Evidence: .agentsflower/tasks/.runtime/T-360.evidence/T-360.live_run.txt
+- V-03: pass - a limit_until end on the option's quota group yields held_state 'held', held_until UTC stamp, usable_locally False, state 'held', reason 'limited until ...' (route.py:282-292); asserted by the passing test_held_and_missing_states_are_honest. Evidence: .agentsflower/tasks/.runtime/T-360.evidence/T-360.test_route_verbose.txt
+- V-04: pass - all 4 SharedFailoverCandidatesTests and all 16 pre-existing RouteTests pass at 09e7cb25 (20/20). Pure addition confirmed by diff: route.py +53/-0; test_route.py adds the class and widens the datetime import only; no existing caller touched (grep: function referenced nowhere else in tools/). Evidence: .agentsflower/tasks/.runtime/T-360.evidence/T-360.test_route_verbose.txt .agentsflower/tasks/.runtime/T-360.evidence/T-360.commit_diff.patch
+New defects (outside the task):
+- none in the artifact. Note for the Orchestrator only: T-354's Result attributes the watchdog-failure tracking to "T-350 watchdog-kill-diagnosis" while this Task File's known-context note says T-351 - a task-ID reference discrepancy, not a code issue.
+Cannot verify, needs:
+- nothing unverified. Context note: the optional full-suite run (not among this task's Checks) reproduced the documented PRE-EXISTING intermittent failure `test_worker_watchdog...test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease` ("managed descendant survived the watchdog") - 731 tests, 1 failed, 6 skipped. T-354 touches only route.py/test_route.py, so the failure cannot be caused by this change; reported as pre-existing, not a pass. Evidence: .agentsflower/tasks/.runtime/T-360.evidence/T-360.full_suite_tail.txt
+Proposed memory updates:
+- none
