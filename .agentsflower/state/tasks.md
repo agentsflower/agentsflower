@@ -237,13 +237,13 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-250 | CLI JSON error in Studio chat | 10 | developer | devin | blocked |  |  | F08b studio.py execute_chat_query; depends T-249 | 2026-11-12 14:28 |
 | T-251 | Local API response validation | 10 | developer | devin | in progress |  |  | ready: deps met (T-249 done); local_adapter.py group free; Jev 0.98 applied swe-2-high | 2026-11-13 17:06 |
 | T-252 | Argument quoting | 10 | developer | devin | done |  | 48d91401757fb7ed9215741aa614529b9cc63fe7 | F09a; Jev high 0.94 swe-2-high | 2026-11-13 18:57 |
-| T-253 | Probe and worker profile parity | 10 | developer | devin | blocked |  |  | F09b run_task.py resource_check; depends T-252 | 2026-11-12 14:28 |
+| T-253 | Probe and worker profile parity | 10 | developer | devin | in progress |  |  | F09b run_task.py resource_check; depends T-252 | 2026-11-13 20:04 |
 | T-254 | Jev top-level JSON type | 10 | developer | devin | done |  | 8c116488a7135d21ae331bc9f74c8bee98c67b1a | Jev high swe-2-high | 2026-11-13 00:03 |
 | T-255 | Truthful failover reserve status | 10 | developer | devin | done |  | 141fc5d84b9f7db0ab0e198dbb31d4e9091460ac | Jev medium swe-2-high confirmed | 2026-11-13 00:38 |
 | T-256 | Unified reserve selection | 10 | developer | devin | blocked |  |  | Decomposed: Jev Hard 1.78 -> T-354 (route.py shared selection) + T-355 (failover consumer) | 2026-11-13 17:01 |
 | T-257 | Real context handover | 10 | developer | devin | blocked |  |  | F11c failover.py+run_task.py; depends T-256 | 2026-11-12 14:28 |
 | T-258 | Graft impact target | 10 | developer | devin | done |  | 6f6b8057be6e458687dbe0d50b0f39631ff7e738 | F12a; Jev medium 0.86 swe-2-high confirmed | 2026-11-12 17:25 |
-| T-259 | Graft wired into preflight | 10 | developer | devin | blocked |  |  | ready: deps met (T-258 done); gate.py group free; Jev med confirmed swe-2-high | 2026-11-13 17:02 |
+| T-259 | Graft wired into preflight | 10 | developer | devin | ready |  |  | ready: deps met (T-258 done); gate.py group free; Jev med confirmed swe-2-high | 2026-11-13 20:05 |
 | T-260 | Graft analysis status | 10 | developer | devin | blocked |  |  | F12c graft.py+studio.py; depends T-259 | 2026-11-12 14:28 |
 | T-261 | Studio actions reachable | 10 | developer | devin | blocked |  |  | attempt2 required: T-320 functional re-verify FAIL on 39f9afab - artifact has no committed dead-control regression coverage (mutations kept suite green). Contract amended: +test_studio.py scope, A-05 binding existence, A-06 mutation evidence. Launch blocked on T-233 merge (file lock). | 2026-11-12 23:53 |
 | T-262 | Orphaned DOM bindings | 10 | developer | devin | blocked |  |  | F13b studio/studio.js; depends T-261 | 2026-11-12 14:28 |

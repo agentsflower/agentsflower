@@ -14,7 +14,12 @@ Resume: none
 
 ## Goal
 
-`graft_blast_radius` in `gate.py` is dead code placed after `main()` - it is never reachable from any check. Wire it into the intended preflight check so a task's blast radius is actually computed at launch/refusal time, or remove the dead definition if the intended call site no longer exists - whichever the code paths prove correct. If wired, missing-graph failure must degrade safely (no crash).
+`graft_blast_radius` in `gate.py` is dead code placed after `main()` - never reachable. Wire it into `preflight`'s open-task overlap loop (~line 450, where `overlap(a, b)` is already checked per open task `o`), concretely:
+
+- Where the loop evaluates open task `o`, ALSO flag a problem when any of this task's allowed paths appears in `graft_blast_radius(o)` - the blast-radius set graft computes for `o`'s allowed files.
+- The helper already returns [] on any exception (missing graft module, graph absent, MCP error) - keep that contract; in every failure mode preflight behaves exactly as today (literal overlap only). Never let the graft call crash or slow-fail preflight.
+- Message shape: reuse the existing overlap message, noting the hit came via blast radius, so the refusal is diagnosable.
+- If inspection proves `graft_blast_radius` cannot return a useful set for open tasks (e.g., it needs a graph that never exists on this host), remove the dead function instead and say which outcome was taken and why.
 
 ## Read first
 
