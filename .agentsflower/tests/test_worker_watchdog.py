@@ -94,12 +94,16 @@ class WorkerWatchdogTests(unittest.TestCase):
         self.fail(f"attempt did not reach '{want}': {self.attempt()}")
 
     def fake_devin(self, cmd, sh, probe="ok"):
-        """A fake devin CLI; `probe` answers the built-in model check (argv[1] is its fixed prompt)."""
+        """A fake devin CLI; `probe` answers the built-in model check (argv[1] is its fixed prompt).
+        `--version` answers cheaply instead of falling through to the worker body: a probe must
+        never spawn the body's descendant tree (T-351)."""
         pc = {"ok": 'if "%~2"=="reply with the single word ok" (echo ok & exit /b 0)\r\n',
               "deny": 'if "%~2"=="reply with the single word ok" exit /b 4\r\n'}.get(probe, "")
         ps = {"ok": 'if [ "$2" = "reply with the single word ok" ]; then echo ok; exit 0; fi\n',
               "deny": 'if [ "$2" = "reply with the single word ok" ]; then exit 4; fi\n'}.get(probe, "")
-        self.env["AGENTFLOW_DEVIN"] = str(fake_tool(self.tmp.name, "fake-devin", pc + cmd, ps + sh))
+        vc = 'if "%~1"=="--version" (echo fake-devin 1.0 & exit /b 0)\r\n'
+        vs = 'if [ "$1" = "--version" ]; then echo "fake-devin 1.0"; exit 0; fi\n'
+        self.env["AGENTFLOW_DEVIN"] = str(fake_tool(self.tmp.name, "fake-devin", vc + pc + cmd, vs + ps + sh))
 
     def seed(self, tid, attempt):
         (self.rt_dir / f"{tid}.json").write_text(
@@ -472,6 +476,91 @@ class WorkerWatchdogTests(unittest.TestCase):
         self.assertEqual(a["stopReason"], "stopped")
         self.assertEqual(a["stoppedBy"]["initiator"], "cli")
         self.wait_dead(p.pid)
+
+    # --- T-351: the bounded post-kill rescan --------------------------------------------------------------
+    def test_kill_tree_rescans_a_descendant_missed_by_the_snapshot(self):
+        """T-351/W-05: a descendant that materializes after the single pre-kill snapshot is not
+        silently lost: it still links to a recorded member through its dead parent's ppid, so the
+        bounded post-kill rescan finds and kills it (the diagnosed mini_repro escape shape)."""
+        if os.name != "nt":
+            self.skipTest("the post-kill rescan lives in kill_tree's Windows branch")
+        gfile = Path(self.tmp.name) / "wd-grandchild.pid"
+        mid = Path(self.tmp.name) / "wd-mid.py"
+        mid.write_text("import subprocess, sys, time\n"
+                       "time.sleep(2.0)\n"   # alive at the snapshot, gone before taskkill runs
+                       f"g = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+                       f"open({str(gfile)!r}, 'w').write(str(g.pid))\n", encoding="ascii")
+        w = subprocess.Popen([sys.executable, "-c",
+                              f"import subprocess, sys, time;"
+                              f"subprocess.Popen([sys.executable, {str(mid)!r}]);time.sleep(120)"])
+
+        def cleanup():
+            run_task.kill_tree(w.pid, record=False)
+            try:
+                w.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            if gfile.exists():
+                subprocess.run(["taskkill", "/PID", gfile.read_text().strip(), "/F"],
+                               capture_output=True)
+        self.addCleanup(cleanup)
+        mid_pid, deadline = None, time.monotonic() + 15
+        while time.monotonic() < deadline and mid_pid is None:
+            kids = run_task.descendants(w.pid)
+            mid_pid = kids[0] if kids else None
+            time.sleep(0.05)
+        self.assertIsNotNone(mid_pid, "the mid-tree process never materialized")
+        seen = []
+
+        def delayed_snapshot(pid):   # hold the snapshot open until mid spawned G and exited
+            tree = real_snapshot(pid)
+            wait = time.monotonic() + 15
+            while time.monotonic() < wait and not (
+                    gfile.exists() and all(not run_task.alive(m["pid"]) for m in tree)):
+                time.sleep(0.1)
+            seen.extend(m["pid"] for m in tree)
+            return tree
+        real_snapshot = run_task.managed_tree
+        with patch.object(run_task, "managed_tree", delayed_snapshot):
+            run_task.kill_tree(w.pid, record=False)
+        self.assertTrue(gfile.exists(), "the descendant never materialized")
+        g = int(gfile.read_text())
+        self.assertIn(mid_pid, seen, "the mid was not a recorded member of the snapshot")
+        self.assertNotIn(g, seen, "the descendant must miss the pre-kill snapshot to test the rescan")
+        self.assertFalse(run_task.alive(g), "a post-snapshot descendant survived kill_tree")
+
+    def test_kill_tree_rescan_never_kills_an_unconfirmed_stray(self):
+        """T-351/W-02: a post-snapshot stray whose start is unmeasurable or predates the recorded
+        ancestor it hangs under is never killed - it is recorded so leftover_processes surfaces it;
+        a confirmable stray is killed under the same bounded taskkill."""
+        # 99 = killed root, 101 = recorded member (dead by the rescan), 202 = stray under dead 101
+        snap, post = {101: (99, None, None)}, {202: (101, None, None)}
+        reads = {"n": 0}
+
+        def table():
+            reads["n"] += 1   # the snapshot reads the table twice: its empty check, then the walk
+            return snap if reads["n"] <= 2 else post
+        for stray_start, killed in ((None, False), (50, False), (250, True)):
+            with self.subTest(stray_start=stray_start):
+                reads["n"] = 0
+                starts = {99: 100, 101: 200, 202: stray_start}
+                with patch.object(run_task.os, "name", "nt"), \
+                        patch.object(run_task, "_proc_table", table), \
+                        patch.object(run_task, "pid_start", lambda p: starts.get(p)), \
+                        patch.object(run_task.subprocess, "run") as r, \
+                        patch.object(run_task, "alive", lambda p, s=None: p == 202), \
+                        patch.object(run_task, "_job_terminate"), \
+                        patch.object(run_task.time, "sleep"), \
+                        patch.object(run_task, "RT_DIR", self.rt_dir):
+                    run_task.kill_tree(99)
+                    kills = [c.args[0] for c in r.call_args_list]
+                    if killed:
+                        self.assertIn(["taskkill", "/PID", "202", "/F"], kills)
+                    else:
+                        self.assertNotIn(["taskkill", "/PID", "202", "/F"], kills)
+                        strays, _members = run_task.leftover_processes("T-001", {"pid": 99})
+                        self.assertIn(202, strays, "an unconfirmed stray must surface, not vanish")
+                    self.assertEqual(run_task.read_managed(99).get(202), stray_start)
 
 
 if __name__ == "__main__":
