@@ -347,3 +347,5 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-361 | Review unified candidate source (review-only tester) | 10 | tester | devin | done | T-354 | 09e7cb259e887feb038e6013400c220a1311c3cc | Verifies T-354 @ 09e7cb2 | 2026-11-13 17:49 |
 | T-362 | Verify local API response validation (functional tester) | 10 | tester | devin | done | T-251 | 9414e46369c1a2550f0190e2084e3268b4fb8883 | Verifies T-251 @ 9414e46 | 2026-11-13 17:41 |
 | T-363 | Review local API response validation (review-only tester) | 10 | tester | devin | done | T-251 | 9414e46369c1a2550f0190e2084e3268b4fb8883 | Verifies T-251 @ 9414e46 | 2026-11-13 17:41 |
+| T-364 | Verify watchdog descendant-kill fix (functional tester) | 10 | tester | devin | ready | T-351 |  | Verifies T-351 @ 1b66414 | 2026-11-13 19:16 |
+| T-365 | Review watchdog descendant-kill fix (review-only tester) | 10 | tester | devin | ready | T-351 |  | Verifies T-351 @ 1b66414 | 2026-11-13 19:16 |
