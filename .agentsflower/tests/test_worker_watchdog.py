@@ -529,6 +529,56 @@ class WorkerWatchdogTests(unittest.TestCase):
         self.assertNotIn(g, seen, "the descendant must miss the pre-kill snapshot to test the rescan")
         self.assertFalse(run_task.alive(g), "a post-snapshot descendant survived kill_tree")
 
+    def test_kill_tree_rescan_reaches_an_orphan_under_a_dead_unrecorded_mid(self):
+        """T-368/W-01: the mini_repro residual - an intermediate that was never a recorded member
+        exits before the rescan; its orphan still names it in ppid, and the pre-kill process
+        table still names the intermediate's own parent, so the upward ppid walk reaches a
+        recorded anchor through the dead intermediate and the stray is killed."""
+        if os.name != "nt":
+            self.skipTest("the post-kill rescan lives in kill_tree's Windows branch")
+        gfile = Path(self.tmp.name) / "wd-grandchild.pid"
+        midfile = Path(self.tmp.name) / "wd-mid.pid"
+        flag = Path(self.tmp.name) / "wd-mid-exit"
+        mid = Path(self.tmp.name) / "wd-mid.py"
+        mid.write_text("import os, subprocess, sys, time\n"
+                       "from pathlib import Path\n"
+                       f"open({str(midfile)!r}, 'w').write(str(os.getpid()))\n"
+                       f"g = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+                       f"open({str(gfile)!r}, 'w').write(str(g.pid))\n"
+                       f"while not Path({str(flag)!r}).exists(): time.sleep(0.05)\n",
+                       encoding="ascii")   # alive until the snapshot is taken, gone before the kill
+        w = subprocess.Popen([sys.executable, "-c",
+                              f"import subprocess, sys, time;"
+                              f"subprocess.Popen([sys.executable, {str(mid)!r}]);time.sleep(120)"])
+
+        def cleanup():
+            run_task.kill_tree(w.pid, record=False)
+            try:
+                w.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            for f in (gfile, midfile):
+                if f.exists():
+                    subprocess.run(["taskkill", "/PID", f.read_text().strip(), "/F"],
+                                   capture_output=True)
+        self.addCleanup(cleanup)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and not (gfile.exists() and midfile.exists()):
+            time.sleep(0.05)
+        self.assertTrue(gfile.exists() and midfile.exists(), "the descendant tree never materialized")
+        g, mid_pid = int(gfile.read_text()), int(midfile.read_text())
+
+        def unrecorded(pid):   # the snapshot misses the mid entirely - the mini_repro shape;
+            flag.touch()       # held open until it exits so it is dead before taskkill and the
+            wait = time.monotonic() + 15   # rescan, while the pre-kill table already names it
+            while time.monotonic() < wait and run_task.alive(mid_pid):
+                time.sleep(0.05)
+            return []
+        with patch.object(run_task, "managed_tree", unrecorded):
+            run_task.kill_tree(w.pid, record=False)
+        self.assertFalse(run_task.alive(g),
+                         "an orphan under a dead never-recorded intermediate survived kill_tree")
+
     def test_kill_tree_rescan_never_kills_an_unconfirmed_stray(self):
         """T-351/W-02: a post-snapshot stray whose start is unmeasurable or predates the recorded
         ancestor it hangs under is never killed - it is recorded so leftover_processes surfaces it;
@@ -538,8 +588,8 @@ class WorkerWatchdogTests(unittest.TestCase):
         reads = {"n": 0}
 
         def table():
-            reads["n"] += 1   # the snapshot reads the table twice: its empty check, then the walk
-            return snap if reads["n"] <= 2 else post
+            reads["n"] += 1   # the pre-kill table, then the snapshot's two reads (check and walk)
+            return snap if reads["n"] <= 3 else post
         for stray_start, killed in ((None, False), (50, False), (250, True)):
             with self.subTest(stray_start=stray_start):
                 reads["n"] = 0
