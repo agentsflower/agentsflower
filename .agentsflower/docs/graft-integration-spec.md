@@ -151,11 +151,13 @@ the role file should reference it rather than duplicate it.
 
 `run_task.py init_workdir` (run_task.py:897) is where a conditional
 `graft --dir <runtime> build --no-gitignore --no-ignore` belongs — after the
-worktree exists, before worker handoff, gated on `AGENTFLOW_GRAFT=1` and a
-resolved binary; a failure is a log line, never a LaunchError. Workers without
-the flag see zero behavior change. Alternatively the worker's first query builds
-lazily (every graft command self-builds); pre-build just moves ~1-2s off the
-critical path.
+worktree exists, before worker handoff, gated on the graft opt-in and a
+resolved binary (the `AGENTFLOW_GRAFT=1` gate named here was never
+implemented — the shipped opt-in is `agentsflower mcp --enable-graft-tools`;
+no launcher gate exists yet); a failure is a log line, never a LaunchError. Workers
+without the opt-in see zero behavior change. Alternatively the worker's
+first query builds lazily (every graft command self-builds); pre-build
+just moves ~1-2s off the critical path.
 
 ## Benchmarks
 
@@ -267,6 +269,8 @@ AgentsFlower core stays **stdlib-only, `dependencies = []`** — unchanged.
 ## Recommendation
 
 Proceed to T-117 with: CLI passthrough + three MCP tools + runtime-dir graph
-(outside worktrees) behind `AGENTFLOW_GRAFT`; orchestrator `impact`→`Allowed files`
-advisory scoper in `gate.py`; telemetry-off and `--no-gitignore --no-ignore`
-defaults; version pinned in project-rules after T-118 verifies on Linux.
+(outside worktrees) behind the graft opt-in (shipped as `agentsflower mcp
+--enable-graft-tools`; the `AGENTFLOW_GRAFT` env var is not implemented);
+orchestrator `impact`→`Allowed files` advisory scoper in `gate.py`;
+telemetry-off and `--no-gitignore --no-ignore` defaults; version pinned in
+project-rules after T-118 verifies on Linux.
