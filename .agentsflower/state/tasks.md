@@ -341,3 +341,5 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-355 | Failover consumes shared candidate source (F11b leaf of T-256) | 10 | developer | devin | blocked | T-354 |  | Files: failover.py + test_failover.py. Consumer leaf. | 2026-11-13 17:04 |
 | T-356 | Verify watchdog descendant-kill diagnosis (functional tester) | 10 | tester | devin | done | T-350 | 053ea9ad6cf92523c4c001225ccab5259af3f42e | Verifies T-350 @ 053ea9a | 2026-11-13 17:27 |
 | T-357 | Review watchdog descendant-kill diagnosis (review-only tester) | 10 | tester | devin | done | T-350 | 053ea9ad6cf92523c4c001225ccab5259af3f42e | Verifies T-350 @ 053ea9a | 2026-11-13 17:27 |
+| T-358 | Verify watchdog diagnosis, relocated artifact (functional tester) | 10 | tester | devin | ready | T-350 |  | Verifies T-350 @ f4a91ef (evidence relocated to main per endcheck; T-356/T-357 verified identical content @053ea9a) | 2026-11-13 17:29 |
+| T-359 | Review watchdog diagnosis, relocated artifact (review-only tester) | 10 | tester | devin | ready | T-350 |  | Verifies T-350 @ f4a91ef | 2026-11-13 17:29 |

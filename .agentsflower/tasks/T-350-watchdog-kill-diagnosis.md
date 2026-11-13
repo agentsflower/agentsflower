@@ -93,7 +93,7 @@ Procedure (mechanical - the instrumentation is given):
 
 ## Result
 Outcome: completed
-Change: 053ea9ad6cf92523c4c001225ccab5259af3f42e on t-350-watchdog-kill-diagnosis
+Change: f4a91ef1898c8410ce16e0ea96f264e6d292b783 on t-350-watchdog-kill-diagnosis (main commit carrying the 8 evidence files; worktree diagnosis commit 053ea9ad6cf92523c4c001225ccab5259af3f42e superseded - identical content, relocated to main per the endcheck main-folder rule; tester pair T-356/T-357 verified 053ea9a)
 Files:
 - .agentsflower/tasks/.runtime/T-350.evidence/README.md - evidence index
 - .agentsflower/tasks/.runtime/T-350.evidence/run_probe.py - driver teeing launch() subprocess output so the T350: lines are observable
