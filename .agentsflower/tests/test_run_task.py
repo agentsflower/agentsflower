@@ -1373,6 +1373,49 @@ Routing exception: disposable test fixture
         self.assertNotIn("machine-default", " ".join(shown))
         self.assertIn("attempt-marker T-001#1", Path(a["log"]).read_text(encoding="utf-8", errors="replace"))
 
+    def test_quoted_env_args_reach_the_spawned_argv_as_one_element(self):
+        """T-252/Q-01..Q-03: a quoted path in AGENTFLOW_<TOOL>_ARGS arrives at the tool as ONE argv
+        element - proof on the captured spawned argv (the fake CLI records every argument it was
+        exec'd with), not only on split_args' return. Metacharacters pass through unexpanded."""
+        dump = Path(self.tmp.name) / "argv.jsonl"
+        prog_cmd = f"import sys,json;open(r'{dump}','a').write(json.dumps(sys.argv[1:])+'\\n')"
+        prog_sh = f'import sys,json;open("{dump}","a").write(json.dumps(sys.argv[1:])+"\\n")'
+        self.fake_devin('if "%~1"=="--version" (echo fake-devin 9.9.9 & exit /b 0)\r\n'
+                        'if "%~1"=="auth" (echo ok & exit /b 0)\r\n'
+                        f'"{sys.executable}" -c "{prog_cmd}" %*\r\nexit /b 0',
+                        'if [ "$1" = "--version" ]; then echo fake-devin 9.9.9; exit 0; fi\n'
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\n'
+                        f'"{sys.executable}" -c \'{prog_sh}\' "$@"\nexit 0')
+        r = self.launch("T-001", "devin", env={
+            "AGENTFLOW_DEVIN_ARGS": '--profile "C:\\My Tools\\x" --flag "a b" '
+                                    '--meta $HOME --meta `id` --plain x'})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.wait_state("exited")
+        calls = [json.loads(line) for line in dump.read_text(encoding="utf-8").splitlines() if line]
+        self.assertEqual(len(calls), 1, calls)  # probes exit early in the fake; only the worker dumps
+        worker = calls[0]
+        i = worker.index("--profile")
+        self.assertEqual(worker[i + 1], "C:\\My Tools\\x")   # ONE element, quoting stripped
+        self.assertNotIn("C:\\My", worker)                   # never shredded at the space
+        self.assertNotIn("Tools\\x", worker)
+        self.assertIn("a b", worker)
+        self.assertIn("$HOME", worker)                       # no variable expansion
+        self.assertIn("`id`", worker)                        # no command substitution
+        self.assertIn("x", worker)
+
+    def test_malformed_env_quoting_refuses_the_launch(self):
+        """T-252/Q-04: unbalanced quoting in env args is a diagnosable refusal before any attempt is
+        created - the message names the variable and never echoes the (possibly secret) value."""
+        r = self.launch("T-001", "devin", env={"AGENTFLOW_DEVIN_ARGS": '--profile "C:\\unclosed'})
+        self.assertNotEqual(r.returncode, 0)
+        out = r.stdout + r.stderr
+        self.assertIn("unterminated double-quoted string", out)
+        self.assertIn("AGENTFLOW_DEVIN_ARGS", out)
+        self.assertNotIn("unclosed", out)
+        attempts = (json.loads(self.rt_file.read_text(encoding="utf-8-sig"))["attempts"]
+                    if self.rt_file.exists() else [])
+        self.assertEqual(attempts, [])                       # refused before the attempt was created
+
     def test_attempt_identity_is_unknown_when_the_tool_reports_nothing(self):
         """Unavailable runtime identity is 'unknown', never guessed; a missing Model line stays null."""
         self.fake_devin('if "%~1"=="--version" exit /b 7\r\n'
@@ -1863,6 +1906,94 @@ class ArgvParityTests(unittest.TestCase):
             self.assertFalse(any("dangerous" in a for a in agy))
             self.assertEqual(run_task.tool_argv("codex", "tester", "<p>", None, None)[1:4],
                              ["--sandbox", "workspace-write", "--add-dir"])
+
+
+class SplitArgsTests(unittest.TestCase):
+    """T-252/F09a: env-provided argument strings honor shell-style quoting - '...'/"..." group into
+    ONE argv element and no shell interpolation ever happens - while quote-free input still splits
+    exactly like str.split() and unbalanced quoting is a diagnosable ValueError, never a silent
+    mis-split. Pure functions, no repo needed."""
+
+    def test_quoted_path_stays_one_element(self):
+        cases = [('--profile "C:\\My Tools\\x" --flag v', ["--profile", "C:\\My Tools\\x", "--flag", "v"]),
+                 ("--profile 'C:\\My Tools\\x' --flag v", ["--profile", "C:\\My Tools\\x", "--flag", "v"]),
+                 ('--dir "/tmp/a b/c" --flag v', ["--dir", "/tmp/a b/c", "--flag", "v"]),
+                 ("--dir '/tmp/a b/c'", ["--dir", "/tmp/a b/c"]),
+                 ('--x "" --y', ["--x", "", "--y"]),          # an empty quoted section is one element
+                 ("a'b'c", ["abc"]),                         # quoting groups mid-token, POSIX-style
+                 ('--say "a \'b\' c"', ["--say", "a 'b' c"])]
+        for s, want in cases:
+            with self.subTest(s=s):
+                self.assertEqual(run_task.split_args(s), want)
+
+    def test_windows_and_posix_paths_keep_their_backslashes(self):
+        """Inside "..." a backslash escapes only " or \\; inside '...' nothing escapes; unquoted it
+        is always literal - so both path spellings survive verbatim."""
+        cases = [(r'--p "C:\a b\c"', ["--p", r"C:\a b\c"]),
+                 (r"--p 'C:\a b\c'", ["--p", r"C:\a b\c"]),
+                 (r'--p "C:\dir\\"', ["--p", "C:\\dir\\"]),   # \\ escapes to one trailing backslash
+                 (r'--p "a\"b"', ["--p", 'a"b']),             # \" embeds a literal quote
+                 ('--p C:\\a\\b', ["--p", "C:\\a\\b"]),       # unquoted: backslashes always literal
+                 ('--p C:\\dir\\', ["--p", "C:\\dir\\"]),     # even a trailing one
+                 ('--p /a/b/c --q /d e', ["--p", "/a/b/c", "--q", "/d", "e"])]
+        for s, want in cases:
+            with self.subTest(s=s):
+                self.assertEqual(run_task.split_args(s), want)
+
+    def test_no_metachar_is_interpolated(self):
+        """No shell is ever involved: $, `, ;, |, &, () stay literal characters, exactly as the old
+        .split() produced."""
+        for s in ("--flag $(whoami) --flag `id` --flag $HOME", "--flag a;b --flag x|y --flag p&q",
+                  "--flag (sub) --flag >out"):
+            with self.subTest(s=s):
+                self.assertEqual(run_task.split_args(s), s.split())
+
+    def test_unquoted_input_splits_exactly_as_before(self):
+        """Q-03: every quote-free string - flags, Windows paths, tabs, blank input - produces the
+        identical tokens the old .strip().split() produced."""
+        cases = ["--model swe-2-high --foo bar", "-c model_reasoning_effort=xhigh -c x=1",
+                 "--effort high -m gpt-6.1-sol", "--add C:\\Tools\\z --profile D:\\a\\b", "a\tb",
+                 "  leading  and   trailing  ", "", "   ", "--token s3cr3t --model machine-default",
+                 "-c model=gpt-6.1-sol --config=x=1"]
+        for s in cases:
+            with self.subTest(s=s):
+                self.assertEqual(run_task.split_args(s), s.split())
+
+    def test_malformed_quoting_is_a_diagnosable_error(self):
+        """Q-04: an unclosed quote raises a ValueError naming the env source; the (possibly secret)
+        value itself is never echoed into the error."""
+        for s in ('--profile "C:\\unclosed', "--flag 'unclosed", r'--x "a\"'):
+            with self.subTest(s=s):
+                with self.assertRaisesRegex(ValueError, "unterminated"):
+                    run_task.split_args(s)
+        with self.assertRaises(ValueError) as e:
+            run_task.split_args('--tok s3cr3t "open', "AGENTFLOW_DEVIN_ARGS")
+        self.assertIn("unterminated double-quoted string", str(e.exception))
+        self.assertIn("AGENTFLOW_DEVIN_ARGS", str(e.exception))
+        self.assertNotIn("s3cr3t", str(e.exception))
+        self.assertNotIn("open", str(e.exception))
+
+    def test_probe_override_split_names_its_variable(self):
+        """The AGENTFLOW_<TOOL>_PROBE override goes through the same splitter: a malformed override
+        is diagnosable there too, before any probe runs."""
+        with patch.dict(os.environ, {"AGENTFLOW_DEVIN_PROBE": 'check "unclosed',
+                                     "AGENTFLOW_DEVIN_MODEL_PROBE": "on"}, clear=True), \
+                patch.object(run_task, "tool_exe", return_value="fake-cli"), \
+                patch.object(run_task.shutil, "which", return_value="fake-cli"), \
+                patch.object(run_task, "limit_until", return_value=None):
+            with self.assertRaises(ValueError) as e:
+                run_task.resource_check("devin", None)
+        self.assertIn("AGENTFLOW_DEVIN_PROBE", str(e.exception))
+
+    def test_quoted_env_args_reach_tool_argv_verbatim(self):
+        """The filtered env args feed tool_argv: a quoted element reaches the worker argv intact even
+        when the task's own Model line wins the model flag."""
+        with clean_tool_args(AGENTFLOW_DEVIN_ARGS='--profile "C:\\My Tools\\x" --flag "a b" '
+                                                '--model machine-default'):
+            a = run_task.tool_argv("devin", "developer", "<p>", "swe-2-max", None)
+        tail = a[a.index("--profile"):]
+        self.assertEqual(tail, ["--profile", "C:\\My Tools\\x", "--flag", "a b",
+                                "--model", "swe-2-max"])
 
 
 if __name__ == "__main__":
