@@ -20,9 +20,11 @@ worktrees and checkouts, environment, processes, tasks/.runtime/T-NNN.json (atte
 Tool command lines below are defaults: verify them once against your installed versions.
 Machine settings are environment variables, not edits:
   AGENTFLOW_CODEX          codex executable; wildcards allowed, the newest match wins
-  AGENTFLOW_CODEX_ARGS     extra codex exec arguments, space-separated (for example: -m <model>)
+  AGENTFLOW_CODEX_ARGS     extra codex exec arguments, space-separated; '...' or "..." keeps spaces in
+                           one argument (for example: -m <model>, --dir "/tmp/my tools/x")
   AGENTFLOW_CLAUDE, AGENTFLOW_AGY, AGENTFLOW_DEVIN   other tool executables (same rules as AGENTFLOW_CODEX)
   AGENTFLOW_CLAUDE_ARGS, AGENTFLOW_AGY_ARGS, AGENTFLOW_DEVIN_ARGS   extra arguments for those tools
+                           (same quoting as AGENTFLOW_CODEX_ARGS; no shell expansion ever happens)
 A Task File line `Model: <model>[, effort=<level>]` adds the tool's model and reasoning-effort flags for that task
 (codex: -m / -c model_reasoning_effort; claude and agy: --model / --effort; devin: --model, with effort
 encoded in its model id).
@@ -217,7 +219,8 @@ def selected_model(tool, model):
     occurrence - Codex applies its overrides in order - and the dedicated -m/--model flag outranks it."""
     if model:
         return model
-    args = split_args(os.environ.get(f"AGENTFLOW_{tool.upper()}_ARGS"))
+    env = f"AGENTFLOW_{tool.upper()}_ARGS"
+    args = split_args(os.environ.get(env), env)
     flag = cfg = None
     for i, a in enumerate(args):
         nxt = args[i + 1] if i + 1 < len(args) else ""
@@ -239,7 +242,8 @@ def selected_effort(tool, effort):
     `--effort=<level>` otherwise). devin has no separate flag - its model name carries the tier."""
     if effort:
         return effort
-    args = split_args(os.environ.get(f"AGENTFLOW_{tool.upper()}_ARGS"))
+    env = f"AGENTFLOW_{tool.upper()}_ARGS"
+    args = split_args(os.environ.get(env), env)
     flag = cfg = None
     for i, a in enumerate(args):
         nxt = args[i + 1] if i + 1 < len(args) else ""
@@ -308,8 +312,44 @@ def worker_python_cmd():
     return [resolve_exe("python", own)] if own else python_cmd()
 
 
-def split_args(value):
-    return [a for a in (value or "").strip().split() if a]
+def split_args(value, name="argument string"):
+    """Env-provided argument string -> argv elements, honoring shell-style quoting (never a real shell:
+    no variable or command expansion - $, ` and other metacharacters stay literal characters). '...'
+    and "..." each group into ONE element; inside "..." a backslash escapes only " or \\, so a Windows
+    path keeps its backslashes (a trailing \\ before the close quote is written \\\\); inside '...'
+    nothing escapes. An unquoted backslash is always literal: input without quote characters splits
+    exactly like str.split(), so a bare C:\\path\\to is unchanged. An unclosed quote raises a
+    diagnosable ValueError naming <name> (the value may carry a secret and is never echoed) instead
+    of silently mis-splitting."""
+    out, cur, quote, started = [], [], None, False
+    i, n = 0, len(value or "")
+    while i < n:
+        c = value[i]
+        if quote is not None:
+            if c == quote:
+                quote = None
+            elif quote == '"' and c == "\\" and i + 1 < n and value[i + 1] in '\\"':
+                cur.append(value[i + 1])
+                i += 1
+            else:
+                cur.append(c)
+        elif c in "\"'":
+            quote, started = c, True
+        elif c.isspace():
+            if started:
+                out.append("".join(cur))
+                cur, started = [], False
+        else:
+            cur.append(c)
+            started = True
+        i += 1
+    if quote is not None:
+        kind = "single" if quote == "'" else "double"
+        raise ValueError(f"unterminated {kind}-quoted string in {name}: fix the quoting - a malformed "
+                         "argument string is refused, never split silently")
+    if started:
+        out.append("".join(cur))
+    return out
 
 
 def remove_overridden(args, model, effort, tool):
@@ -358,8 +398,8 @@ def model_args(tool, model, effort):
 
 def env_args(tool, model, effort):
     """AGENTFLOW_<TOOL>_ARGS, filtered so the task's Model line wins."""
-    return remove_overridden(split_args(os.environ.get(f"AGENTFLOW_{tool.upper()}_ARGS")),
-                             model, effort, tool)
+    env = f"AGENTFLOW_{tool.upper()}_ARGS"
+    return remove_overridden(split_args(os.environ.get(env), env), model, effort, tool)
 
 
 def tool_argv(tool, role, prompt, model, effort, masked=False):
@@ -1316,7 +1356,8 @@ def resource_check(tool, model=None, effort=None):
                           f"An unattended launch needs a free check that exits 0 on access: set "
                           f"AGENTFLOW_{tool.upper()}_PROBE to its arguments, or start this task with --manual.",
                           kind="unavailable")
-    probe = split_args(override) if override is not None else PROBE_ARGS.get(tool)
+    probe = split_args(override, f"AGENTFLOW_{tool.upper()}_PROBE") if override is not None \
+        else PROBE_ARGS.get(tool)
     if not probe:
         raise LaunchError(f"model access for {tool} cannot be checked on this machine (no known free probe). "
                           f"Set AGENTFLOW_{tool.upper()}_PROBE to a check that exits 0 on access "
@@ -1911,8 +1952,9 @@ def cmd_launch(tid, tool, manual, grant):
         if not rt:
             rt = {"taskId": tid, "attempts": []}
         n = len(rt["attempts"]) + 1
+        args_env = f"AGENTFLOW_{tool.upper()}_ARGS" if tool else ""
         a = {"n": n, "taskId": tid, "tool": tool or "manual",
-             "toolArgsHash": argv_hash(split_args(os.environ.get(f"AGENTFLOW_{tool.upper()}_ARGS")))
+             "toolArgsHash": argv_hash(split_args(os.environ.get(args_env), args_env))
              if tool else None,
              "requestedModel": t["model"], "requestedEffort": t["effort"],
              "toolVersion": tool_version(check["exe"]) if check else "unknown",
