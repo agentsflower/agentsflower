@@ -885,6 +885,83 @@ class RunTaskTests(unittest.TestCase):
         reg = Path(self.env["AGENTFLOW_MACHINE_STATE_DIR"]) / "registry.json"
         self.assertEqual(json.loads(reg.read_text())["leases"], [])  # the lease was released
 
+    def test_unlimited_env_records_null_deadline_and_inherits_no_stale_bound(self):
+        """F20a: `0` is the unlimited spelling end-to-end - on the recorded attempt, not just the
+        resolved bound. A pre-fields legacy record, a stale T-NNN.env.json launch config (the 2400s
+        this host once inherited) and a bounded sibling record never leak into a new attempt; the
+        unset spelling resolves the same nulls."""
+        legacy = {"n": 1, "taskId": "T-001", "tool": "devin", "manual": False, "status": "exited",
+                  "startedAt": "2026-11-01T00:00:00Z", "finishedAt": "2026-11-01T00:10:00Z",
+                  "stopReason": "completed"}                    # no workerTimeout/deadline fields
+        self.rt_file.parent.mkdir(exist_ok=True)
+        self.rt_file.write_text(json.dumps({"taskId": "T-001", "attempts": [legacy]}), encoding="utf-8")
+        stale_env = self.rt_file.parent / "T-001.env.json"    # legacy launch-config leftover
+        stale_env.write_text(json.dumps({"AGENTFLOW_WORKER_TIMEOUT": "2400",
+                                         "AGENTFLOW_TASK_TIMEOUT": "2400"}), encoding="utf-8")
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
+        unlimited = {"AGENTFLOW_WORKER_TIMEOUT": "0", "AGENTFLOW_TASK_TIMEOUT": "0"}
+        r = self.launch("T-001", "devin", env=unlimited)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        a = self.attempt()
+        self.assertEqual(a["n"], 2)
+        self.assertIn("workerTimeout", a)
+        self.assertIn("deadline", a)
+        self.assertIsNone(a["workerTimeout"], a)
+        self.assertIsNone(a["deadline"], a)
+        self.assertTrue(run_task.attempt_unbounded(a))
+        self.wait_state("exited")
+        # a relaunch with both bounds unset records the same nulls beside that history
+        r = self.launch("T-001", "devin")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        a = self.attempt()
+        self.assertEqual(a["n"], 3)
+        self.assertIsNone(a["workerTimeout"], a)
+        self.assertIsNone(a["deadline"], a)
+        self.wait_state("exited")
+        rt = json.loads(self.rt_file.read_text(encoding="utf-8-sig"))
+        self.assertNotIn("workerTimeout", rt["attempts"][0])  # the legacy record stays untouched
+        self.assertTrue(stale_env.exists())                   # never read nor removed
+
+    def test_positive_env_bounds_land_on_the_recorded_attempt(self):
+        """An explicit positive bound still imposes a real wall clock: AGENTFLOW_WORKER_TIMEOUT
+        lands verbatim as workerTimeout and startedAt + bound as deadline, and a positive
+        AGENTFLOW_TASK_TIMEOUT records the remaining task budget when it clamps tighter."""
+        ts = "%Y-%m-%dT%H:%M:%SZ"
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
+        r = self.launch("T-001", "devin", env={"AGENTFLOW_WORKER_TIMEOUT": "2400"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        a = self.attempt()
+        self.assertEqual(a["workerTimeout"], 2400)
+        started = datetime.strptime(a["startedAt"], ts).replace(tzinfo=timezone.utc)
+        deadline = datetime.strptime(a["deadline"], ts).replace(tzinfo=timezone.utc)
+        self.assertEqual((deadline - started).total_seconds(), 2400)
+        self.wait_state("exited")
+        # the task-duration budget clamps the next attempt to what remains of its span
+        r = self.launch("T-001", "devin", env={"AGENTFLOW_TASK_TIMEOUT": "7200"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        a = self.attempt()
+        rt = json.loads(self.rt_file.read_text(encoding="utf-8-sig"))
+        first = datetime.strptime(rt["attempts"][0]["startedAt"], ts).replace(tzinfo=timezone.utc)
+        started = datetime.strptime(a["startedAt"], ts).replace(tzinfo=timezone.utc)
+        deadline = datetime.strptime(a["deadline"], ts).replace(tzinfo=timezone.utc)
+        self.assertGreater(a["workerTimeout"], 7000)
+        self.assertLessEqual(a["workerTimeout"], 7200)
+        self.assertGreater((deadline - first).total_seconds(), 7000)
+        self.assertLessEqual((deadline - first).total_seconds(), 7200)
+        self.wait_state("exited")
+        # a tighter per-attempt bound wins over a loose task span
+        r = self.launch("T-001", "devin",
+                        env={"AGENTFLOW_WORKER_TIMEOUT": "45", "AGENTFLOW_TASK_TIMEOUT": "7200"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        a = self.attempt()
+        self.assertEqual(a["workerTimeout"], 45)
+        started = datetime.strptime(a["startedAt"], ts).replace(tzinfo=timezone.utc)
+        deadline = datetime.strptime(a["deadline"], ts).replace(tzinfo=timezone.utc)
+        self.assertEqual((deadline - started).total_seconds(), 45)
+        self.wait_state("exited")
+
     def test_recorded_pid_identity_is_verified_before_any_kill(self):
         """A pid whose recorded start cannot be confirmed is not ours: no signal is sent to a possibly
         reused pid (macOS/Linux now measure start via `ps -o lstart=` as a /proc fallback)."""
