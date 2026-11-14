@@ -3934,6 +3934,102 @@ class TestTelemetryFactAndCostDashboard(StudioApiCase):
             self.assertEqual(s2["tasks_with_telemetry"], 0)
             self.assertEqual(s2["tasks_with_cost"], 0)
 
+    def test_log_size_estimate_never_counts_as_measured_tokens(self):
+        """T-268: byte-size log estimates stay in estimated_tokens; measured
+        actual_* carries only explicit/Jev-recorded usage, missing stays None."""
+        with tempfile.TemporaryDirectory() as td:
+            rt = Path(td)
+            # measured + estimate: Jev route usage is explicit, the log-size
+            # heuristic must not inflate actual_output_tokens/actual_tokens
+            (rt / "T-701.json").write_text(json.dumps({"attempts": [
+                {"tool": "devin", "status": "exited", "exitCode": 0}]}), encoding="utf-8")
+            (rt / "T-701.route.json").write_text(json.dumps([
+                {"event": "assessment", "schemaVersion": 1, "status": "ok",
+                 "jev": {"requestId": "req_01", "usage": {"input_tokens": 100,
+                                                        "output_tokens": 50}}}]),
+                encoding="utf-8")
+            (rt / "T-701.run.log").write_bytes(b"x" * 800)  # ~200 estimated tokens
+            # estimate-only: a log file and no recorded usage anywhere
+            (rt / "T-702.json").write_text(json.dumps({"attempts": [
+                {"tool": "devin", "status": "exited", "exitCode": 0}]}), encoding="utf-8")
+            (rt / "T-702.run.log").write_bytes(b"y" * 400)  # ~100 estimated tokens
+            t701 = studio._extract_task_runtime_telemetry(rt, "T-701")
+            t702 = studio._extract_task_runtime_telemetry(rt, "T-702")
+        self.assertTrue(t701["explicit_tokens"])
+        self.assertEqual(t701["actual_input_tokens"], 100)
+        self.assertEqual(t701["actual_output_tokens"], 50)
+        self.assertEqual(t701["actual_tokens"], 150)
+        self.assertEqual(t701["estimated_tokens"], 200)
+        self.assertIsNone(t701["execution_time_seconds"])
+        self.assertFalse(t702["explicit_tokens"])
+        self.assertIsNone(t702["actual_input_tokens"])
+        self.assertIsNone(t702["actual_output_tokens"])
+        self.assertIsNone(t702["actual_tokens"])
+        self.assertEqual(t702["estimated_tokens"], 100)
+
+    def test_analytics_costs_unrecorded_time_and_calls_emit_null(self):
+        """T-268: summary/stage time and call aggregates are null (N/A) when
+        nothing was recorded, never a fabricated 0; recorded counts stay exact."""
+        with tempfile.TemporaryDirectory() as td:
+            proj, flow = self._make_cost_project(td)
+            pool = [
+                {
+                    "id": "T-710",
+                    "title": "Planned task without telemetry",
+                    "stage": 9,
+                    "role": "developer",
+                    "tool": "devin",
+                    "model": "gemini-4-argon-high",
+                    "effort": "medium",
+                    "planned_tokens": 5000,
+                    "planned_cost_usd": 0.01,
+                    "goal": "Await execution.",
+                    "allowed_files": [".agentsflower/tools/studio.py"],
+                    "criteria": ["C-01: Done."],
+                },
+                {
+                    "id": "T-711",
+                    "title": "Telemetry attempt without duration",
+                    "stage": 9,
+                    "role": "developer",
+                    "tool": "devin",
+                    "model": "gemini-4-argon-high",
+                    "effort": "medium",
+                    "planned_tokens": 3000,
+                    "planned_cost_usd": 0.006,
+                    "goal": "Ran without duration records.",
+                    "allowed_files": [".agentsflower/tools/studio.py"],
+                    "criteria": ["C-01: Done."],
+                },
+            ]
+            reg_code, reg_res = self.api(
+                "/api/task/pool/register",
+                method="POST",
+                body={"project": str(proj), "tasks": pool},
+            )
+            self.assertEqual(reg_code, 200, reg_res)
+            rt_dir = flow / "tasks" / ".runtime"
+            (rt_dir / "T-711.json").write_text(
+                json.dumps({"attempts": [
+                    {"n": 1, "tool": "devin", "status": "exited",
+                     "exitCode": 0, "model_calls": 2}]}),
+                encoding="utf-8",
+            )
+            code, res = self.api("/api/analytics/costs?" + self.q({"project": str(proj)}))
+            self.assertEqual(code, 200, res)
+            tasks_map = {t["id"]: t for t in res["tasks"]}
+            self.assertIsNone(tasks_map["T-710"]["execution_time_seconds"])
+            self.assertIsNone(tasks_map["T-711"]["execution_time_seconds"])
+            self.assertEqual(tasks_map["T-711"]["model_calls"], 2)
+            s = res["summary"]
+            self.assertIsNone(s["execution_time_seconds"])  # no duration anywhere
+            self.assertEqual(s["model_calls"], 2)           # recorded count stays
+            st = res["stages"][0]
+            self.assertIsNone(st["execution_time_seconds"])
+            self.assertEqual(st["model_calls"], 2)
+            plats = {p["tool"]: p for p in res["by_platform"]}
+            self.assertIsNone(plats["devin"]["execution_seconds"])
+
     def test_jev_requests_counted_separately_from_admissions_and_exceptions(self):
         """T-195: recorded TypeSafe request ids count as Jev calls; admissions and
         human exceptions never mint one; an exception-only history shows the bypass."""

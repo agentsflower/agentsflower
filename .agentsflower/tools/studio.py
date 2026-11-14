@@ -1852,7 +1852,7 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
     explicit_tokens = False
     estimated_tokens = 0  # byte-size output estimates: heuristics, never presented as measured
     explicit_cost_usd: float | None = None
-    exec_seconds = 0.0
+    exec_seconds: float | None = None
     model_calls = 0
     attempts_count = 0
     actual_model = ""
@@ -1867,7 +1867,7 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
             "actual_output_tokens": None,
             "actual_tokens": None,
             "explicit_cost_usd": None,
-            "execution_time_seconds": 0.0,
+            "execution_time_seconds": None,
             "model_calls": 0,
             "attempts": 0,
             "actual_model": "",
@@ -1931,7 +1931,7 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
                 if a_dur is None:
                     a_dur = _parse_iso_seconds(att.get("startedAt"), att.get("finishedAt"))
                 if a_dur is not None:
-                    exec_seconds += max(0.0, a_dur)
+                    exec_seconds = (exec_seconds or 0.0) + max(0.0, a_dur)
 
                 a_calls = _num_field(att, ("model_calls", "calls", "api_calls", "llm_calls", "turns", "requests"))
                 model_calls += int(max(1.0, a_calls)) if a_calls is not None else 1
@@ -1962,7 +1962,7 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
                 total_tokens = int(max(float(in_tokens + out_tokens), t_tot or 0.0))
             if explicit_cost_usd is None and t_cost is not None:
                 explicit_cost_usd = max(0.0, t_cost)
-            if exec_seconds == 0.0 and t_dur is not None:
+            if exec_seconds is None and t_dur is not None:
                 exec_seconds = max(0.0, t_dur)
             if model_calls == 0 and t_calls is not None:
                 model_calls = int(max(0.0, t_calls))
@@ -2027,9 +2027,7 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
                 try:
                     sz = log_file.stat().st_size
                     if sz > 0:
-                        est = max(1, sz // 4)
-                        estimated_tokens += est
-                        out_tokens += est
+                        estimated_tokens += max(1, sz // 4)
                 except Exception:
                     pass
             total_tokens = in_tokens + out_tokens
@@ -2045,7 +2043,7 @@ def _extract_task_runtime_telemetry(runtime_dir: Path, tid: str) -> dict:
         "actual_output_tokens": out_tokens if explicit_tokens else None,
         "actual_tokens": total_tokens if explicit_tokens else None,
         "explicit_cost_usd": round(explicit_cost_usd, 6) if explicit_cost_usd is not None else None,
-        "execution_time_seconds": round(exec_seconds, 2),
+        "execution_time_seconds": round(exec_seconds, 2) if exec_seconds is not None else None,
         "model_calls": model_calls,
         "attempts": attempts_count,
         "actual_model": actual_model,
@@ -2101,6 +2099,7 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
     count_with_cost = 0
     count_with_actual_tokens = 0
     count_with_route_history = 0
+    count_with_duration = 0
     total_jev_calls = 0
     total_routing_admissions = 0
     total_routing_exceptions = 0
@@ -2326,19 +2325,23 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
         total_jev_bypassed += int(rt["jev_bypassed"])
 
         if has_telemetry:
-            total_exec_seconds = round(total_exec_seconds + rt["execution_time_seconds"], 2)
+            if rt["execution_time_seconds"] is not None:
+                count_with_duration += 1
+                total_exec_seconds = round(total_exec_seconds + rt["execution_time_seconds"], 2)
             total_model_calls += rt["model_calls"]
             for pool, key in ((model_buckets, actual_model or "(not recorded)"),
                               (tool_buckets, disp_tool or "(not recorded)")):
                 b = pool.setdefault(
                     key,
-                    {"tasks": 0, "attempts": 0, "execution_seconds": 0.0,
+                    {"tasks": 0, "attempts": 0, "execution_seconds": 0.0, "seconds_seen": False,
                      "actual_tokens": 0, "tasks_with_tokens": 0,
                      "actual_cost_usd": 0.0, "tasks_with_cost": 0},
                 )
                 b["tasks"] += 1
                 b["attempts"] += rt["attempts"]
-                b["execution_seconds"] += rt["execution_time_seconds"]
+                if rt["execution_time_seconds"] is not None:
+                    b["seconds_seen"] = True
+                    b["execution_seconds"] += rt["execution_time_seconds"]
                 if a_tok is not None:
                     b["actual_tokens"] += a_tok
                     b["tasks_with_tokens"] += 1
@@ -2366,7 +2369,7 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
                 "planned_cost_usd": 0.0,
                 "actual_cost_usd": 0.0,
                 "tasks_with_cost": 0,
-                "execution_time_seconds": 0.0,
+                "execution_time_seconds": None,
                 "model_calls": 0,
             },
         )
@@ -2382,8 +2385,10 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
         if a_cost is not None:
             sb["actual_cost_usd"] = round(sb["actual_cost_usd"] + a_cost, 6)
             sb["tasks_with_cost"] += 1
+        if rt["execution_time_seconds"] is not None:
+            sb["execution_time_seconds"] = round((sb["execution_time_seconds"] or 0.0) + rt["execution_time_seconds"], 2)
         if has_telemetry:
-            sb["execution_time_seconds"] = round(sb["execution_time_seconds"] + rt["execution_time_seconds"], 2)
+            sb["tasks_with_telemetry"] += 1
             sb["model_calls"] += rt["model_calls"]
 
     # a total is only reported when at least one task actually contributes to it;
@@ -2476,6 +2481,7 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
             "delta_usd": s_delta,
             "delta_pct": s_delta_pct,
             "savings_usd": round(s_plan - s_act, 6) if s_delta is not None else None,
+            "model_calls": sb["model_calls"] if sb["tasks_with_telemetry"] else None,
             "share_planned_pct": share_planned,
             "share_actual_pct": share_actual,
         })
@@ -2487,7 +2493,7 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
                 name_key: key,
                 "tasks": b["tasks"],
                 "attempts": b["attempts"],
-                "execution_seconds": round(b["execution_seconds"], 2),
+                "execution_seconds": round(b["execution_seconds"], 2) if b["seconds_seen"] else None,
                 "actual_tokens": b["actual_tokens"] if b["tasks_with_tokens"] else None,
                 "actual_cost_usd": round(b["actual_cost_usd"], 6) if b["tasks_with_cost"] else None,
             })
@@ -2530,8 +2536,8 @@ def get_analytics_costs(project_root: Path | str | None = None) -> dict:
         "routing_admissions": total_routing_admissions if count_with_route_history else None,
         "routing_exceptions": total_routing_exceptions if count_with_route_history else None,
         "jev_bypassed": total_jev_bypassed if count_with_route_history else None,
-        "execution_time_seconds": total_exec_seconds,
-        "model_calls": total_model_calls,
+        "execution_time_seconds": total_exec_seconds if count_with_duration else None,
+        "model_calls": total_model_calls if count_with_telemetry else None,
         "by_model": by_model,
         "by_platform": by_platform,
     }

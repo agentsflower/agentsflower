@@ -1018,15 +1018,18 @@ def usage_metrics(tasks, problems):
     by_model, by_tool = {}, {}
     n_attempts, fact_tasks, plan_tasks = 0, 0, 0
     tot_seconds = 0.0
+    seconds_seen = False
     plan_tokens = fact_tokens = None
     plan_cost = fact_cost = None
 
     def bucket(pool, key, tid, sec, tok, cost):
         b = pool.setdefault(key, {"tasks": set(), "attempts": 0, "seconds": 0.0,
-                                  "tokens": None, "costUsd": None})
+                                  "has_seconds": False, "tokens": None, "costUsd": None})
         b["tasks"].add(tid)
         b["attempts"] += 1
-        b["seconds"] += sec or 0.0
+        if sec is not None:
+            b["has_seconds"] = True
+            b["seconds"] += sec
         if tok is not None:
             b["tokens"] = (b["tokens"] or 0) + tok
         if cost is not None:
@@ -1060,7 +1063,9 @@ def usage_metrics(tasks, problems):
                 task_seen = True
                 n_attempts += 1
                 sec = _usage_seconds(a)
-                tot_seconds += sec or 0.0
+                if sec is not None:
+                    seconds_seen = True
+                    tot_seconds += sec
                 tool = _usage_str(a, ("actual_tool", "tool"))
                 model = _usage_str(a, ("effectiveModel", "actual_model", "requestedModel", "model"))
                 tin = _usage_num(a, ("actual_input_tokens", "input_tokens",
@@ -1084,7 +1089,7 @@ def usage_metrics(tasks, problems):
         out = []
         for key, b in sorted(pool.items(), key=lambda kv: (-kv[1]["seconds"], kv[0])):
             out.append({name_key: key, "tasks": len(b["tasks"]), "attempts": b["attempts"],
-                        "seconds": round(b["seconds"], 2),
+                        "seconds": round(b["seconds"], 2) if b["has_seconds"] else None,
                         "tokens": int(b["tokens"]) if b["tokens"] is not None else None,
                         "costUsd": round(b["costUsd"], 6) if b["costUsd"] is not None else None})
         return out
@@ -1092,7 +1097,7 @@ def usage_metrics(tasks, problems):
     return {
         "attempts": n_attempts,
         "tasksWithTelemetry": fact_tasks,
-        "executionSeconds": round(tot_seconds, 2),
+        "executionSeconds": round(tot_seconds, 2) if seconds_seen else None,
         "models": rows(by_model, "model"),
         "platforms": rows(by_tool, "tool"),
         "plan": {"tasks": plan_tasks,
