@@ -856,6 +856,7 @@ def kill_tree(pid, record=True):
     attempt tracks pass record=False."""
     if os.name == "nt":
         worker_start = pid_start(pid)
+        pre_table = _proc_table()
         tree = managed_tree(pid)
         if record:
             write_managed(pid, tree)   # before the kill: a mid-kill orphan stays findable by identity
@@ -891,6 +892,27 @@ def kill_tree(pid, record=True):
             for d in descendants(a):
                 if d not in anchors:
                     strays.setdefault(d, set()).add(a)
+        # A stray can also hang under a dead intermediate that was never a recorded member: the
+        # orphan's ppid still names it, and the pre-kill table still names the intermediate's own
+        # parent, so walking each live process's ppid chain upward through both tables reaches a
+        # recorded anchor past the dead link. One more enumeration; each walk is bounded and
+        # cycle-safe, and the strays join the same identity gate below.
+        live = _proc_table()
+        parents = {c: p for c, (p, _grp, _sid) in pre_table.items()}
+        parents.update({c: p for c, (p, _grp, _sid) in live.items()})
+        for p in live:
+            if p in anchors or p in strays:
+                continue
+            cur, seen = p, {p}
+            for _ in range(32):
+                anc = parents.get(cur)
+                if anc is None or anc in seen:
+                    break
+                seen.add(anc)
+                if anc in anchors:
+                    strays.setdefault(p, set()).add(anc)
+                    break
+                cur = anc
         extras = []
         for d, via in strays.items():
             bound = max((anchors[a] for a in via if anchors[a] is not None), default=None)
