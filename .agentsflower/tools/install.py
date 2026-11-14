@@ -335,8 +335,17 @@ def _merge_protected(src_dir: Path, dst_dir: Path, rel_dir: str):
     """Merge a project-owned subtree (state/, tasks/) file-by-file: what is missing moves over,
     a real legacy file beats an untouched-stub or smaller canonical file, and the loser keeps
     the winner's old path - nothing is deleted, it lands in the leftover directory. Type
-    clashes (file vs directory) stay unresolved and go to the leftover as well."""
+    clashes (file vs directory) stay unresolved and go to the leftover as well. A swap cut
+    short mid-merge leaves a `*.loser` parking file in the legacy tree; a re-run rejoins it
+    to its legacy slot instead of carrying the marker into the canonical tree."""
     for item in sorted(src_dir.iterdir()):
+        base, sep, suffix = item.name.partition(".loser")
+        if sep and base and item.is_file() and (not suffix or (suffix.startswith("-") and suffix[1:].isdigit())):
+            # a canonical loser parked by a swap an earlier run did not finish
+            slot = src_dir / base
+            if not slot.exists():
+                item.rename(slot)
+            continue
         dst = dst_dir / item.name
         if not dst.exists():
             item.rename(dst)
