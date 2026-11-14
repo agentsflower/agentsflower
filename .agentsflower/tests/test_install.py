@@ -510,6 +510,71 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.tree_snapshot(self.repo), self.tree_snapshot(ref),
                          "the retried run converges to the uninterrupted tree")
 
+    def test_interrupted_merge_swap_parked_loser_retry(self):
+        """T-341 M-01/M-04: an injected failure inside _merge_protected's loser
+        swap - after the canonical loser parked, before the legacy winner took
+        its slot - leaves the real file and the parked stub side by side in
+        .agentflow/state. The re-run finishes the swap: the populated ledger
+        wins, the parked loser rejoins its legacy slot for the leftover, and
+        the final tree equals an uninterrupted run's."""
+        self.make_legacy_install()
+        self.make_partial_canonical()
+        ref = self.make_repo("reference")
+        self.make_legacy_install(ref)
+        self.make_partial_canonical(ref)
+        with patch.object(Path, "rename",
+                          self.rename_failing_on(self.repo / ".agentflow" / "state" / "tasks.md",
+                                                 self.repo / ".agentsflower" / "state" / "tasks.md")):
+            with self.assertRaises(OSError):
+                self.run_install(update=True)
+        # the parked-loser window: the stub is parked next to the real legacy file
+        self.assertTrue((self.repo / ".agentflow" / "state" / "tasks.md.loser").is_file())
+        self.assertEqual((self.repo / ".agentflow" / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW)
+        self.assertFalse((self.repo / ".agentsflower" / "state" / "tasks.md").exists())
+        self.run_install(update=True)  # no injection: the re-run finishes the swap
+        self.run_install(update=True, repo=ref)
+        self.assertEqual(self.tree_snapshot(self.repo), self.tree_snapshot(ref),
+                         "the retried run converges to the uninterrupted tree")
+        self.assertEqual((self.repo / ".agentsflower" / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW,
+                         "no empty ledger where a populated legacy ledger existed")
+        self.assertEqual((self.repo / ".agentflow-migrated-leftover" / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"],
+                         "the parked canonical loser lands in the leftover, preserved")
+
+    def test_interrupted_merge_swap_loser_return_retry(self):
+        """T-341 M-01/M-04: an injected failure on the swap's last rename - the
+        legacy winner already sits in .agentsflower, the canonical loser stays
+        parked as tasks.md.loser. The re-run rejoins the loser to its legacy
+        slot instead of merging the marker file into the canonical tree, so
+        the final tree equals an uninterrupted run's."""
+        self.make_legacy_install()
+        self.make_partial_canonical()
+        ref = self.make_repo("reference")
+        self.make_legacy_install(ref)
+        self.make_partial_canonical(ref)
+        with patch.object(Path, "rename",
+                          self.rename_failing_on(self.repo / ".agentflow" / "state" / "tasks.md.loser",
+                                                 self.repo / ".agentflow" / "state" / "tasks.md")):
+            with self.assertRaises(OSError):
+                self.run_install(update=True)
+        # the loser-return window: the winner is in place, the loser still parked
+        self.assertTrue((self.repo / ".agentflow" / "state" / "tasks.md.loser").is_file())
+        self.assertFalse((self.repo / ".agentflow" / "state" / "tasks.md").exists())
+        self.assertEqual((self.repo / ".agentsflower" / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW,
+                         "the richer legacy file already took its canonical slot")
+        self.run_install(update=True)  # no injection: the re-run finishes the swap
+        self.run_install(update=True, repo=ref)
+        self.assertEqual(self.tree_snapshot(self.repo), self.tree_snapshot(ref),
+                         "the retried run converges to the uninterrupted tree")
+        self.assertEqual((self.repo / ".agentflow-migrated-leftover" / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"],
+                         "the parked canonical loser lands in the leftover, preserved")
+        self.assertFalse(any((self.repo / ".agentsflower").rglob("*.loser*")),
+                         "no parking-marker file survives into the canonical tree")
+
     def test_mcp_cursor_path_and_dry_run(self):
         self.assertEqual(self.plan_mcp(client="cursor", dry=True).actions, ["merge AgentsFlower MCP server into cursor config: " + str(self.repo / ".cursor" / "mcp.json")])
         self.assertFalse((self.repo / ".cursor").exists(), "dry-run creates nothing")
