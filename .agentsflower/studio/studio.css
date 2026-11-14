@@ -540,6 +540,24 @@ body {
   color: #c7d2fe;
 }
 
+/* Task board search filter */
+.board-search {
+  display: block;
+  margin-top: 12px;
+  width: 100%;
+  max-width: 360px;
+  padding: 6px 10px;
+  border: 1px solid rgba(19, 78, 158, 0.55);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  font-size: 0.78rem;
+  font-family: var(--font-sans);
+  outline: none;
+}
+.board-search:focus { border-color: #3b82f6; }
+.kanban-empty { grid-column: 1 / -1; }
+
 /* Kanban Grid */
 .kanban-grid {
   display: grid;

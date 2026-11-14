@@ -1,5 +1,6 @@
 """Unit tests for the AgentsFlower Studio local web UI backend (studio.py)."""
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -406,6 +407,93 @@ class TestStudioShell(StudioApiCase):
             'id="btnSynthesizeTasks"',
         ):
             self.assertNotIn(removed, html)
+
+    # document.getElementById literal ids legitimately absent from served
+    # index.html: T-149-retired bindings kept as guarded hooks until the
+    # T-262 cleanup. Any other unresolved id is a binding pointed at a
+    # dead element.
+    RETIRED_LOOKUP_IDS = frozenset({
+        "activeProjectChip",
+        "btnChatNew",
+        "btnChatPlus",
+        "btnChatRefresh",
+        "btnQuickCreate",
+    })
+
+    @staticmethod
+    def _lookup_var(js, element_id):
+        m = re.search(
+            r"const (\w+) = document\.getElementById\('"
+            + re.escape(element_id) + r"'\)",
+            js,
+        )
+        return m.group(1) if m else None
+
+    def _function_body(self, js, name):
+        m = re.search(r"(?:async\s+)?function " + re.escape(name) + r"\s*\(", js)
+        self.assertIsNotNone(m, f"function {name} not found in studio.js")
+        start = js.index("{", m.end())
+        depth = 0
+        for pos in range(start, len(js)):
+            if js[pos] == "{":
+                depth += 1
+            elif js[pos] == "}":
+                depth -= 1
+                if depth == 0:
+                    return js[start:pos]
+        self.fail(f"function {name} body never closes")
+
+    def test_document_lookup_ids_resolve_to_markup(self):
+        html = self.shell_html()
+        js = self.shell_asset("studio.js")
+        html_ids = set(re.findall(r'id="([^"$]+)"', html))
+        rendered_ids = set(re.findall(r'id="([A-Za-z][\w-]*)"', js))
+        lookups = set(
+            re.findall(r"document\.getElementById\(\s*'([^']+)'\s*\)", js)
+        ) | set(re.findall(r'document\.getElementById\(\s*"([^"]+)"\s*\)', js))
+        self.assertEqual(
+            lookups - html_ids - rendered_ids,
+            self.RETIRED_LOOKUP_IDS,
+            "document.getElementById literal ids must resolve to served "
+            "index.html or markup studio.js renders; only the pinned "
+            "T-149-retired guarded bindings may miss",
+        )
+        for dead_id in self.RETIRED_LOOKUP_IDS:
+            var = self._lookup_var(js, dead_id)
+            self.assertIsNotNone(var)
+            self.assertRegex(js, r"if \(" + var + r"\)")
+
+    def test_synthesize_control_handler_posts_real_endpoint(self):
+        html = self.shell_html()
+        js = self.shell_asset("studio.js")
+        self.assertIn('id="btnSynthesizePool"', html)
+        var = self._lookup_var(js, "btnSynthesizePool")
+        self.assertIsNotNone(var, "no lookup for the synthesize control id")
+        handler = re.search(
+            re.escape(var) + r"\.addEventListener\('click',\s*(\w+)\)", js
+        )
+        self.assertIsNotNone(handler, "synthesize control has no click handler")
+        body = self._function_body(js, handler.group(1))
+        self.assertIn("'/api/task/synthesize'", body)
+        self.assertIn("method: 'POST'", body)
+
+    def test_search_control_handler_filters_to_empty_state(self):
+        html = self.shell_html()
+        js = self.shell_asset("studio.js")
+        self.assertIn('id="taskBoardSearch"', html)
+        var = self._lookup_var(js, "taskBoardSearch")
+        self.assertIsNotNone(var, "no lookup for the board search control id")
+        listener = re.search(
+            re.escape(var) + r"\.addEventListener\('input'", js
+        )
+        self.assertIsNotNone(listener, "search control has no input handler")
+        call_site = js[listener.start():listener.start() + 400]
+        self.assertIn("state.searchQuery", call_site)
+        self.assertIn("renderKanban()", call_site)
+        body = self._function_body(js, "renderKanban")
+        self.assertIn("state.searchQuery", body)
+        self.assertIn("kanban-empty", body)
+        self.assertIn("No tasks match this filter", body)
 
 
 

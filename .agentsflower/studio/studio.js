@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnInstallFramework = document.getElementById('btnInstallFramework');
   const navItems = document.querySelectorAll('.nav-item');
   const viewPanels = document.querySelectorAll('.view-panel');
-  const globalSearchInput = document.getElementById('globalSearchInput');
+  const taskBoardSearch = document.getElementById('taskBoardSearch');
   const stageFiltersEl = document.getElementById('stageFilters');
   const brandHomeBtn = document.getElementById('brandHomeBtn');
 
@@ -168,7 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnChatNew = document.getElementById('btnChatNew');
   const btnChatPlus = document.getElementById('btnChatPlus');
   const btnChatRefresh = document.getElementById('btnChatRefresh');
-  const btnSynthesizeTasks = document.getElementById('btnSynthesizeTasks');
+  const btnSynthesizeTasks = document.getElementById('btnSynthesizePool');
   const chatModelPill = document.getElementById('chatModelPill');
   const chatModelSelector = document.getElementById('chatModelSelector');
   const chatModelDropdown = document.getElementById('chatModelDropdown');
@@ -262,8 +262,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Search Filter
-    if (globalSearchInput) {
-      globalSearchInput.addEventListener('input', (e) => {
+    if (taskBoardSearch) {
+      taskBoardSearch.addEventListener('input', (e) => {
         state.searchQuery = e.target.value.toLowerCase().trim();
         renderKanban();
       });
@@ -1149,6 +1149,17 @@ document.addEventListener('DOMContentLoaded', () => {
     cols['in progress'].forEach(t => colProgressCards.appendChild(createTaskCard(t)));
     cols['review'].forEach(t => colReviewCards.appendChild(createTaskCard(t)));
     cols['done'].forEach(t => colDoneCards.appendChild(createTaskCard(t)));
+
+    const kanbanGrid = document.querySelector('.kanban-grid');
+    if (kanbanGrid) {
+      kanbanGrid.querySelectorAll('.kanban-empty').forEach(el => el.remove());
+      if (state.searchQuery && !filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'kanban-empty thread-empty';
+        empty.textContent = 'No tasks match this filter';
+        kanbanGrid.appendChild(empty);
+      }
+    }
   }
 
   // --- Create Task Card ---
