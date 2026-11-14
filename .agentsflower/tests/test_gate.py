@@ -2,19 +2,32 @@
 backticks so gate.commands() parses them; a developer task that parses to zero
 executable commands fails verification diagnosably instead of passing unchecked; a
 failing check command refuses exactly as before; and a Studio-registered Task File
-walks register -> parse -> verify end to end."""
+walks register -> parse -> verify end to end.
+F02b: the Model effort a generated/API task declares must cross the launch boundary -
+register -> parse -> resolved worker argv - without being dropped, defaulted or rewritten."""
+import contextlib
+import io
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 FLOW = Path(__file__).resolve().parent.parent
 PY = sys.executable
 sys.path.insert(0, str(FLOW / "tools"))
+import run_task  # noqa: E402
 import studio  # noqa: E402
+
+
+def clean_args(**update):
+    cleared = {f"AGENTFLOW_{t.upper()}_ARGS": "" for t in ("codex", "claude", "agy", "devin")}
+    cleared.update(update)
+    return patch.dict(os.environ, cleared)
 
 
 def sh(cwd, *cmd, check=True):
@@ -204,6 +217,88 @@ class ExecutableChecksTests(Base):
         r = self.tool(root, "gate.py", "verify", "T-001", check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("check exit 0", r.stdout)
+
+
+class EffortPassthroughTests(Base):
+    """F02b/E-01..E-04: a declared model+effort reaches the launch boundary intact - the
+    registered Task File carries it on the contract `Model:` line, gate.parse picks it up
+    and the resolved worker argv shows it; not dropped, defaulted or rewritten."""
+
+    def parsed(self, root, tid="T-001"):
+        out = root / ".agentsflower" / "task.json"
+        self.tool(root, "gate.py", "task", tid, "--out", out)
+        t = json.loads(out.read_text(encoding="utf-8"))
+        out.unlink()
+        return t
+
+    def register(self, root, **task):
+        reg = studio.register_task_pool(root, [{
+            "id": "T-001", "title": "Effort passthrough", "role": "developer",
+            "tool": "claude", "model": "claude-opus-5.5", "effort": "max",
+            "skills": [], "goal": "Probe.", "allowed_files": ["src/"],
+            "criteria": ["C-01: the probe file exists."],
+            "checks": ['python -c "print(1)"'], **task,
+        }])
+        self.assertTrue(reg.get("ok"), reg)
+
+    def test_registered_effort_reaches_worker_argv(self):
+        """E-01, E-04: a pool task's non-default effort lands in the resolved argv, not just the parse."""
+        root = self.base / "project"
+        new_repo(root)
+        self.install_tools(root)
+        self.register(root)
+        task_file = next((root / ".agentsflower" / "tasks").glob("T-001-*.md"))
+        self.assertIn("Model: claude-opus-5.5, effort=max", task_file.read_text(encoding="utf-8"))
+        t = self.parsed(root)
+        self.assertEqual((t["model"], t["effort"]), ("claude-opus-5.5", "max"))
+        with clean_args():
+            argv = run_task.tool_argv("claude", "developer", "<prompt>", t["model"], t["effort"])
+        self.assertEqual(argv[argv.index("--model") + 1], "claude-opus-5.5")
+        self.assertEqual(argv[argv.index("--effort") + 1], "max")
+
+    def test_devin_effort_tier_rides_the_model_id(self):
+        """E-01: devin takes no effort flag - the declared tier reaches argv inside --model."""
+        root = self.base / "project"
+        new_repo(root)
+        self.install_tools(root)
+        self.register(root, tool="devin", model="swe-2-max")
+        t = self.parsed(root)
+        self.assertEqual((t["model"], t["effort"]), ("swe-2-max", "max"))
+        with clean_args(), contextlib.redirect_stderr(io.StringIO()):
+            argv = run_task.tool_argv("devin", "developer", "<prompt>", t["model"], t["effort"])
+        self.assertEqual(argv[argv.index("--model") + 1], "swe-2-max")
+        self.assertNotIn("--effort", argv)
+
+    def test_unspecified_model_keeps_tool_default(self):
+        """E-02: no Model line -> (None, None) -> no model/effort flags; the tool default rules."""
+        root = self.base / "project"
+        new_repo(root)
+        flow = self.install_tools(root)
+        (flow / "tasks" / "T-001-probe.md").write_text(
+            task_text(worktree=str(self.base / "wt")), encoding="utf-8")
+        t = self.parsed(root)
+        self.assertEqual((t["model"], t["effort"]), (None, None))
+        with clean_args():
+            argv = run_task.tool_argv("claude", "developer", "<prompt>", t["model"], t["effort"])
+        self.assertNotIn("--model", argv)
+        self.assertNotIn("--effort", argv)
+
+    def test_malformed_model_still_refuses(self):
+        """E-03: parse_model's refusal rules are unchanged - a placeholder is never a literal
+        model, and a malformed effort part resolves to the tool default."""
+        root = self.base / "project"
+        new_repo(root)
+        flow = self.install_tools(root)
+        for tid, model_line, want in (
+            ("T-001", "Model: <model>", (None, None)),
+            ("T-002", "Model: swe-2-max, effort", ("swe-2-max", None)),
+        ):
+            (flow / "tasks" / f"{tid}-probe.md").write_text(
+                task_text(worktree=str(self.base / "wt")).replace("# T-001", f"# {tid}")
+                .replace("t-001-probe", f"{tid.lower()}-probe")
+                .replace("Tool: codex", f"Tool: codex\n{model_line}"), encoding="utf-8")
+            t = self.parsed(root, tid)
+            self.assertEqual((t["model"], t["effort"]), want, tid)
 
 
 if __name__ == "__main__":
