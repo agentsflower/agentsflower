@@ -37,27 +37,62 @@ class InstallTests(unittest.TestCase):
         })
         self.machine_env.start()
         self.addCleanup(self.machine_env.stop)
-        self.repo = Path(self.tmp.name) / "project"
-        self.repo.mkdir()
-        sh(self.repo, "git", "init", "-q", "-b", "master")
-        sh(self.repo, "git", "config", "user.email", "t@example.invalid")
-        sh(self.repo, "git", "config", "user.name", "t")
+        self.repo = self.make_repo("project")
+
+    def make_repo(self, name):
+        repo = Path(self.tmp.name) / name
+        repo.mkdir()
+        sh(repo, "git", "init", "-q", "-b", "master")
+        sh(repo, "git", "config", "user.email", "t@example.invalid")
+        sh(repo, "git", "config", "user.name", "t")
         # a project that already has its own instructions, tasks/ and tools/ (like a real workspace)
-        (self.repo / "AGENTS.md").write_text(OWN_AGENTS, encoding="utf-8")
-        (self.repo / ".gitignore").write_text(OWN_IGNORE, encoding="utf-8")
-        (self.repo / "tasks").mkdir()
-        (self.repo / "tasks" / "plan.md").write_text("own task notes\n", encoding="utf-8")
-        (self.repo / "tools").mkdir()
-        (self.repo / "tools" / "verify.ps1").write_text("# own script\n", encoding="utf-8")
-        sh(self.repo, "git", "add", "-A")
-        sh(self.repo, "git", "commit", "-qm", "init")
+        (repo / "AGENTS.md").write_text(OWN_AGENTS, encoding="utf-8")
+        (repo / ".gitignore").write_text(OWN_IGNORE, encoding="utf-8")
+        (repo / "tasks").mkdir()
+        (repo / "tasks" / "plan.md").write_text("own task notes\n", encoding="utf-8")
+        (repo / "tools").mkdir()
+        (repo / "tools" / "verify.ps1").write_text("# own script\n", encoding="utf-8")
+        sh(repo, "git", "add", "-A")
+        sh(repo, "git", "commit", "-qm", "init")
+        return repo
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_install(self, update=False, dry=False):
+    def run_install(self, update=False, dry=False, repo=None):
         with contextlib.redirect_stdout(io.StringIO()):
-            return install.install(self.repo, update, dry)
+            return install.install(repo or self.repo, update, dry)
+
+    def tree_snapshot(self, repo):
+        """Relative path -> content map of everything outside .git/ (dirs as
+        '<path>/' entries), so two runs' final trees can be compared exactly.
+        template-source.json's timestamp is normalized."""
+        snap = {}
+        for p in sorted(repo.rglob("*")):
+            rel = p.relative_to(repo)
+            if ".git" in rel.parts:
+                continue
+            if p.is_dir():
+                snap[rel.as_posix() + "/"] = None
+            elif rel.name == "template-source.json":
+                data = json.loads(p.read_text(encoding="utf-8"))
+                data.pop("at", None)
+                snap[rel.as_posix()] = data
+            else:
+                snap[rel.as_posix()] = p.read_bytes()
+        return snap
+
+    def rename_failing_on(self, src, dst):
+        """A Path.rename replacement that raises on one matching call - the pinned
+        interruption-injection mechanism for migration retry tests."""
+        real_rename = Path.rename
+
+        def flaky_rename(path, target, *args, **kwargs):
+            if path == src and Path(target) == dst:
+                raise OSError(5, "simulated interruption")
+            return real_rename(path, target, *args, **kwargs)
+
+        return flaky_rename
 
     def test_install_keeps_project_files_and_adds_blocks(self):
         plan = self.run_install()
@@ -312,10 +347,11 @@ class InstallTests(unittest.TestCase):
             install.migrate_mcp_configs(install.Plan(False), self.repo)
         self.assertEqual(cfg.read_text(encoding="utf-8"), "{not json")
 
-    def make_legacy_install(self):
+    def make_legacy_install(self, repo=None):
         """A committed legacy .agentflow installation holding real project-owned
         state and a Task File - what an interrupted migration leaves behind."""
-        legacy = self.repo / ".agentflow"
+        repo = repo or self.repo
+        legacy = repo / ".agentflow"
         (legacy / "docs").mkdir(parents=True)
         (legacy / "docs" / "ai-handoff-protocol.md").write_text("legacy protocol\n", encoding="utf-8")
         (legacy / "docs" / "project-rules.md").write_text(REAL_RULES, encoding="utf-8")
@@ -326,8 +362,17 @@ class InstallTests(unittest.TestCase):
         (legacy / "state" / "session-log.md").write_text(REAL_LOG, encoding="utf-8")
         (legacy / "tasks").mkdir()
         (legacy / "tasks" / "T-001-real-task.md").write_text(REAL_TASK, encoding="utf-8")
-        sh(self.repo, "git", "add", "-A")
-        sh(self.repo, "git", "commit", "-qm", "legacy install")
+        sh(repo, "git", "add", "-A")
+        sh(repo, "git", "commit", "-qm", "legacy install")
+
+    def make_partial_canonical(self, repo=None):
+        """A partial .agentsflower holding only install stubs in state/ - what an
+        interrupted earlier migration leaves next to .agentflow."""
+        repo = repo or self.repo
+        partial = repo / ".agentsflower" / "state"
+        partial.mkdir(parents=True)
+        for name in ("tasks.md", "decisions.md", "session-log.md"):
+            (partial / name).write_text(install.STUBS[f"state/{name}"], encoding="utf-8")
 
     def test_partial_migration_real_legacy_state_wins_over_stubs(self):
         """T-237 M-01: a partial .agentsflower holding only install stubs stands next
@@ -390,6 +435,80 @@ class InstallTests(unittest.TestCase):
         self.assertTrue((flow / "tasks" / "T-001-real-task.md").is_file())
         self.assertFalse((self.repo / ".agentflow").exists())
         self.assertFalse(any(self.repo.glob(".agentflow-migrated-leftover*")))
+
+    def test_interrupted_rename_retry_converges(self):
+        """T-339 M-01: an injected failure on the wholesale .agentflow ->
+        .agentsflower rename (migration step 1) leaves no partial state - the
+        rename is atomic - and the plain re-run converges to the same tree as an
+        uninterrupted migration."""
+        self.make_legacy_install()
+        legacy_before = self.tree_snapshot(self.repo / ".agentflow")
+        ref = self.make_repo("reference")
+        self.make_legacy_install(ref)
+        with patch.object(Path, "rename",
+                          self.rename_failing_on(self.repo / ".agentflow",
+                                                 self.repo / ".agentsflower")):
+            with self.assertRaises(OSError):
+                self.run_install(update=True)
+        self.assertFalse((self.repo / ".agentsflower").exists(),
+                         "a failed rename leaves no partial .agentsflower behind")
+        self.assertEqual(self.tree_snapshot(self.repo / ".agentflow"), legacy_before,
+                         ".agentflow is untouched by the failed rename")
+        self.run_install(update=True)
+        self.run_install(update=True, repo=ref)
+        self.assertEqual(self.tree_snapshot(self.repo), self.tree_snapshot(ref),
+                         "the retried run converges to the uninterrupted tree")
+
+    def test_interrupted_merge_loop_retry_converges(self):
+        """T-339 M-05/M-02: an injected failure on the last merge-loop item
+        (migration step 2, Nth item) leaves a docs-less .agentflow remnant next to
+        a partial .agentsflower. The re-run resumes the merge: the Task File moves
+        over, the populated ledger stays active - never an empty ledger - and the
+        final tree equals an uninterrupted run's."""
+        self.make_legacy_install()
+        self.make_partial_canonical()
+        ref = self.make_repo("reference")
+        self.make_legacy_install(ref)
+        self.make_partial_canonical(ref)
+        with patch.object(Path, "rename",
+                          self.rename_failing_on(self.repo / ".agentflow" / "tasks",
+                                                 self.repo / ".agentsflower" / "tasks")):
+            with self.assertRaises(OSError):
+                self.run_install(update=True)
+        # the partial state: earlier items moved, tasks/ and the state's losers remain
+        self.assertTrue((self.repo / ".agentsflower" / "docs" / "ai-handoff-protocol.md").is_file())
+        self.assertEqual((self.repo / ".agentsflower" / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW)
+        self.assertTrue((self.repo / ".agentflow" / "tasks" / "T-001-real-task.md").is_file())
+        self.run_install(update=True)  # no injection: the re-run finishes the merge
+        self.run_install(update=True, repo=ref)
+        self.assertEqual(self.tree_snapshot(self.repo), self.tree_snapshot(ref),
+                         "the retried run converges to the uninterrupted tree")
+        flow = self.repo / ".agentsflower"
+        self.assertEqual((flow / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW,
+                         "no empty ledger where a populated legacy ledger existed")
+        self.assertTrue((flow / "tasks" / "T-001-real-task.md").is_file())
+
+    def test_interrupted_merge_loop_first_item_retry(self):
+        """T-339 M-05 edge: a failure on the first merge-loop item leaves .agentflow
+        fully intact; the re-run converges to the uninterrupted tree."""
+        self.make_legacy_install()
+        self.make_partial_canonical()
+        ref = self.make_repo("reference")
+        self.make_legacy_install(ref)
+        self.make_partial_canonical(ref)
+        with patch.object(Path, "rename",
+                          self.rename_failing_on(self.repo / ".agentflow" / "docs",
+                                                 self.repo / ".agentsflower" / "docs")):
+            with self.assertRaises(OSError):
+                self.run_install(update=True)
+        self.assertTrue((self.repo / ".agentflow" / "docs" / "ai-handoff-protocol.md").is_file())
+        self.assertFalse((self.repo / ".agentsflower" / "docs").exists())
+        self.run_install(update=True)
+        self.run_install(update=True, repo=ref)
+        self.assertEqual(self.tree_snapshot(self.repo), self.tree_snapshot(ref),
+                         "the retried run converges to the uninterrupted tree")
 
     def test_mcp_cursor_path_and_dry_run(self):
         self.assertEqual(self.plan_mcp(client="cursor", dry=True).actions, ["merge AgentsFlower MCP server into cursor config: " + str(self.repo / ".cursor" / "mcp.json")])

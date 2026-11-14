@@ -466,10 +466,14 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
 
     canonical_flow = target / ".agentsflower"
     legacy_flow = target / ".agentflow"
-    migrating = (update and not (canonical_flow / "docs" / "ai-handoff-protocol.md").exists()
-                 and (legacy_flow / "docs" / "ai-handoff-protocol.md").exists())
+    # a .agentflow directory next to an existing .agentsflower is the remnant of an
+    # interrupted migration (docs/ already moved over), not a second installation -
+    # resume the merge so the re-run converges instead of orphaning its items. With
+    # docs/ in both layouts the run was already refused above as ambiguous.
+    migrating = (update and legacy_flow.is_dir()
+                 and (legacy or canonical_flow.exists()))
     source_flow = legacy_flow if migrating else canonical_flow
-    installed = (source_flow / "docs" / "ai-handoff-protocol.md").exists()
+    installed = canonical or legacy
     if installed and not update:
         raise SystemExit(f"STOP: {source_flow} already holds AgentsFlower; run again with --update")
     if update and not installed:
@@ -478,11 +482,18 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
     files = owned_files()
     if update:
         changed = []
+        # resuming an interrupted merge (.agentflow already lost docs/): its git status
+        # is the previous run's own churn, so the check looks at the canonical side and
+        # ignores what the migration itself produced there - moved-in files are
+        # untracked, and merge-protected winners may have replaced tracked files.
+        resuming = migrating and not legacy
+        check_flow = canonical_flow if resuming else source_flow
         for rel, _ in files:
-            p = f"{source_flow.name}/{rel}"
-            if (source_flow / rel).exists():
+            p = f"{check_flow.name}/{rel}"
+            if (check_flow / rel).exists():
                 _, st = git(target, "status", "--porcelain", "--", p)
-                if st:
+                if st and not (resuming and (st.startswith("??")
+                                             or rel.split("/", 1)[0] in MERGE_PROTECTED)):
                     changed.append(p)
         if changed:
             raise SystemExit("STOP: template-owned files have uncommitted changes; commit or move them to Project "
