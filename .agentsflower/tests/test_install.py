@@ -480,16 +480,28 @@ class InstallTests(unittest.TestCase):
         self.assertTrue((plain / "app.py").exists())
 
     def test_git_init_dry_run_creates_nothing(self):
-        plain = Path(self.tmp.name) / "dry"
+        """T-369 G-01: the scratch target cannot see an enclosing repository. It is
+        created under the resolved temp root - the same path form the setUp
+        GIT_CEILING_DIRECTORIES pins and git's cwd reports - and ambient GIT_*
+        pointers are scrubbed, since a leaked GIT_DIR/GIT_WORK_TREE bypasses
+        the ceiling and names a HEAD directly."""
+        plain = Path(self.tmp.name).resolve() / "dry"
         plain.mkdir()
-        with contextlib.redirect_stdout(io.StringIO()):
-            plan = install.install(plain, False, True, git_init=True)
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith("GIT_") or k == "GIT_CEILING_DIRECTORIES"}
+        with patch.dict(os.environ, env, clear=True):
+            with contextlib.redirect_stdout(io.StringIO()):
+                plan = install.install(plain, False, True, git_init=True)
         self.assertTrue(any("git init" in a for a in plan.actions), plan.actions)
         self.assertTrue(any("git commit" in a for a in plan.actions), plan.actions)
         self.assertFalse((plain / ".git").exists())
         self.assertFalse((plain / ".agentsflower").exists())
 
     def test_git_init_does_not_reinitialize_an_existing_repo(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            dry = install.install(self.repo, False, True, git_init=True)
+        self.assertFalse(any("git init" in a for a in dry.actions), dry.actions)
+        self.assertFalse(any("git commit" in a for a in dry.actions), dry.actions)
         plan = self.run_install()
         self.assertFalse(any("git init" in a for a in plan.actions), plan.actions)
         self.assertFalse(any("git commit" in a for a in plan.actions), plan.actions)
