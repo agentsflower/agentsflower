@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -262,6 +263,118 @@ class SnapshotTests(unittest.TestCase):
             before_restore = next(vers.glob("v*-before-restore"))
             self.assertEqual((before_restore / "common.css").read_text(encoding="utf-8"),
                              "/* common.css */")
+
+    def test_corrupt_snapshot_is_refused_before_any_live_change(self):
+        """T-270: a version holding no restorable sources or a truncated asset is
+        refused before a single live file is replaced or a backup is saved."""
+        with tempfile.TemporaryDirectory() as td:
+            src, out, vers = self.fixture(Path(td))
+            live_src = {f: (src / f).read_text(encoding="utf-8") for f in snapshot.SOURCES}
+            live_out = {f: (out / f).read_text(encoding="utf-8") for f in snapshot.PAGES}
+            empty = vers / "v1-empty"
+            empty.mkdir(parents=True)
+            (empty / "NOTE.txt").write_text("broken copy", encoding="utf-8")
+            trunc = vers / "v2-truncated"
+            trunc.mkdir()
+            for f in snapshot.SOURCES:
+                (trunc / f).write_text(f"/* old {f} */", encoding="utf-8")
+            (trunc / "common.css").write_text("", encoding="utf-8")  # truncated to zero bytes
+            for name in ("v1", "v2"):
+                with patch.object(snapshot, "HERE", src), patch.object(snapshot, "OUT", out), \
+                     patch.object(snapshot, "VERS", vers), contextlib.redirect_stdout(io.StringIO()), \
+                     self.assertRaises(SystemExit) as cm:
+                    snapshot.restore(name)
+                self.assertTrue(cm.exception.code)
+            for f, text in live_src.items():
+                self.assertEqual((src / f).read_text(encoding="utf-8"), text, f)
+            for f, text in live_out.items():
+                self.assertEqual((out / f).read_text(encoding="utf-8"), text, f)
+            self.assertFalse(list(vers.glob("v*-before-restore")))
+            self.assertFalse(list(src.glob(".restore-*")))
+
+    def test_snapshot_read_error_in_staging_never_touches_live(self):
+        """T-270: a snapshot file that stops copying mid-staging fails before the
+        first live write - the dashboard keeps the complete old state."""
+        with tempfile.TemporaryDirectory() as td:
+            src, out, vers = self.fixture(Path(td))
+            old = vers / "v1-old"
+            old.mkdir(parents=True)
+            for f in snapshot.SOURCES:
+                (old / f).write_text(f"/* old {f} */", encoding="utf-8")
+            live_src = {f: (src / f).read_text(encoding="utf-8") for f in snapshot.SOURCES}
+            live_out = {f: (out / f).read_text(encoding="utf-8") for f in snapshot.PAGES}
+            real_copy = shutil.copy2
+
+            def flaky(s, d, *a, **kw):
+                if Path(s).parent == old:
+                    raise OSError("injected read error")
+                return real_copy(s, d, *a, **kw)
+
+            with patch.object(snapshot, "HERE", src), patch.object(snapshot, "OUT", out), \
+                 patch.object(snapshot, "VERS", vers), contextlib.redirect_stdout(io.StringIO()), \
+                 patch.object(snapshot.shutil, "copy2", flaky), self.assertRaises(OSError):
+                snapshot.restore("v1")
+            for f, text in live_src.items():
+                self.assertEqual((src / f).read_text(encoding="utf-8"), text, f)
+            for f, text in live_out.items():
+                self.assertEqual((out / f).read_text(encoding="utf-8"), text, f)
+            self.assertFalse(list(src.glob(".restore-*")))
+
+    def test_write_error_mid_apply_rolls_back_to_complete_old_state(self):
+        """T-270: a write error on the third replaced file leaves every live
+        source and built page at its previous content - never half old half new."""
+        with tempfile.TemporaryDirectory() as td:
+            src, out, vers = self.fixture(Path(td))
+            old = vers / "v1-old"
+            old.mkdir(parents=True)
+            for f in snapshot.SOURCES:
+                (old / f).write_text(f"/* old {f} */", encoding="utf-8")
+            live_src = {f: (src / f).read_text(encoding="utf-8") for f in snapshot.SOURCES}
+            live_out = {f: (out / f).read_text(encoding="utf-8") for f in snapshot.PAGES}
+            real_copy = shutil.copy2
+            applied = []
+
+            def flaky(s, d, *a, **kw):
+                if Path(d).parent == src:  # only writes into the live dashboard count
+                    applied.append(d)
+                    if len(applied) == 3:
+                        raise OSError("injected write error")
+                return real_copy(s, d, *a, **kw)
+
+            with patch.object(snapshot, "HERE", src), patch.object(snapshot, "OUT", out), \
+                 patch.object(snapshot, "VERS", vers), contextlib.redirect_stdout(io.StringIO()), \
+                 patch.object(snapshot.shutil, "copy2", flaky), self.assertRaises(OSError):
+                snapshot.restore("v1")
+            self.assertEqual(len(applied), 3)  # the failure really struck mid-apply
+            for f, text in live_src.items():
+                self.assertEqual((src / f).read_text(encoding="utf-8"), text, f)
+            for f, text in live_out.items():
+                self.assertEqual((out / f).read_text(encoding="utf-8"), text, f)
+            self.assertFalse(list(src.glob(".restore-*")))
+
+    def test_build_error_after_apply_rolls_back_to_complete_old_state(self):
+        """T-270: build.py failing after the sources were swapped puts the old
+        sources and the old built pages back, so no mixed version stays live."""
+        with tempfile.TemporaryDirectory() as td:
+            src, out, vers = self.fixture(Path(td))
+            old = vers / "v1-old"
+            old.mkdir(parents=True)
+            for f in snapshot.SOURCES:
+                (old / f).write_text("# stub build\n" if f == "build.py"
+                                     else f"/* old {f} */", encoding="utf-8")
+            live_src = {f: (src / f).read_text(encoding="utf-8") for f in snapshot.SOURCES}
+            live_out = {f: (out / f).read_text(encoding="utf-8") for f in snapshot.PAGES}
+            boom = subprocess.CalledProcessError(1, "build.py")
+            with patch.object(snapshot, "HERE", src), patch.object(snapshot, "OUT", out), \
+                 patch.object(snapshot, "VERS", vers), contextlib.redirect_stdout(io.StringIO()), \
+                 patch.object(snapshot.subprocess, "run", side_effect=boom), \
+                 self.assertRaises(subprocess.CalledProcessError):
+                snapshot.restore("v1")
+            for f, text in live_src.items():
+                self.assertEqual((src / f).read_text(encoding="utf-8"), text, f)
+            for f, text in live_out.items():
+                self.assertEqual((out / f).read_text(encoding="utf-8"), text, f)
+            self.assertFalse(list(src.glob(".restore-*")))
 
     def test_usage_lines_point_at_agentsflower(self):
         """D-06: no stale pre-rename .agentflow/ path survives in the usage doc."""
