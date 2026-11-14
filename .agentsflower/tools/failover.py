@@ -24,7 +24,6 @@ except ImportError:
     FLOW_ROOT = TOOLS_DIR.parent
     REPO_ROOT = FLOW_ROOT.parent
 
-import limit_detection
 import local_adapter
 import machine_capacity
 import quota_groups

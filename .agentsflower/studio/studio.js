@@ -847,11 +847,6 @@ document.addEventListener('DOMContentLoaded', () => {
     renderCriteriaList();
   }
 
-  function syncCriteriaFromDOM() {
-    const inputs = criteriaListBuilder.querySelectorAll('.criteria-input');
-    state.criteria = Array.from(inputs).map(inp => inp.value);
-  }
-
   function renderCriteriaList() {
     if (!criteriaListBuilder) return;
     criteriaListBuilder.innerHTML = '';
@@ -1875,11 +1870,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const entries = (res && res.ok && res.entries) ? res.entries : null;
     state.treeCache[key] = entries;
     return entries;
-  }
-
-  function invalidateTreeCache(projPath) {
-    const prefix = `${projPath}::`;
-    Object.keys(state.treeCache).forEach(k => { if (k.startsWith(prefix)) delete state.treeCache[k]; });
   }
 
   async function loadDir(childrenEl, projPath, rel) {

@@ -11,9 +11,7 @@ import argparse
 import json
 import os
 import re
-import socket
 import sys
-import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -35,7 +33,6 @@ DEFAULT_RUNTIMES = [
         "name": "Ollama Local Runtime",
         "base_url": os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434"),
         "probe_path": "/api/tags",
-        "chat_path": "/api/chat",
         "type": "ollama",
     },
     {
@@ -43,7 +40,6 @@ DEFAULT_RUNTIMES = [
         "name": "LM Studio (OpenAI-compatible)",
         "base_url": os.environ.get("LMSTUDIO_HOST", "http://127.0.0.1:1234"),
         "probe_path": "/v1/models",
-        "chat_path": "/v1/chat/completions",
         "type": "openai",
     },
     {
@@ -51,7 +47,6 @@ DEFAULT_RUNTIMES = [
         "name": "LocalAI / vLLM Server",
         "base_url": os.environ.get("LOCALAI_HOST", "http://127.0.0.1:8000"),
         "probe_path": "/v1/models",
-        "chat_path": "/v1/chat/completions",
         "type": "openai",
     },
 ]
@@ -70,16 +65,6 @@ MODEL_PREFERENCES = [
     r"mistral-nemo",
     r"phi-?4",
 ]
-
-
-def check_port(host: str, port: int, timeout: float = 0.5) -> bool:
-    """Quick socket check before issuing HTTP request."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.settimeout(timeout)
-            return s.connect_ex((host, port)) == 0
-    except Exception:
-        return False
 
 
 def _safe_get_json(url: str, timeout: float = 1.0) -> dict | None:
@@ -265,7 +250,9 @@ def main(argv=None) -> int:
 
     if args.command == "probe" or not args.command:
         runtimes = probe_all_runtimes()
-        best = select_best_coding_model()
+        models = [dict(m, runtime_id=r["id"], base_url=r["base_url"], runtime_type=r["type"])
+                  for r in runtimes if r["online"] for m in r["models"]]
+        best = select_best_coding_model(models)
         if getattr(args, "json", False):
             print(json.dumps({"runtimes": runtimes, "best_model": best}, indent=2))
             return 0

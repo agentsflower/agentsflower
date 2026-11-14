@@ -2,6 +2,7 @@ import io
 import json
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -100,6 +101,26 @@ class TestLocalAdapter(unittest.TestCase):
         self.assertTrue(res["online"])
         self.assertEqual(len(res["models"]), 1)
         self.assertEqual(res["models"][0]["id"], "qwen2.5-coder-32b-instruct")
+
+    def test_probe_command_probes_runtimes_once(self):
+        # the probe command must reuse the one runtime scan for best-model
+        # selection - not probe the same endpoints a second time
+        runtimes = [{
+            "id": "ollama",
+            "name": "Ollama Local Runtime",
+            "base_url": "http://127.0.0.1:11434",
+            "type": "ollama",
+            "online": True,
+            "models": [{"id": "deepseek-r1:8b", "name": "deepseek-r1:8b"}],
+            "error": None,
+        }]
+        out = io.StringIO()
+        with patch.object(local_adapter, "probe_all_runtimes", return_value=runtimes) as probe_mock:
+            with redirect_stdout(out):
+                self.assertEqual(local_adapter.main(["probe", "--json"]), 0)
+        self.assertEqual(probe_mock.call_count, 1)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["best_model"]["id"], "deepseek-r1:8b")
 
 
 def _chat_model_info(runtime_type: str) -> dict:
