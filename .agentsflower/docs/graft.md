@@ -33,7 +33,7 @@ agentsflower graft raw check
 
 ## MCP Tools
 
-The AgentsFlower MCP server (`agentsflower mcp --enable-graft-tools` or `AGENTFLOW_GRAFT=1`) exposes:
+The AgentsFlower MCP server (`agentsflower mcp --enable-graft-tools`) exposes:
 
 1. `graft_query(question, path_scope?)`: Query the codebase knowledge graph for relevant files and line spans.
 2. `graft_impact(symbol_or_path)`: Compute blast-radius impact for a symbol or file.
