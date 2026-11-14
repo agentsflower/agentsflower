@@ -94,6 +94,18 @@ class InstallTests(unittest.TestCase):
 
         return flaky_rename
 
+    def rmdir_failing_on(self, target):
+        """A Path.rmdir replacement that raises on one matching call - the pinned
+        interruption-injection mechanism for migration retry tests."""
+        real_rmdir = Path.rmdir
+
+        def flaky_rmdir(path, *args, **kwargs):
+            if path == target:
+                raise OSError(5, "simulated interruption")
+            return real_rmdir(path, *args, **kwargs)
+
+        return flaky_rmdir
+
     def test_install_keeps_project_files_and_adds_blocks(self):
         plan = self.run_install()
         self.assertTrue(plan.actions)
@@ -574,6 +586,91 @@ class InstallTests(unittest.TestCase):
                          "the parked canonical loser lands in the leftover, preserved")
         self.assertFalse(any((self.repo / ".agentsflower").rglob("*.loser*")),
                          "no parking-marker file survives into the canonical tree")
+
+    def test_interrupted_leftover_rmdir_empty_dir_aborts_and_recovers(self):
+        """T-342 M-05: an injected rmdir failure on an .agentflow the merge just
+        emptied aborts the run instead of manufacturing an empty leftover; the
+        re-run removes the remnant and converges to the uninterrupted tree."""
+        self.make_legacy_install()
+        (self.repo / ".agentsflower" / "state").mkdir(parents=True)
+        ref = self.make_repo("reference")
+        self.make_legacy_install(ref)
+        (ref / ".agentsflower" / "state").mkdir(parents=True)
+        with patch.object(Path, "rmdir",
+                          self.rmdir_failing_on(self.repo / ".agentflow")):
+            with self.assertRaises(OSError):
+                self.run_install(update=True)
+        self.assertTrue((self.repo / ".agentflow").is_dir())
+        self.assertFalse(any((self.repo / ".agentflow").iterdir()),
+                         "the merge emptied .agentflow - nothing left to preserve")
+        self.assertFalse(any(self.repo.glob(".agentflow-migrated-leftover*")),
+                         "an emptied .agentflow is not kept as a leftover")
+        self.run_install(update=True)
+        self.run_install(update=True, repo=ref)
+        self.assertEqual(self.tree_snapshot(self.repo), self.tree_snapshot(ref),
+                         "the retried run converges to the uninterrupted tree")
+
+    def test_interrupted_leftover_rmdir_nonempty_keeps_leftover(self):
+        """T-342 M-05: an injected rmdir failure on a .agentflow still holding
+        unmigrated losers takes the same leftover path a natural non-empty rmdir
+        takes - the run completes, the remnant is kept, re-runs stay put."""
+        self.make_legacy_install()
+        self.make_partial_canonical()
+        ref = self.make_repo("reference")
+        self.make_legacy_install(ref)
+        self.make_partial_canonical(ref)
+        with patch.object(Path, "rmdir",
+                          self.rmdir_failing_on(self.repo / ".agentflow")):
+            self.run_install(update=True)  # caught: the leftover path handles it
+        self.assertFalse((self.repo / ".agentflow").exists())
+        self.assertTrue((self.repo / ".agentflow-migrated-leftover" / "state" / "tasks.md").is_file())
+        sh(self.repo, "git", "add", "-A")
+        sh(self.repo, "git", "commit", "-qm", "migration result")
+        self.run_install(update=True)  # a committed re-run is a no-op - the leftover stays put
+        self.run_install(update=True, repo=ref)
+        self.assertEqual(self.tree_snapshot(self.repo), self.tree_snapshot(ref),
+                         "the retried run converges to the uninterrupted tree")
+        self.assertEqual([p.name for p in self.repo.glob(".agentflow-migrated-leftover*")],
+                         [".agentflow-migrated-leftover"],
+                         "successive re-runs create no duplicate leftover dirs")
+
+    def test_interrupted_leftover_rename_retry_converges(self):
+        """T-342 M-05/M-04: an injected failure on the .agentflow ->
+        .agentflow-migrated-leftover rename leaves the remnant in place with its
+        parked losers; the re-run re-merges idempotently and renames it once -
+        one leftover holding the losers, no duplicate on further re-runs."""
+        self.make_legacy_install()
+        self.make_partial_canonical()
+        ref = self.make_repo("reference")
+        self.make_legacy_install(ref)
+        self.make_partial_canonical(ref)
+        with patch.object(Path, "rename",
+                          self.rename_failing_on(self.repo / ".agentflow",
+                                                 self.repo / ".agentflow-migrated-leftover")):
+            with self.assertRaises(OSError):
+                self.run_install(update=True)
+            with self.assertRaises(OSError):
+                self.run_install(update=True)  # a second interrupted run keeps the remnant
+        self.assertEqual((self.repo / ".agentflow" / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"],
+                         "the canonical loser keeps its legacy slot across interrupted re-runs")
+        self.assertEqual((self.repo / ".agentsflower" / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"] + REAL_LEDGER_ROW,
+                         "the richer legacy ledger already won and stays")
+        self.assertFalse(any(self.repo.glob(".agentflow-migrated-leftover*")))
+        self.run_install(update=True)  # no injection: the re-run finishes the leftover rename
+        sh(self.repo, "git", "add", "-A")
+        sh(self.repo, "git", "commit", "-qm", "migration result")
+        self.run_install(update=True)  # a committed re-run is a no-op - no second leftover
+        self.run_install(update=True, repo=ref)
+        self.assertEqual(self.tree_snapshot(self.repo), self.tree_snapshot(ref),
+                         "the retried run converges to the uninterrupted tree")
+        self.assertEqual([p.name for p in self.repo.glob(".agentflow-migrated-leftover*")],
+                         [".agentflow-migrated-leftover"],
+                         "successive re-runs create no duplicate leftover dirs")
+        self.assertEqual((self.repo / ".agentflow-migrated-leftover" / "state" / "tasks.md").read_text(encoding="utf-8"),
+                         install.STUBS["state/tasks.md"],
+                         "the losing stub lands in the leftover, preserved")
 
     def test_mcp_cursor_path_and_dry_run(self):
         self.assertEqual(self.plan_mcp(client="cursor", dry=True).actions, ["merge AgentsFlower MCP server into cursor config: " + str(self.repo / ".cursor" / "mcp.json")])

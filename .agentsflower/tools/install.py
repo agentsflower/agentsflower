@@ -539,6 +539,9 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
                     try:
                         legacy_flow.rmdir()
                     except OSError:
+                        if not any(legacy_flow.iterdir()):
+                            raise  # emptied by the merge: nothing to keep as a leftover -
+                                   # let the removal failure abort, a re-run removes it cleanly
                         leftover = target / ".agentflow-migrated-leftover"
                         n = 0
                         while leftover.exists():
