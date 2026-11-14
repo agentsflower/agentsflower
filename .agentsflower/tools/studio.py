@@ -3761,6 +3761,75 @@ def _parse_chat_output(tool: str, raw_out: str, prompt: str = "") -> tuple[str, 
     return reply, usage
 
 
+def _chat_event_error(ev) -> str:
+    """Failure description carried by one parsed CLI JSON event, or "" for a healthy event."""
+    if not isinstance(ev, dict):
+        return ""
+    detail = ""
+    err = ev.get("error")
+    if isinstance(err, dict):
+        detail = str(err.get("message") or err.get("msg") or "")
+        if not detail and err:
+            detail = json.dumps(err, ensure_ascii=False)
+    elif err not in (None, "", False):
+        detail = str(err)
+    ev_type = str(ev.get("type") or "").lower()
+    failed = (
+        bool(detail)
+        or ev_type == "error"
+        or (ev_type == "result" and str(ev.get("subtype") or "").lower().startswith("error"))
+        or ev.get("ok") is False
+        or ev.get("success") is False
+        or ev.get("is_error") is True
+        or str(ev.get("status") or "").lower() in ("error", "failed", "failure")
+    )
+    if not failed:
+        return ""
+    if not detail:
+        for key in ("message", "result", "text", "delta", "content"):
+            val = ev.get(key)
+            if isinstance(val, str) and val.strip():
+                detail = val.strip()
+                break
+    return detail or "CLI reported an error"
+
+
+def _chat_payload_error(tool: str, raw_out: str) -> str:
+    """Defined failure for an exit-0 CLI payload: JSON error field, empty or malformed output."""
+    text = (raw_out or "").strip()
+    if not text:
+        return f"{tool} returned no output"
+    if tool != "agy" and not text.startswith("{"):
+        return ""
+    events: list[dict] = []
+    malformed = False
+    if text.startswith("{"):
+        try:
+            ev = json.loads(text)
+            if isinstance(ev, dict):
+                events.append(ev)
+        except ValueError:
+            malformed = True
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not (s.startswith("{") and s.endswith("}")):
+            continue
+        try:
+            ev = json.loads(s)
+        except ValueError:
+            malformed = malformed or text.startswith("{")
+            continue
+        if isinstance(ev, dict):
+            events.append(ev)
+    if malformed and not events:
+        return f"{tool} returned malformed JSON output"
+    for ev in events:
+        detail = _chat_event_error(ev)
+        if detail:
+            return detail
+    return ""
+
+
 def execute_chat_query(target_root: Path, body: dict) -> tuple[int, dict]:
     """Validate and execute a live chat query against the requested CLI or local runtime."""
     raw_tool = str(body.get("tool") or body.get("platform") or "").strip().lower()
@@ -3868,6 +3937,15 @@ def execute_chat_query(target_root: Path, body: dict) -> tuple[int, dict]:
         return 502, {
             "ok": False,
             "error": err_msg,
+            "tool": tool,
+            "model": raw_model or tool,
+        }
+
+    payload_err = _chat_payload_error(tool, out)
+    if payload_err:
+        return 502, {
+            "ok": False,
+            "error": payload_err.splitlines()[0][:240],
             "tool": tool,
             "model": raw_model or tool,
         }
