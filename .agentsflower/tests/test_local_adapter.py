@@ -10,6 +10,8 @@ sys.path.insert(0, str(TOOLS_DIR))
 
 import local_adapter
 import failover
+import route
+import test_failover
 
 
 class TestLocalAdapter(unittest.TestCase):
@@ -196,25 +198,46 @@ class TestChatCompletionValidation(unittest.TestCase):
         self.assertFalse(res["ok"])
 
 
-class TestFailoverProtocol(unittest.TestCase):
-    def test_failover_tier_1_to_tier_2(self):
-        candidate = failover.resolve_failover_candidate("devin", "swe-2-high", "token_limit")
-        self.assertEqual(candidate["tier"], 2)
-        self.assertEqual(candidate["tool"], "codex")
-        self.assertEqual(candidate["type"], "cloud")
+class TestFailoverProtocol(test_failover._IsolatedEnv, unittest.TestCase):
+    """resolve_failover_candidate answers with the shared selection result
+    (route.shared_failover_candidates) under the real catalog: the first usable
+    candidate in shared order serves, the failed <tool, model> pair is skipped,
+    and a locally-unsupported backend (no executable) is never offered."""
 
-    @patch("local_adapter.select_best_coding_model")
-    def test_failover_tier_2_to_tier_3_local(self, mock_best):
-        mock_best.return_value = {
-            "id": "deepseek-r1:32b",
-            "runtime_id": "ollama",
-            "runtime_type": "ollama",
-        }
+    def _first_usable(self, failed_tool, failed_model):
+        shared = route.shared_failover_candidates(route._config())
+        return next(
+            (c for c in shared["candidates"]
+             if c["usable_locally"]
+             and not (c["tool"] == failed_tool and c["model"] == failed_model)),
+            None)
+
+    def test_resolve_returns_first_usable_shared_candidate(self):
+        # the static table offered codex for a devin failure; the shared source
+        # skips the failed <devin, swe-2-high> pair and never offers codex, which
+        # the real catalog rules out (no executable / availability window passed)
+        expected = self._first_usable("devin", "swe-2-high")
+        self.assertIsNotNone(expected, "fixture must leave one usable shared candidate")
+        candidate = failover.resolve_failover_candidate("devin", "swe-2-high", "token_limit")
+        self.assertEqual(candidate["type"], "cloud")
+        self.assertEqual(
+            (candidate["tool"], candidate["model"], candidate["tier"]),
+            (expected["tool"], expected["model"], expected["resolved_tier"]))
+        self.assertNotEqual(candidate["tool"], "codex")
+
+    def test_resolve_skips_failed_pair_for_next_shared_candidate(self):
+        # <codex, gpt-6.1-sol> failed: it is skipped - in the real catalog codex
+        # is statically excluded anyway - and the shared order's first usable
+        # candidate serves instead of the old static-table local jump
+        expected = self._first_usable("codex", "gpt-6.1-sol")
+        self.assertIsNotNone(expected, "fixture must leave one usable shared candidate")
         candidate = failover.resolve_failover_candidate("codex", "gpt-6.1-sol", "rate_limit")
-        self.assertEqual(candidate["tier"], 3)
-        self.assertEqual(candidate["tool"], "local")
-        self.assertEqual(candidate["model"], "deepseek-r1:32b")
-        self.assertEqual(candidate["type"], "local_zero_cost")
+        self.assertEqual(candidate["type"], "cloud")
+        self.assertEqual(
+            (candidate["tool"], candidate["model"], candidate["tier"]),
+            (expected["tool"], expected["model"], expected["resolved_tier"]))
+        self.assertNotEqual(
+            (candidate["tool"], candidate["model"]), ("codex", "gpt-6.1-sol"))
 
     def test_transfer_session_context_preserves_and_annotates(self):
         original = [

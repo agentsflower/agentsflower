@@ -28,7 +28,12 @@ import limit_detection
 import local_adapter
 import machine_capacity
 import quota_groups
+import route
 
+# Compatibility shim for get_failover_status()/the `status` display only - NOT a
+# selection source: resolve_failover_candidate draws candidates from
+# route.shared_failover_candidates (T-354), the one source failover shares with
+# routing, so locally-unsupported and held options are ruled out there.
 FAILOVER_TIERS = [
     {
         "tier": 1,
@@ -152,45 +157,46 @@ def resolve_failover_candidate(
     failed_tool: str,
     failed_model: str = "",
     failure_reason: str = "token_exhaustion",
+    cfg: dict = None,
+    role: str = "developer",
 ) -> dict:
-    """Determine the next best fallback tool and model given a failure."""
-    # Find which tier the failed tool belongs to
-    current_tier_num = 1
-    found = False
-    for t in FAILOVER_TIERS:
-        for c in t["candidates"]:
-            if c["tool"] == failed_tool and (not failed_model or c["model"] == failed_model):
-                current_tier_num = t["tier"]
-                found = True
-                break
-        if found:
-            break
+    """Determine the next best fallback tool and model given a failure.
 
-    # Look for candidates in subsequent tiers
-    for t in FAILOVER_TIERS:
-        if t["tier"] > current_tier_num:
-            if t["type"] == "local_zero_cost":
-                best_local = local_adapter.select_best_coding_model()
-                if best_local:
-                    return {
-                        "tool": "local",
-                        "model": best_local["id"],
-                        "tier": t["tier"],
-                        "runtime": best_local.get("runtime_id", "ollama"),
-                        "type": "local_zero_cost",
-                        "reason": f"Failover from {failed_tool} due to {failure_reason}",
-                    }
-            else:
-                c = t["candidates"][0]
-                return {
-                    "tool": c["tool"],
-                    "model": c["model"],
-                    "tier": t["tier"],
-                    "type": t["type"],
-                    "reason": f"Failover from {failed_tool} due to {failure_reason}",
-                }
+    Candidates come from route.shared_failover_candidates - the single
+    candidate-selection result failover shares with routing - so a
+    locally-unsupported backend (state 'missing') or a held quota group
+    (state 'held') is never returned, and a failed <tool, model> pair is
+    never re-offered. When nothing usable remains, local zero-cost is the
+    emergency fallback and the 'wait' result reports each candidate's
+    state/reason exactly as routing computes it. 'tier' in a cloud result
+    is the resolved effort tier; local keeps the historic numeric 3."""
+    if cfg is None:
+        try:
+            cfg = route._config()
+        except route.NoDecision:
+            cfg = {}
+    try:
+        shared = route.shared_failover_candidates(cfg, role=role)
+    except Exception as e:
+        shared = {"required": {}, "candidates": [], "excluded": {}, "error": str(e)}
 
-    # If all cloud tiers exhausted, try local regardless of tier
+    def _is_failed(c):
+        return c["tool"] == failed_tool and (not failed_model or c["model"] == failed_model)
+
+    for c in shared["candidates"]:
+        if _is_failed(c) or not c["usable_locally"]:
+            continue
+        return {
+            "tool": c["tool"],
+            "model": c["model"],
+            "tier": c["resolved_tier"],
+            "option": c["option"],
+            "effort": c["effort"],
+            "type": "cloud",
+            "reason": f"Failover from {failed_tool} due to {failure_reason}",
+        }
+
+    # If all cloud candidates are failed, held or missing, try local
     best_local = local_adapter.select_best_coding_model()
     if best_local:
         return {
@@ -208,6 +214,11 @@ def resolve_failover_candidate(
         "tier": 0,
         "type": "blocked",
         "reason": "All cloud quotas exhausted and no local model runtime online",
+        "candidates": [{**{k: c.get(k) for k in
+                           ("option", "tool", "model", "state", "reason", "held_until")},
+                        **({"failed": True} if _is_failed(c) else {})}
+                       for c in shared["candidates"]],
+        "excluded": shared.get("excluded", {}),
     }
 
 
