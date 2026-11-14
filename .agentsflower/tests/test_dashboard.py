@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +23,9 @@ snap_spec = importlib.util.spec_from_file_location("workflow_dashboard_snapshot"
                                                    FLOW / "dashboard" / "snapshot.py")
 snapshot = importlib.util.module_from_spec(snap_spec)
 snap_spec.loader.exec_module(snapshot)
+
+sys.path.insert(0, str(FLOW / "tools"))
+import run_task  # noqa: E402
 
 DEV = """# T-001: Change something
 Role: developer
@@ -674,6 +678,24 @@ class RuntimeAllowlistTests(unittest.TestCase):
                        "quotaGroup", "argv", "env", "baseline"):
             self.assertNotIn(banned, att)
         self.assertEqual(att["logRef"], "T-1.1.log")  # outside root -> basename only
+
+    def test_a_reconciled_dead_attempt_exports_a_final_state(self):
+        """T-274: the dashboard layer exports the same record every observer reconciled -
+        a dead worker's attempt is 'error'/'dead', never 'running' (the launcher owns the
+        record; the export is read-only and mirrors it)."""
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        start = run_task.pid_start(p.pid)
+        p.wait()  # worker vanished without a final state
+        (self.rt / "T-1.json").write_text(json.dumps({"taskId": "T-1", "attempts": [{
+            "n": 1, "tool": "devin", "status": "running", "pid": p.pid,
+            "pidStart": start, "startedAt": "2026-10-20T00:00:00Z"}]}), encoding="utf-8")
+        with patch.object(run_task, "RT_DIR", self.rt):
+            self.assertTrue(run_task.reconcile_dead_attempt("T-1"))
+        tasks = {"T-1": fake_task("T-1", "1")}
+        self.attach(tasks)
+        att = tasks["T-1"]["attempts"][0]
+        self.assertEqual(att["status"], "error")
+        self.assertEqual(att["stopReason"], "dead")
 
     def test_routing_allowlist_and_degradation(self):
         (self.rt / "T-1.route.json").write_text(json.dumps([

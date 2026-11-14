@@ -402,6 +402,24 @@ def testers_of(dev_id, rows):
     return out
 
 
+def reconcile_dead(rows=None):
+    """Close every recorded-running attempt whose worker is confirmed gone - the runtime record
+    the dashboard export, the ledger claim and --status all read then agrees the attempt is
+    'dead', never 'running'. Identity-unconfirmed pids and pid-less records stay locked for
+    the Orchestrator, untouched. Returns [(task, detail)] reconciled."""
+    rows = rows if rows is not None else gate.ledger_rows()
+    out = []
+    for tid in sorted(rows):
+        try:
+            att = gate.last_attempt(tid)
+        except gate.TaskError:
+            continue
+        if run_task.attempt_dead(att) and run_task.reconcile_dead_attempt(tid):
+            out.append((tid, "the worker process is gone without a final state: "
+                             "closed the dead attempt (Recovery applies)"))
+    return out
+
+
 def decide(rows, at=None):
     """[(task, action, detail)], action: accept | launch | wait | need. Reads files, changes nothing."""
     out = []
@@ -629,6 +647,8 @@ def run(dry=False, even_if_live=False, accept=do_accept, launch=do_launch):
                 shadow = {"mode": "shadow", "error": f"{type(error).__name__}: {error}"}
         acted, failed, busy = [], [], []
         if not report_only:
+            for tid, detail in reconcile_dead(rows):
+                acted.append({"task": tid, "action": "reconcile", "detail": detail})
             for _ in range(len(rows) + 1):  # accept until nothing changes: a tester accepted can unlock its developer
                 todo = [(t, d) for t, a, d in decide(rows) if a == "accept" and t not in {f["task"] for f in failed}]
                 if not todo:
