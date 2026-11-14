@@ -826,6 +826,77 @@ class RunTaskTests(unittest.TestCase):
             p.kill()
             p.wait()
 
+    def test_status_reconciles_a_confirmed_dead_attempt(self):
+        """T-274: a recorded-running attempt whose pid is gone is dead, never 'running' -
+        --status reports 'dead' AND closes the record, so the dashboard export, the
+        ledger claim and every later observer read the same final state."""
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        start = run_task.pid_start(p.pid)
+        p.wait()  # the worker vanished without writing a final state
+        rt = self.rt_file
+        rt.parent.mkdir(exist_ok=True)
+        att = {"n": 1, "tool": "devin", "manual": False, "status": "running",
+               "pid": p.pid, "pidStart": start, "taskId": "T-001",
+               "machineLease": "lease-t001"}
+        rt.write_text(json.dumps({"taskId": "T-001", "attempts": [att]}), encoding="utf-8")
+        self.tool("ledger.py", "set", "T-001", "--status", "in progress")
+        r = self.launch("--status")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("dead", r.stdout)
+        self.assertNotIn(" running ", r.stdout)
+        a = self.attempt()
+        self.assertEqual(a["status"], "error")
+        self.assertEqual(a["stopReason"], "dead")
+        self.assertIsNotNone(a["finishedAt"])
+        self.assertIn("recovery", a)
+        # a second --status stays 'dead': the reconciled record is stable
+        self.assertIn("dead", self.launch("--status").stdout)
+
+    def test_a_reused_pid_stays_running_locked_and_unreconciled(self):
+        """A live process of another identity on the recorded pid may be a reused pid:
+        never 'dead' and never reconciled - --status derives the block, the record
+        keeps 'running' and the task stays locked."""
+        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+        try:
+            start = run_task.pid_start(p.pid)
+            rt = self.rt_file
+            rt.parent.mkdir(exist_ok=True)
+            att = {"n": 1, "tool": "devin", "manual": False, "status": "running",
+                   "pid": p.pid, "pidStart": start + 10_000_000 if start is not None else None,
+                   "taskId": "T-001"}
+            rt.write_text(json.dumps({"taskId": "T-001", "attempts": [att]}), encoding="utf-8")
+            self.tool("ledger.py", "set", "T-001", "--status", "in progress")
+            r = self.launch("--status")
+            self.assertIn("blocked", r.stdout)
+            self.assertNotIn("dead", r.stdout)
+            self.assertEqual(self.attempt()["status"], "running",
+                             "an identity-unconfirmed pid is never reconciled away")
+            self.assertTrue(run_task.alive(p.pid), "no signal may reach the other process")
+        finally:
+            p.kill()
+            p.wait()
+
+    def test_a_genuinely_alive_worker_still_reports_running(self):
+        """The same record with a live pid and matching start identity stays 'running'
+        in both the --status view and the record."""
+        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+        try:
+            start = run_task.pid_start(p.pid)
+            if start is None:
+                self.skipTest("process start identity is not measurable on this platform")
+            rt = self.rt_file
+            rt.parent.mkdir(exist_ok=True)
+            att = {"n": 1, "tool": "devin", "manual": False, "status": "running",
+                   "pid": p.pid, "pidStart": start, "taskId": "T-001"}
+            rt.write_text(json.dumps({"taskId": "T-001", "attempts": [att]}), encoding="utf-8")
+            r = self.launch("--status")
+            self.assertIn("running", r.stdout)
+            self.assertNotIn("dead", r.stdout)
+            self.assertEqual(self.attempt()["status"], "running")
+        finally:
+            p.kill()
+            p.wait()
+
     def test_stop_with_a_confirmed_identity_kills_the_worker(self):
         """A verified identity still releases the lock: recorded pid + matching start is ours to kill."""
         p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])

@@ -988,6 +988,15 @@ def attempt_uncertain(a):
         and not attempt_alive(a) and alive(a["pid"])
 
 
+def attempt_dead(a):
+    """Confirmed gone: a recorded managed worker whose pid runs nothing - the recorded 'running'
+    is stale and an observer may reconcile it. Distinct from attempt_uncertain (a live pid of
+    unverified identity: locked) and from a pid-less record (mid-launch or a crashed launch:
+    the worker may exist unrecorded - also locked)."""
+    return bool(a) and a.get("status") == "running" and not a.get("manual") \
+        and bool(a.get("pid")) and not alive(a["pid"])
+
+
 def attempt_held(a):
     return bool(a) and a.get("status") == "running" and (a.get("manual") or not a.get("pid")
                                                        or attempt_alive(a) or attempt_uncertain(a))
@@ -1644,6 +1653,37 @@ def complete_attempt(tid, rt, state, hint=None):
         print(f"warning: {tid} attempt {a['n']} failed the end check: {'; '.join(bad)}", file=sys.stderr)
 
 
+def reconcile_dead_attempt(tid):
+    """Close a confirmed-dead recorded-running attempt wherever it is observed (the same
+    classification cmd_launch applies at the next launch): the worker is gone, so the record
+    stops claiming 'running' - status 'error', stopReason 'dead', the machine lease released
+    and a recovery checkpoint captured. Serialized with launches and external stops by
+    launch.lock; the record is re-read inside the lock so a stale decision can never close a
+    newer attempt. Manual attempts, live or identity-unconfirmed pids, and pid-less records
+    are left for --stop / the watchdog / the next launch. Returns True when it was closed."""
+    fd, lock = _launch_lock(wait=STOP_LOCK_WAIT)
+    try:
+        rt = read_rt(tid)
+        a = last_attempt(rt)
+        if not attempt_dead(a):
+            return False
+        a["status"] = "error"
+        a["note"] = "; ".join(x for x in [a.get("note"), "dead: process gone without a final state"] if x)
+        a["finishedAt"], a["stopReason"] = now(), "dead"
+        try:
+            capture_recovery(a, invoke_gate("task", tid), "dead")
+        except LaunchError as e:
+            a.setdefault("recovery", {"capturedAt": now(), "stopReason": "dead",
+                                      "error": f"task state unreadable: {e}"})
+        write_rt(tid, rt)
+        if a.get("machineLease"):
+            machine_capacity.release(a["machineLease"])
+        return True
+    finally:
+        os.close(fd)
+        lock.unlink(missing_ok=True)
+
+
 # --- subcommands ----------------------------------------------------------------------------------------------------
 def cmd_status():
     if RT_DIR.is_dir():
@@ -1659,7 +1699,11 @@ def cmd_status():
             if not a:
                 continue
             state = a.get("status")
-            if state == "running" and not a.get("manual") and not attempt_alive(a):
+            if attempt_dead(a):
+                if reconcile_dead_attempt(p.stem):  # the record agrees with the view it reports
+                    a = last_attempt(read_rt(p.stem))
+                state = "dead"
+            elif state == "running" and not a.get("manual") and not attempt_alive(a):
                 state = "blocked" if attempt_uncertain(a) else "dead"
             print(f"{rt.get('taskId') or p.stem}  {state:<8} attempt={a.get('n')}  tool={a.get('tool') or ''}  "
                   f"exit={a.get('exitCode') if a.get('exitCode') is not None else ''}  "

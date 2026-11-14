@@ -399,6 +399,42 @@ class TickTests(unittest.TestCase):
             p.kill()
             p.wait()
 
+    def test_reconcile_dead_closes_a_confirmed_dead_attempt_only(self):
+        """T-274: tick's reconcile closes a recorded-running attempt whose worker is gone -
+        the record the dashboard, the ledger claim and --status all read then agrees the
+        attempt is dead. A reused-pid (identity-unconfirmed) record is left locked, not
+        reconciled away."""
+        rt = Path(self.tmp.name) / ".runtime"
+        rt.mkdir()
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        start = run_task.pid_start(p.pid)
+        p.wait()  # worker vanished without a final state
+        dead = {"n": 1, "status": "running", "pid": p.pid, "pidStart": start,
+                "tool": "devin", "taskId": "T-1"}
+        (rt / "T-1.json").write_text(json.dumps({"taskId": "T-1", "attempts": [dead]}),
+                                     encoding="utf-8")
+        live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            reused = {"n": 1, "status": "running", "pid": live.pid,
+                      "pidStart": (start or 0) + 10_000_000, "tool": "devin", "taskId": "T-2"}
+            (rt / "T-2.json").write_text(json.dumps({"taskId": "T-2", "attempts": [reused]}),
+                                         encoding="utf-8")
+            rows = {"T-1": {"Status": "in progress"}, "T-2": {"Status": "in progress"}}
+            attempts = {"T-1": dead, "T-2": reused}
+            with patch.object(run_task, "RT_DIR", rt), \
+                    patch.object(tick.gate, "last_attempt", side_effect=lambda t: attempts[t]):
+                out = tick.reconcile_dead(rows)
+            self.assertEqual([t for t, _ in out], ["T-1"])
+            rec = json.loads((rt / "T-1.json").read_text(encoding="utf-8-sig"))["attempts"][0]
+            self.assertEqual(rec["status"], "error")
+            self.assertEqual(rec["stopReason"], "dead")
+            rec2 = json.loads((rt / "T-2.json").read_text(encoding="utf-8-sig"))["attempts"][0]
+            self.assertEqual(rec2["status"], "running",
+                             "a live pid of unconfirmed identity is never reconciled")
+        finally:
+            live.kill()
+            live.wait()
+
 
 class QuotaPolicyTests(TickTests):
     """B-02: the declared quota policy bounds launches only on a fresh reading; without one it reports
