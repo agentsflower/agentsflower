@@ -521,6 +521,107 @@ class DoneTests(Base):
         self.assertEqual(data["preExisting"], [])
 
 
+class CarrierRefTests(Base):
+    """F21a: 'Independent check: none - T-NNN' claims the branch lands content an earlier task already
+    verified. The reference must be done, every path the carrier changed must sit inside the
+    reference's own change set, and the carrier's content there must equal the verified artifact -
+    a carrier only carries, never edits. A 'none - <plain reason>' keeps the old rule."""
+
+    def ledger_done(self, root, tid, sha=""):
+        """Fixture surgery on the ledger row: the acceptance that marked the reference done is not this
+        test's subject."""
+        path = root / ".agentflow" / "state" / "tasks.md"
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if cells and cells[0] == tid:
+                cells[5], cells[7] = "done", sha or cells[7]
+                lines[i] = "| " + " | ".join(cells) + " |"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def carrier(self, ind, ref_done=True, ref_role="tester", verdict="pass", mutate=None):
+        """A verified artifact on an unmerged branch (T-001's worktree), a ledger `done` reference naming
+        it (T-002 tester Verifies, or T-001 developer Change), and a T-003 carrier task that merges the
+        artifact - optionally mutated afterwards, like a conflict resolution."""
+        root = self.base / "project"
+        new_repo(root)
+        flow = self.install_tools(root)
+        wt1 = self.base / "wt" / "project-t-001-probe"
+        (flow / "tasks" / "T-001-probe.md").write_text(task_text(worktree=str(wt1)), encoding="utf-8")
+        self.start_attempt(root, tid="T-001")
+        sha = self.commit_in(wt1, "src/probe.txt")
+        if ref_role == "tester":
+            ref = "T-002"
+            (flow / "tasks" / "T-002-review.md").write_text(
+                tester_text(sha) + f"Outcome: completed\nVerdict: {verdict}\nCriteria:\n"
+                "- R-01: pass - evidence: src/probe.txt\n- R-02: pass - evidence: src/probe.txt\n",
+                encoding="utf-8")
+        else:
+            ref = "T-001"
+            p = flow / "tasks" / "T-001-probe.md"
+            p.write_text(p.read_text(encoding="utf-8") + f"Outcome: completed\nChange: {sha}\n",
+                         encoding="utf-8")
+        self.tool(root, "ledger.py", "add", ref, "--title", "Ref", "--stage", "1",
+                  "--role", ref_role, "--tool", "codex", "--status", "ready")
+        if ref_done:
+            self.ledger_done(root, ref, sha)
+        wt3 = self.base / "wt" / "project-t-003-carry"
+        t3 = task_text(worktree=str(wt3)).replace("# T-001: Probe", "# T-003: Carry") \
+            .replace("t-001-probe", "t-003-carry").replace("none - end-to-end probe", ind)
+        (flow / "tasks" / "T-003-carry.md").write_text(t3, encoding="utf-8")
+        self.start_attempt(root, tid="T-003")
+        sh(wt3, "git", "merge", "--no-ff", sha, "-m", "carry the verified artifact")
+        if mutate:
+            mutate(wt3)
+            sh(wt3, "git", "add", "-A")
+            sh(wt3, "git", "commit", "-qm", "resolution")
+        sha3 = sh(wt3, "git", "rev-parse", "HEAD").stdout.strip()
+        self.finish(root, tid="T-003", result=self.dev_result(sha3))
+        return root
+
+    def test_equivalent_carrier_passes(self):
+        root = self.carrier("none - T-002 verified the carried content")
+        r = self.tool(root, "gate.py", "verify", "T-003")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_divergent_resolution_fails(self):
+        def edit(wt):
+            (wt / "src" / "probe.txt").write_text("compromise\n", encoding="utf-8")
+        root = self.carrier("none - T-002 verified the carried content", mutate=edit)
+        r = self.tool(root, "gate.py", "verify", "T-003", check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("merge resolution differs from the verified artifact", r.stdout)
+        self.assertIn("Independent check: tester", r.stdout)
+
+    def test_content_outside_the_verified_set_fails(self):
+        def extra(wt):
+            (wt / "src" / "other.txt").write_text("new\n", encoding="utf-8")
+        root = self.carrier("none - T-002 verified the carried content", mutate=extra)
+        r = self.tool(root, "gate.py", "verify", "T-003", check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("outside the verified change set", r.stdout)
+        self.assertIn("Independent check: tester", r.stdout)
+
+    def test_reference_not_done_fails(self):
+        root = self.carrier("none - T-002 verified the carried content", ref_done=False)
+        r = self.tool(root, "gate.py", "verify", "T-003", check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("T-002", r.stdout)
+        self.assertIn("not done", r.stdout)
+
+    def test_plain_reason_keeps_the_old_rule(self):
+        def edit(wt):
+            (wt / "src" / "probe.txt").write_text("compromise\n", encoding="utf-8")
+        root = self.carrier("none - mechanical carry, the full suite re-ran", mutate=edit)
+        r = self.tool(root, "gate.py", "verify", "T-003")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_developer_reference_uses_its_change_sha(self):
+        root = self.carrier("none - T-001 already landed the same change", ref_role="developer")
+        r = self.tool(root, "gate.py", "verify", "T-003")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
 class TesterReviewTests(Base):
     """E-01: a completed negative review stays representable; the Tester verdict is the worst criterion."""
 
