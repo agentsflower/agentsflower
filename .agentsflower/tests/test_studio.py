@@ -409,16 +409,10 @@ class TestStudioShell(StudioApiCase):
             self.assertNotIn(removed, html)
 
     # document.getElementById literal ids legitimately absent from served
-    # index.html: T-149-retired bindings kept as guarded hooks until the
-    # T-262 cleanup. Any other unresolved id is a binding pointed at a
-    # dead element.
-    RETIRED_LOOKUP_IDS = frozenset({
-        "activeProjectChip",
-        "btnChatNew",
-        "btnChatPlus",
-        "btnChatRefresh",
-        "btnQuickCreate",
-    })
+    # index.html. The five T-149-retired guarded hooks were removed by
+    # T-262, so the pin is empty: any unresolved id is a binding pointed
+    # at a dead element.
+    RETIRED_LOOKUP_IDS = frozenset()
 
     @staticmethod
     def _lookup_var(js, element_id):

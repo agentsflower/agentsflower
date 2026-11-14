@@ -67,7 +67,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // DOM Elements
   const appVersionEl = document.getElementById('appVersion');
   const projectAccordionEl = document.getElementById('projectAccordion');
-  const activeProjectChip = document.getElementById('activeProjectChip');
   const creatorTargetProject = document.getElementById('creatorTargetProject');
   const uninitProjectBanner = document.getElementById('uninitProjectBanner');
   const btnInstallFramework = document.getElementById('btnInstallFramework');
@@ -111,7 +110,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Task Contract Creator Elements
   const createTaskForm = document.getElementById('createTaskForm');
-  const btnQuickCreate = document.getElementById('btnQuickCreate');
   const btnCancelCreate = document.getElementById('btnCancelCreate');
   const inputAllowedFile = document.getElementById('inputAllowedFile');
   const btnAddAllowedFile = document.getElementById('btnAddAllowedFile');
@@ -165,9 +163,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const chatStream = document.getElementById('chatStream');
   const chatInput = document.getElementById('chatInput');
   const btnChatSend = document.getElementById('btnChatSend');
-  const btnChatNew = document.getElementById('btnChatNew');
-  const btnChatPlus = document.getElementById('btnChatPlus');
-  const btnChatRefresh = document.getElementById('btnChatRefresh');
   const btnSynthesizeTasks = document.getElementById('btnSynthesizePool');
   const chatModelPill = document.getElementById('chatModelPill');
   const chatModelSelector = document.getElementById('chatModelSelector');
@@ -240,14 +235,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // Home / Board Shortcuts
     if (brandHomeBtn) brandHomeBtn.addEventListener('click', () => switchTab('kanban'));
     if (btnCancelCreate) btnCancelCreate.addEventListener('click', () => switchTab('kanban'));
-
-    // Quick Create Button in Topbar
-    if (btnQuickCreate) {
-      btnQuickCreate.addEventListener('click', () => {
-        switchTab('explorer');
-        activateResearchThread();
-      });
-    }
 
     // Stage Filters (buttons are rendered from state.tasks - delegate clicks)
     if (stageFiltersEl) {
@@ -324,7 +311,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Chat cockpit: hierarchical thread switcher, composer, header controls
+    // Chat cockpit: hierarchical thread switcher, composer
     if (btnChatSend) btnChatSend.addEventListener('click', sendChatMessage);
     if (chatInput) {
       chatInput.addEventListener('keydown', (e) => {
@@ -334,16 +321,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       });
     }
-    if (btnChatNew) btnChatNew.addEventListener('click', activateResearchThread);
-    if (btnChatPlus) btnChatPlus.addEventListener('click', activateResearchThread);
     if (btnSynthesizeTasks) btnSynthesizeTasks.addEventListener('click', synthesizeTasksFromDiscussion);
-    if (btnChatRefresh) {
-      btnChatRefresh.addEventListener('click', async () => {
-        invalidateTreeCache(state.currentProject);
-        await loadTasks(state.currentProject);
-        renderProjectAccordion();
-      });
-    }
 
     // Attach Project Modal
     if (btnOpenAttachModal) btnOpenAttachModal.addEventListener('click', () => { modalAttachBackdrop.style.display = 'flex'; });
@@ -1818,10 +1796,6 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateProjectChrome() {
     const proj = state.projects.find(p => p.path === state.currentProject);
     const name = (proj && proj.name) || state.currentProjectName || 'workspace';
-    if (activeProjectChip) {
-      activeProjectChip.textContent = `\u25C8 ${name}`;
-      activeProjectChip.title = state.currentProject || name;
-    }
     if (creatorTargetProject) creatorTargetProject.textContent = name;
     if (workspacePathEl) {
       workspacePathEl.textContent = state.currentProject || name;
