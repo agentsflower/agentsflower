@@ -217,6 +217,18 @@ class Base(unittest.TestCase):
         self.assertEqual(self.tool(root, "gate.py", "verify", "T-001").returncode, 0)
         return root, wt, sha
 
+    def ledger_done(self, root, tid, sha=""):
+        """Fixture surgery on the ledger row: the acceptance that marked the task done is not this
+        test's subject."""
+        path = root / ".agentflow" / "state" / "tasks.md"
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if cells and cells[0] == tid:
+                cells[5], cells[7] = "done", sha or cells[7]
+                lines[i] = "| " + " | ".join(cells) + " |"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
 
 class CriterionIdsTests(Base):
     """E-01: required criteria carry stable `X-NN:` IDs; preflight refuses missing or duplicate IDs."""
@@ -603,18 +615,6 @@ class CarrierRefTests(Base):
     reference's own change set, and the carrier's content there must equal the verified artifact -
     a carrier only carries, never edits. A 'none - <plain reason>' keeps the old rule."""
 
-    def ledger_done(self, root, tid, sha=""):
-        """Fixture surgery on the ledger row: the acceptance that marked the reference done is not this
-        test's subject."""
-        path = root / ".agentflow" / "state" / "tasks.md"
-        lines = path.read_text(encoding="utf-8").splitlines()
-        for i, line in enumerate(lines):
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if cells and cells[0] == tid:
-                cells[5], cells[7] = "done", sha or cells[7]
-                lines[i] = "| " + " | ".join(cells) + " |"
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
     def carrier(self, ind, ref_done=True, ref_role="tester", verdict="pass", mutate=None):
         """A verified artifact on an unmerged branch (T-001's worktree), a ledger `done` reference naming
         it (T-002 tester Verifies, or T-001 developer Change), and a T-003 carrier task that merges the
@@ -722,6 +722,84 @@ class TesterReviewTests(Base):
                          .read_text(encoding="utf-8"))[-1]
         self.assertTrue(rec["ok"])
         self.assertEqual(rec["criteria"], {"R-01": "pass", "R-02": "fail"})
+
+
+class VerificationConventionTests(Base):
+    """F21b: release verification binds the artifact that actually lands. `Independent check: tester`
+    is satisfied only by a `done` Tester whose `Verdict: pass` names the checked task and its exact
+    `Change` SHA - a verdict on a different (pre-merge) artifact is stale evidence and the gate asks
+    for a fresh check. The written conventions in docs/release-validation.md and the protocol's
+    Acceptance rules state the same contract the gate enforces."""
+
+    def done_tester(self, root, sha, tid="T-002"):
+        """A tester Task File with `Verifies: T-001 @ sha`, a `Verdict: pass` Result and a `done`
+        ledger row - fixture surgery; the acceptance that marked it done is not the subject."""
+        flow = root / ".agentflow"
+        (flow / "tasks" / f"{tid}-review.md").write_text(
+            tester_text(sha, tid=tid) + "Outcome: completed\nVerdict: pass\nCriteria:\n"
+            "- R-01: pass - evidence: src/probe.txt\n- R-02: pass - evidence: src/probe.txt\n",
+            encoding="utf-8")
+        self.tool(root, "ledger.py", "add", tid, "--title", "Review", "--stage", "1",
+                  "--role", "tester", "--tool", "codex", "--status", "ready")
+        self.ledger_done(root, tid, sha)
+
+    def check_project(self):
+        """dev_project, but with `Independent check: tester` written before the attempt baseline."""
+        root = self.base / "project"
+        new_repo(root)
+        flow = self.install_tools(root)
+        wt = self.base / "wt" / "project-t-001-probe"
+        text = task_text(worktree=str(wt)).replace(
+            "Independent check: none - end-to-end probe", "Independent check: tester")
+        (flow / "tasks" / "T-001-probe.md").write_text(text, encoding="utf-8")
+        self.start_attempt(root)
+        return root, wt
+
+    def test_tester_pass_for_the_exact_sha_satisfies_the_contract(self):
+        root, wt = self.check_project()
+        sha = self.commit_in(wt, "src/probe.txt")
+        self.finish(root, result=self.dev_result(sha))
+        self.done_tester(root, sha)
+        r = self.tool(root, "gate.py", "verify", "T-001", check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_tester_pass_for_a_pre_merge_sha_is_stale(self):
+        root, wt = self.check_project()
+        sha_old = self.commit_in(wt, "src/probe.txt")
+        self.done_tester(root, sha_old)
+        sha_new = self.commit_in(wt, "src/probe.txt", content="merged resolution\n")
+        self.finish(root, result=self.dev_result(sha_new))
+        r = self.tool(root, "gate.py", "verify", "T-001", check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("independent check pending", r.stdout)
+        self.assertIn(sha_new, r.stdout)
+
+    def test_no_done_tester_fails_the_contract(self):
+        root, wt = self.check_project()
+        sha = self.commit_in(wt, "src/probe.txt")
+        self.finish(root, result=self.dev_result(sha))
+        r = self.tool(root, "gate.py", "verify", "T-001", check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("independent check pending", r.stdout)
+
+    def test_release_doc_demands_a_fresh_check_on_the_landed_artifact(self):
+        doc = (FLOW / "docs" / "release-validation.md").read_text(encoding="utf-8")
+        self.assertIn("The landed artifact is what gets verified", doc)
+        self.assertIn("not the pre-merge SHA alone", doc)
+        self.assertIn("fresh Tester pass and a fresh review", doc)
+
+    def test_release_doc_separates_local_and_remote_claims(self):
+        doc = (FLOW / "docs" / "release-validation.md").read_text(encoding="utf-8")
+        self.assertIn("Local and remote CI evidence are different claims", doc)
+        self.assertIn("recorded as missing", doc)
+        self.assertIn("never implied by a green local run", doc)
+
+    def test_protocol_tester_contract_matches_the_gate(self):
+        proto = (FLOW / "docs" / "ai-handoff-protocol.md").read_text(encoding="utf-8")
+        self.assertIn("Verdict: pass` for this exact SHA", proto)
+        self.assertIn("stale evidence", proto)
+        self.assertIn("none - T-NNN", proto)
+        self.assertIn("needs a fresh independent check (Independent check: tester)", proto)
 
 
 if __name__ == "__main__":
