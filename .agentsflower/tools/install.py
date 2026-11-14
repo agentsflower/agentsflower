@@ -48,7 +48,8 @@ Optional MCP client configuration (explicit `--mcp`, never implicit): merges an 
 into the client's project config - `.mcp.json` for Claude Code (`--mcp-client claude`, default) or
 `.cursor/mcp.json` for Cursor (`--mcp-client cursor`; project `.mcp.json` is Claude Code's location, not
 auto-discovered by Cursor). Unrelated keys and other servers are preserved byte-for-byte; a malformed file or
-an `agentsflower`/`agentflow` entry the installer did not write is refused and nothing is written. The entry
+an `agentsflower`/`agentflow` entry the installer did not write is refused before any write, Git
+initialization or project registration, so the target stays completely untouched. The entry
 points at the target's own installed `.agentsflower/tools/mcp_server.py` without privileged tools or
 credentials; it needs the optional `mcp` extra.
 """
@@ -384,6 +385,12 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
         missing = [r for r in repos if not (target / r / ".git").exists()]
         if missing:
             raise SystemExit(f"STOP: not git repositories: {', '.join(missing)}")
+    if mcp:
+        if mcp_client not in MCP_CONFIGS:
+            raise SystemExit(f"STOP: unknown MCP client '{mcp_client}' (one of: {', '.join(MCP_CONFIGS)})")
+        # fail before any write, git init or registration when the client config cannot
+        # be merged; the merge itself still runs in plan order below
+        plan_mcp_config(Plan(dry=True), target, mcp_client)
     code, top = git(target, "rev-parse", "--show-toplevel")
     if workspace and (code or Path(top).resolve() != target):
         if not git_init:

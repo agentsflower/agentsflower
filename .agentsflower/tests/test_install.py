@@ -212,6 +212,60 @@ class InstallTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.plan_mcp()
 
+    def test_mcp_refusal_preflight_leaves_target_untouched(self):
+        """T-239 M-01/M-02: with --mcp the client config is validated before any
+        write - a malformed file or a foreign agentsflower/agentflow entry refuses
+        before git init, file writes or project registration."""
+        cases = (
+            ("{not json", "not valid JSON"),
+            (json.dumps({"mcpServers": {"agentsflower": {"command": "other", "args": []}}}),
+             "agentsflower"),
+            (json.dumps({"mcpServers": {"agentflow": {"command": "other", "args": []}}}),
+             "agentflow"),
+        )
+        for i, (text, fragment) in enumerate(cases):
+            with self.subTest(i=i):
+                plain = Path(self.tmp.name) / f"mcp{i}"
+                plain.mkdir()
+                (plain / "app.py").write_text("print('hi')\n", encoding="utf-8")
+                cfg = plain / ".mcp.json"
+                cfg.write_text(text, encoding="utf-8")
+                before = sorted(p.relative_to(plain).as_posix() for p in plain.rglob("*"))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(SystemExit) as stop:
+                        install.install(plain, False, False, git_init=True, mcp=True)
+                self.assertIn(fragment, str(stop.exception))
+                self.assertEqual(before, sorted(p.relative_to(plain).as_posix()
+                                                for p in plain.rglob("*")))
+                self.assertFalse((plain / ".git").exists(), "the refusal precedes git init")
+                self.assertFalse((plain / ".agentsflower").exists())
+                self.assertEqual(cfg.read_text(encoding="utf-8"), text,
+                                 "the refusing config itself is untouched")
+        self.assertFalse((Path(self.tmp.name) / "registry.lock").exists(),
+                         "the refusal precedes project registration")
+        self.assertFalse((Path(self.tmp.name) / "registry.json").exists())
+
+    def test_mcp_refusal_preflight_leaves_repo_untouched(self):
+        """T-239 M-01: on an existing repository the same refusal precedes the
+        .agentsflower/ writes, the AGENTS.md/.gitignore mutations, the initial
+        commit and project registration."""
+        cfg = self.repo / ".mcp.json"
+        cfg.write_text("{not json", encoding="utf-8")
+        head = sh(self.repo, "git", "rev-parse", "HEAD").stdout.strip()
+        before = sorted(p.relative_to(self.repo).as_posix() for p in self.repo.rglob("*")
+                        if ".git" not in p.parts)
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                install.install(self.repo, False, False, mcp=True)
+        self.assertEqual(before, sorted(p.relative_to(self.repo).as_posix()
+                                        for p in self.repo.rglob("*") if ".git" not in p.parts))
+        self.assertEqual((self.repo / "AGENTS.md").read_text(encoding="utf-8"), OWN_AGENTS)
+        self.assertEqual(sh(self.repo, "git", "rev-parse", "HEAD").stdout.strip(), head)
+        self.assertEqual(sh(self.repo, "git", "status", "--porcelain").stdout.strip(),
+                         "?? .mcp.json")
+        self.assertFalse((Path(self.tmp.name) / "registry.lock").exists())
+        self.assertFalse((Path(self.tmp.name) / "registry.json").exists())
+
     def test_update_repoints_managed_legacy_mcp_entry(self):
         """T-218 A-01: a managed .agentflow MCP entry moves to the canonical .agentsflower
         server - no duplicate, foreign servers and unrelated keys untouched; a second
