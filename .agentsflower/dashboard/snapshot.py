@@ -12,11 +12,15 @@ Open an old version without restoring: .agentsflower/dashboard/versions/vN-.../i
 Versions live in .agentsflower/dashboard/versions/ and in .gitignore; the sources themselves are committed with the template.
 Save a version before every noticeable dashboard change.
 A source or page missing at save time is reported on stdout and recorded in the version's NOTE.txt.
+Restore refuses a corrupt or truncated version before any live file changes; a restore that fails
+midway puts the complete previous state back, so the dashboard is never a half-old half-new mix.
 """
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -76,13 +80,48 @@ def restore(v):
     m = next((d for d in VERS.glob(f"{v}-*") if d.is_dir()), None) or next((d for d in VERS.glob(f"{v}") if d.is_dir()), None)
     if not m:
         sys.exit(f"version {v} not found; see list")
+    files = [f for f in SOURCES if (m / f).exists()]
+    corrupt = [f for f in files if not (m / f).is_file() or (m / f).stat().st_size == 0]
+    if not files or corrupt:
+        sys.exit(f"version {m.name} is corrupt, restore refused: "
+                 + (", ".join(corrupt) if corrupt else "no dashboard sources"))
     save("before-restore")
-    for f in SOURCES:
-        if (m / f).exists():
-            shutil.copy2(m / f, HERE / f)
-        else:
-            print("not in", m.name + ", left unchanged:", f)
-    subprocess.run([sys.executable, str(HERE / "build.py")], check=True)
+    tmp = Path(tempfile.mkdtemp(prefix=".restore-", dir=str(HERE)))  # same drive as the live files
+    try:
+        staged = tmp / "staged"
+        staged.mkdir()
+        for f in files:  # the complete set must copy out of the version before the first live write
+            shutil.copy2(m / f, staged / f)
+        old = tmp / "old"
+        (old / "out").mkdir(parents=True)
+        for f in files:
+            if (HERE / f).exists():
+                shutil.copy2(HERE / f, old / f)
+        for f in PAGES:
+            if (OUT / f).exists():
+                shutil.copy2(OUT / f, old / "out" / f)
+        try:
+            for f in files:
+                shutil.copy2(staged / f, HERE / f)
+            subprocess.run([sys.executable, str(HERE / "build.py")], check=True)
+        except Exception:  # a mid-restore error: put the complete old state back
+            for f in files:
+                if (old / f).exists():
+                    os.replace(old / f, HERE / f)
+                else:
+                    (HERE / f).unlink(missing_ok=True)
+            for f in PAGES:
+                if (old / "out" / f).exists():
+                    os.replace(old / "out" / f, OUT / f)
+                else:
+                    (OUT / f).unlink(missing_ok=True)
+            print("restore failed, kept the previous state")
+            raise
+        for f in SOURCES:
+            if f not in files:
+                print("not in", m.name + ", left unchanged:", f)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     print("restored from", m.name)
 
 
