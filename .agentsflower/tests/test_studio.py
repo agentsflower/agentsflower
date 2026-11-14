@@ -2429,6 +2429,123 @@ class TestStudioChatEngine(StudioApiCase):
             self.assertFalse(res.get("ok", True))
             self.assertIn("Authentication failed", res.get("error", ""))
 
+    def test_chat_exit0_json_error_payload_is_an_error(self):
+        """T-250: exit 0 + JSON error payload must surface as a chat error."""
+        from unittest.mock import patch
+
+        def post(out, tool="devin"):
+            with patch.object(studio.shutil, "which", return_value=f"/fake/bin/{tool}"), \
+                    patch.object(studio, "_chat_run", return_value=(0, out, False)):
+                return self.api("/api/chat", method="POST", body={
+                    "project": str(studio.REPO_ROOT),
+                    "tool": tool,
+                    "thread": "research",
+                    "messages": [{"role": "user", "content": "hi"}],
+                })
+
+        # Whole-payload error field
+        code, res = post(json.dumps({"error": "quota exceeded"}))
+        self.assertEqual(code, 502, res)
+        self.assertFalse(res.get("ok", True))
+        self.assertIn("quota exceeded", res.get("error", ""))
+
+        # Result payload flagged is_error
+        code, res = post(json.dumps({
+            "type": "result", "is_error": True, "result": "rate limit hit",
+        }))
+        self.assertEqual(code, 502, res)
+        self.assertFalse(res.get("ok", True))
+        self.assertIn("rate limit hit", res.get("error", ""))
+
+        # ok:false envelope carrying an error object
+        code, res = post(json.dumps({"ok": False, "error": {"message": "auth denied"}}))
+        self.assertEqual(code, 502, res)
+        self.assertFalse(res.get("ok", True))
+        self.assertIn("auth denied", res.get("error", ""))
+
+        # Stream-json error event among healthy events (agy)
+        stream = "\n".join([
+            json.dumps({"type": "init", "model": "claude-opus-4-6-thinking"}),
+            json.dumps({"type": "assistant", "content": "partial answer"}),
+            json.dumps({"type": "result", "subtype": "error_during_execution",
+                        "is_error": True, "result": "execution blew up"}),
+        ])
+        code, res = post(stream, tool="agy")
+        self.assertEqual(code, 502, res)
+        self.assertFalse(res.get("ok", True))
+        self.assertIn("execution blew up", res.get("error", ""))
+
+        # Explicit error event with a nested error object
+        stream = "\n".join([
+            json.dumps({"type": "init"}),
+            json.dumps({"type": "error", "error": {"message": "model overloaded"}}),
+        ])
+        code, res = post(stream, tool="agy")
+        self.assertEqual(code, 502, res)
+        self.assertFalse(res.get("ok", True))
+        self.assertIn("model overloaded", res.get("error", ""))
+
+        # Empty output -> defined error path, not silent success
+        code, res = post("   ")
+        self.assertEqual(code, 502, res)
+        self.assertFalse(res.get("ok", True))
+        self.assertIn("no output", res.get("error", "").lower())
+
+        # Malformed JSON-shaped output -> defined error path, not a raw reply
+        code, res = post('{"type": "result", "result": "truncat')
+        self.assertEqual(code, 502, res)
+        self.assertFalse(res.get("ok", True))
+        self.assertIn("malformed", res.get("error", "").lower())
+
+        # Nonzero exit with an error payload stays an error
+        with patch.object(studio.shutil, "which", return_value="/fake/bin/devin"), \
+                patch.object(studio, "_chat_run",
+                             return_value=(3, json.dumps({"error": "boom"}), False)):
+            code, res = self.api("/api/chat", method="POST", body={
+                "project": str(studio.REPO_ROOT),
+                "tool": "devin",
+                "messages": [{"role": "user", "content": "hi"}],
+            })
+            self.assertEqual(code, 502, res)
+            self.assertFalse(res.get("ok", True))
+
+    def test_chat_exit0_success_and_text_payloads_unchanged(self):
+        """T-250: genuine success payloads and non-JSON output stay successful."""
+        from unittest.mock import patch
+
+        def post(out, tool="devin"):
+            with patch.object(studio.shutil, "which", return_value=f"/fake/bin/{tool}"), \
+                    patch.object(studio, "_chat_run", return_value=(0, out, False)):
+                return self.api("/api/chat", method="POST", body={
+                    "project": str(studio.REPO_ROOT),
+                    "tool": tool,
+                    "thread": "research",
+                    "messages": [{"role": "user", "content": "hi"}],
+                })
+
+        # Plain non-JSON reply
+        code, res = post("Plain answer text")
+        self.assertEqual(code, 200, res)
+        self.assertTrue(res.get("ok"), res)
+        self.assertEqual(res.get("reply"), "Plain answer text")
+
+        # Success result payload with ok:true is not an error
+        code, res = post(json.dumps({"type": "result", "ok": True, "result": "done"}), tool="agy")
+        self.assertEqual(code, 200, res)
+        self.assertTrue(res.get("ok"), res)
+        self.assertEqual(res.get("reply"), "done")
+
+        # Stream-json success still yields the assistant text
+        stream = "\n".join([
+            json.dumps({"type": "init"}),
+            json.dumps({"type": "assistant", "content": "streamed reply"}),
+            json.dumps({"type": "result", "subtype": "success", "is_error": False}),
+        ])
+        code, res = post(stream, tool="agy")
+        self.assertEqual(code, 200, res)
+        self.assertTrue(res.get("ok"), res)
+        self.assertEqual(res.get("reply"), "streamed reply")
+
     def test_chat_ui_live_execution_markers(self):
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/studio.js") as resp:
             js = resp.read().decode("utf-8")
