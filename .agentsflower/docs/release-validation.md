@@ -4,6 +4,28 @@ This note records what has actually been verified for the AgentFlow template tes
 suite and what still needs remote CI evidence. It exists so a green local run is
 never presented as a green macOS run.
 
+## Verification conventions
+
+These rules decide what a release record may claim; the gate enforces the
+artifact binding per task and this file carries the evidence.
+
+- **The landed artifact is what gets verified.** A release candidate's final
+  check runs on the SHA that actually lands on the main branch - the merge
+  result, not the pre-merge SHA alone. A Tester verdict or review bound to a
+  commit whose content the merge changed is stale evidence: the landed artifact
+  gets a fresh Tester pass and a fresh review bound to its own SHA before the
+  release record may call it verified. The gate binds `Independent check:
+  tester` to the checked task's exact `Change` SHA and lets a `none - T-NNN`
+  carrier pass only when the merge lands the referenced verified content
+  unchanged; a merge resolution that edits anything needs that fresh check.
+- **Local and remote CI evidence are different claims.** Every evidence line
+  names its provenance: `local` (a suite run on a named machine, OS and Python)
+  or `remote CI` (the workflow, the run id or URL, and the ref it ran on). A
+  remote run that did not happen is written down as missing - "not run", with
+  what would close the gap - never implied by a green local run, and a local
+  pass is never written as remote CI evidence or as covering a remote-only
+  matrix cell.
+
 ## What exists
 
 - `.github/workflows/ci.yml` runs `python -m unittest discover -s .agentsflower/tests`
@@ -101,6 +123,7 @@ proof. What that work actually verified, and what it did not:
    `mcp integration (<os>)`. A green run is evidence for that OS/Python
    cell; inspect any failed job's "Run unit tests" step log before deciding
    (log download needs repository access — anonymous API reads return 403).
-4. Record the outcome (run URL, date, per-cell result) in the release task's Result
-   or project memory. Only a green remote `tests (macos-latest, ...)` job closes
-   the macOS evidence gap.
+4. Record the outcome (run URL, date, the ref it ran on, per-cell result - a cell
+   that did not run is recorded as missing, not skipped) in the release task's
+   Result or project memory. Only a green remote `tests (macos-latest, ...)` job
+   on the landed artifact closes the macOS evidence gap.
