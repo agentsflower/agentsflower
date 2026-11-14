@@ -1114,6 +1114,47 @@ class TestTaskSynthesisAndPool(StudioApiCase):
         self.assertIn("studio.py", tasks[0]["title"])
         self.assertIn("test_studio.py", tasks[-1]["title"])
 
+    def test_extract_discussion_items_returns_full_long_list(self):
+        names = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa")
+        reqs = [f"Add capability {name} to studio.py" for name in names]
+        inline = "\n".join(f"{i}. {r}" for i, r in enumerate(reqs, 1))
+        self.assertEqual(studio._extract_discussion_items(inline), reqs)
+        bulleted = "\n".join(f"- {r}" for r in reqs)
+        self.assertEqual(studio._extract_discussion_items(bulleted), reqs)
+        plain = "\n".join(reqs)
+        self.assertEqual(studio._extract_discussion_items(plain), reqs)
+
+    def test_extract_discussion_items_short_list_unchanged(self):
+        reqs = ["Add alpha to studio.py", "Add beta to test_studio.py", "Add gamma to gate.py"]
+        inline = "\n".join(f"{i}. {r}" for i, r in enumerate(reqs, 1))
+        self.assertEqual(studio._extract_discussion_items(inline), reqs)
+        bulleted = "\n".join(f"- {r}" for r in reqs)
+        self.assertEqual(studio._extract_discussion_items(bulleted), reqs)
+        plain = "\n".join(reqs)
+        self.assertEqual(studio._extract_discussion_items(plain), reqs)
+
+    def test_synthesize_long_discussion_maps_every_requirement_to_a_task(self):
+        names = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa")
+        reqs = [f"Add capability {name} to studio.py" for name in names]
+        discussion = "\n".join(f"{i}. {r}" for i, r in enumerate(reqs, 1))
+        code, res = self.api(
+            "/api/task/synthesize",
+            method="POST",
+            body={
+                "project": str(studio.REPO_ROOT),
+                "thread": "research",
+                "messages": [{"role": "user", "content": discussion}],
+            },
+        )
+        self.assertEqual(code, 200, res)
+        self.assertTrue(res.get("ok"), res)
+        tasks = res.get("tasks", [])
+        self.assertEqual(len(tasks), len(reqs), tasks)
+        ids = [t.get("id") for t in tasks]
+        self.assertTrue(all(re.fullmatch(r"T-\d+", str(i)) for i in ids))
+        self.assertEqual(len(set(ids)), len(reqs))
+        self.assertEqual({t.get("goal") for t in tasks}, set(reqs))
+
     def test_synthesize_autonomous_skills_mapping_heuristics_and_blast_radius(self):
         code, res = self.api(
             "/api/task/synthesize",
