@@ -110,11 +110,11 @@ The wheel bundles the whole installer-owned template under `agentsflower/templat
 ```bash
 agentsflower install <project> [--update] [--dry-run] [--inside-repo] [--workspace] [--repos a,b] [--git-init] [--mcp [--mcp-client claude|cursor]]
 agentsflower --project <dir> run T-NNN --role <developer|tester|deployer>
-agentsflower --project <dir> gate <task|preflight|endcheck|verify|stage> <args>
+agentsflower --project <dir> gate <task|preflight|endcheck|verify|done|stage> <args>
 agentsflower --project <dir> done T-NNN
 agentsflower --project <dir> accept T-NNN
 agentsflower --project <dir> ledger <add|set|approve|show>
-agentsflower --project <dir> mcp [--enable-orchestrator-tools]
+agentsflower --project <dir> mcp [--enable-orchestrator-tools] [--enable-graft-tools]
 agentsflower --project <dir> hooks <args>
 agentsflower --project <dir> dashboard [--open]
 agentsflower project list | attach <dir> | new <dir> [--inside-repo] | update <dir>
@@ -133,7 +133,7 @@ python -m pip install "agentsflower-sdlc[mcp]"   # or: python -m pip install "mc
 python .agentsflower/tools/mcp_server.py         # or: agentsflower mcp
 ```
 
-Tools exposed by default (read-only): `agentflow_status`, `agentflow_get_task`, `agentflow_query_ledger`, plus `agentflow_run_gate` which runs the real `gate.py`. `agentflow_accept_task` exists only behind the explicit operator flag `--enable-orchestrator-tools`. The flag controls the server's surface; it is not proof of the caller's role — anything that can reach the server can call what it exposes.
+Tools exposed by default: the read-only `agentflow_status`, `agentflow_get_task` and `agentflow_query_ledger`, plus `agentflow_run_gate`, which runs the real `gate.py` and mutates state like it does. `agentflow_accept_task` exists only behind the explicit operator flag `--enable-orchestrator-tools`; `--enable-graft-tools` adds the read-only code-graph tools `graft_query`, `graft_impact` and `graft_symbols`. These flags control the server's surface; they are not proof of the caller's role — anything that can reach the server can call what it exposes.
 
 To wire a client into the project config, re-run the installer with the explicit opt-in flag:
 
