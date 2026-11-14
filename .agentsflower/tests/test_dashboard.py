@@ -1044,6 +1044,34 @@ class UsageMetricsTests(unittest.TestCase):
         self.assertEqual(u["tasksWithTelemetry"], 0)
         self.assertIsNone(u["fact"]["costUsd"])
 
+    def test_unrecorded_duration_is_null_not_zero(self):
+        """T-268: attempts without any recorded duration -> N/A, never a
+        fabricated 0; recorded token/cost fields stay unaffected."""
+        (self.rt / "T-1.json").write_text(json.dumps({"attempts": [
+            {"n": 1, "tool": "devin", "effectiveModel": "swe-2-high",
+             "input_tokens": 10, "output_tokens": 20, "cost_usd": 0.001}]}), encoding="utf-8")
+        u = self.usage()
+        self.assertIsNone(u["executionSeconds"])
+        models = {m["model"]: m for m in u["models"]}
+        self.assertIsNone(models["swe-2-high"]["seconds"])
+        self.assertEqual(models["swe-2-high"]["tokens"], 30)
+        self.assertAlmostEqual(models["swe-2-high"]["costUsd"], 0.001, places=6)
+
+    def test_partial_duration_records_sum_only_what_was_recorded(self):
+        """T-268: a recorded duration aggregates; the model without one shows N/A."""
+        (self.rt / "T-1.json").write_text(json.dumps({"attempts": [
+            {"n": 1, "tool": "devin", "effectiveModel": "swe-2-high",
+             "startedAt": "2026-10-20T00:00:00Z", "finishedAt": "2026-10-20T00:10:00Z"}]}), encoding="utf-8")
+        (self.rt / "T-2.json").write_text(json.dumps({"attempts": [
+            {"n": 1, "tool": "ollama", "model": "qwen2.5-coder"}]}), encoding="utf-8")
+        u = self.usage()
+        self.assertEqual(u["executionSeconds"], 600.0)
+        models = {m["model"]: m for m in u["models"]}
+        self.assertEqual(models["swe-2-high"]["seconds"], 600.0)
+        self.assertIsNone(models["qwen2.5-coder"]["seconds"])
+        plats = {p["tool"]: p for p in u["platforms"]}
+        self.assertIsNone(plats["ollama"]["seconds"])
+
     def test_usage_block_present_in_demo_payload(self):
         g, _, _ = dashboard.demo_graph()
         self.assertIn("usage", g)
