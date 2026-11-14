@@ -1184,7 +1184,7 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             "",
             f"Role: {role}",
             f"Tool: {tool}",
-            f"Model: {model}",
+            f"Model: {model}, effort={effort}",
             f"Effort: {effort}",
             f"Stage: {stage}",
             f"Depends on: {depends}",
