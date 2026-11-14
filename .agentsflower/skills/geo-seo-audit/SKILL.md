@@ -28,11 +28,13 @@ python .agentsflower/skills/geo-seo-audit/scripts/geo_audit.py https://example.c
 
 ## Audit Scoring Criteria (0 - 100)
 
+The composite score is a heuristic estimate from rule-based presence checks, not a verified measurement of search or AI-engine performance.
+
 | Category | Weight | Evaluated Factors |
 |---|:---:|---|
 | **Semantic Structure** | 20% | Single `<h1>`, logical heading order (`h1 -> h2 -> h3`), semantic tags (`main`, `nav`, `header`, `footer`, `article`). |
 | **Meta & Social Tags** | 20% | Title length (40-65 chars), Meta Description (120-160 chars), Canonical URL, `og:title`, `og:description`, `og:image`. |
-| **Structured Data** | 25% | Valid JSON-LD `<script type="application/ld+json">`, valid `@context`, proper `@type`, non-empty required properties. |
+| **Structured Data** | 25% | JSON-LD `<script type="application/ld+json">` entities with a real `@type` - top-level objects, top-level arrays, and entities inside `@graph`; empty or typeless blocks earn no credit. |
 | **AI Citability & GEO** | 20% | Information density, presence of concise definitions, bulleted summaries, absence of ungrounded marketing fluff. |
 | **LLMs.txt Hygiene** | 15% | Presence of `llms.txt`, presence of `llms-full.txt`, validity of referenced documentation links. |
 

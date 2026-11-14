@@ -72,6 +72,21 @@ class HTMLAuditParser(html.parser.HTMLParser):
             self.current_text.append(data)
 
 
+def jsonld_entities(data):
+    """Flatten parsed JSON-LD into candidate entity dicts: top-level dict,
+    top-level array items, and entities inside an "@graph" list."""
+    items = data if isinstance(data, list) else [data]
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        yield item
+        graph = item.get("@graph")
+        if isinstance(graph, list):
+            for g in graph:
+                if isinstance(g, dict):
+                    yield g
+
+
 def audit_html_content(html_text: str, source_name: str, base_dir: Path = None) -> dict:
     parser = HTMLAuditParser()
     try:
@@ -155,12 +170,15 @@ def audit_html_content(html_text: str, source_name: str, base_dir: Path = None) 
         for block in json_ld_blocks:
             try:
                 data = json.loads(block)
-                if isinstance(data, dict):
-                    t = data.get("@type", "Unknown")
-                    categories["structured_data"]["notes"].append(f"Schema.org JSON-LD entity verified: @type='{t}'")
-                    valid_schemas += 1
             except Exception as e:
                 categories["structured_data"]["notes"].append(f"JSON-LD parse error: {e}")
+                continue
+            block_types = [t for t in (e.get("@type") for e in jsonld_entities(data)) if t]
+            for t in block_types:
+                categories["structured_data"]["notes"].append(f"Schema.org JSON-LD entity verified: @type='{t}'")
+            if not block_types:
+                categories["structured_data"]["notes"].append("JSON-LD block carries no @type entity: not counted as structured data.")
+            valid_schemas += len(block_types)
         if valid_schemas == 0:
             categories["structured_data"]["score"] = 5
         else:
@@ -213,6 +231,7 @@ def audit_html_content(html_text: str, source_name: str, base_dir: Path = None) 
     return {
         "source": source_name,
         "score": total_score,
+        "score_basis": "heuristic estimate from rule-based presence checks, not a verified quality measurement",
         "verdict": "OPTIMIZED" if total_score >= 85 else ("NEEDS_IMPROVEMENT" if total_score >= 60 else "POOR"),
         "categories": categories,
     }
@@ -260,7 +279,7 @@ def main():
     print("=" * 64)
     print(f"AgentsFlower SEO & Generative Engine Optimization (GEO) Audit")
     print(f"Target: {report.get('source')}")
-    print(f"Overall Score: {report.get('score')}/100 [{report.get('verdict', 'N/A')}]")
+    print(f"Overall Score: {report.get('score')}/100 [{report.get('verdict', 'N/A')}] (heuristic estimate)")
     print("=" * 64)
 
     if "error" in report:
