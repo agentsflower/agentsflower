@@ -252,6 +252,82 @@ class CriterionIdsTests(Base):
         self.assertEqual(r.returncode, 0)
 
 
+GRAFT_PROBE = r'''
+import contextlib
+import json
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import gate
+import graft
+
+HIT = {"ok": True, "data": {"matches": [{"symbol": {"path": "src/old.py"},
+                                        "hits": [{"path": "src/new.py"}]}]}}
+FAR = {"ok": True, "data": {"matches": [{"symbol": {"path": "src/old.py"},
+                                        "hits": [{"path": "other/far.py"}]}]}}
+mode = sys.argv[2]
+patched = [patch("graft.resolve_graft",
+                 return_value=("/x/graft", None) if mode != "noexe" else (None, "missing"))]
+if mode == "raise":
+    patched.append(patch("graft.graft_impact", side_effect=RuntimeError("boom")))
+elif mode != "noexe":
+    patched.append(patch("graft.graft_impact", return_value=HIT if mode == "hit" else FAR))
+with contextlib.ExitStack() as stack:
+    for p in patched:
+        stack.enter_context(p)
+    _, bad = gate.preflight("T-001", False, {"T-002"})
+print(json.dumps(bad))
+'''
+
+
+class GraftBlastRadiusTests(Base):
+    """F12b: preflight flags this task's allowed paths inside an open task's graft blast radius;
+    every graft failure mode degrades to the literal overlap check only."""
+
+    def dev_pair(self, allowed="- `src/new.py`"):
+        """T-001 (the task being launched, allowed `allowed`) plus open task T-002 on `src/old.py`."""
+        root, wt = self.dev_project(allowed=allowed)
+        flow = root / ".agentflow"
+        wt2 = self.base / "wt" / "project-t-002-probe"
+        (flow / "tasks" / "T-002-probe.md").write_text(
+            task_text(allowed="- `src/old.py`", worktree=str(wt2))
+            .replace("T-001", "T-002").replace("t-001", "t-002"), encoding="utf-8")
+        self.tool(root, "ledger.py", "add", "T-001", "--title", "Probe", "--stage", "1",
+                  "--role", "developer", "--tool", "codex", "--status", "ready")
+        return root
+
+    def blast_problems(self, root, mode):
+        probe = self.base / "graft_probe.py"
+        probe.write_text(GRAFT_PROBE, encoding="utf-8")
+        r = sh(root, PY, "-X", "utf8", probe, root / ".agentflow" / "tools", mode)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_blast_radius_hit_is_flagged(self):
+        root = self.dev_pair()
+        self.assertEqual(self.blast_problems(root, "hit"),
+                         ["Allowed files 'src/new.py' overlaps T-002 'src/new.py' "
+                          "via blast radius (not merged yet)"])
+
+    def test_missing_graft_degrades_to_literal_only(self):
+        root = self.dev_pair()
+        self.assertEqual(self.blast_problems(root, "noexe"), [])
+
+    def test_erroring_graft_degrades_to_literal_only(self):
+        root = self.dev_pair()
+        self.assertEqual(self.blast_problems(root, "raise"), [])
+
+    def test_unrelated_blast_radius_flags_nothing(self):
+        root = self.dev_pair()
+        self.assertEqual(self.blast_problems(root, "clean"), [])
+
+    def test_literal_overlap_message_is_unchanged(self):
+        root = self.dev_pair(allowed="- `src/old.py`")
+        self.assertEqual(self.blast_problems(root, "clean"),
+                         ["Allowed files 'src/old.py' overlaps T-002 'src/old.py' (not merged yet)"])
+
+
 class OutcomeLinesTests(Base):
     """E-01: the Result maps every required criterion ID to `- <id>: <verdict> - <evidence>`."""
 

@@ -363,6 +363,24 @@ def last_attempt(tid):
 
 
 # --- preflight: all problems at once, before anything is created (protocol: Launching workers, rule 9)
+def graft_blast_radius(t):
+    """Files graft's blast radius reports for a task's allowed paths; [] whenever graft is missing,
+    unbuilt or erroring - a launch gate degrades to the literal overlap check, never installs or waits."""
+    try:
+        import graft
+        if not graft.resolve_graft(auto_install=False)[0]:
+            return []  # resolving with auto_install would run `npm i -g` inside preflight
+        rt = RUNTIME / "graft"
+        had_rt = rt.exists()
+        try:
+            return graft.graft_blast_radius(ROOT, t.get("allowed", []))
+        finally:
+            if not had_rt:  # the probe created the cache dir; undo it (same cleanup as studio.py)
+                shutil.rmtree(rt, ignore_errors=True)
+    except Exception:
+        return []
+
+
 def preflight(tid, manual, live, tool=None):
     bad = []
     try:
@@ -447,6 +465,9 @@ def preflight(tid, manual, live, tool=None):
             bad.append(f"open task {oid}: {e}")
             continue
         bad += [f"Allowed files '{a}' overlaps {oid} '{b}' (not merged yet)" for a in t["allowed"] for b in o["allowed"] if overlap(a, b)]
+        blast = [b for b in graft_blast_radius(o) if not any(overlap(b, c) for c in o["allowed"])]
+        bad += [f"Allowed files '{a}' overlaps {oid} '{b}' via blast radius (not merged yet)"
+                for a in t["allowed"] for b in blast if overlap(a, b)]
         bad += [f"Rebuild together '{r}' is shared with {oid}" for r in t["rebuild"] if r in o["rebuild"]]
         if oid in live and t["env"].get("PORT") and t["env"].get("PORT") == o["env"].get("PORT"):
             bad.append(f"PORT={t['env']['PORT']} is used by running {oid}")
@@ -1142,14 +1163,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
-def graft_blast_radius(t: dict) -> list[str]:
-    """Calculate blast radius files for a task using Graft."""
-    try:
-        import graft
-        repo = ROOT
-        allowed = t.get("allowed", [])
-        return graft.graft_blast_radius(repo, allowed)
-    except Exception:
-        return []
