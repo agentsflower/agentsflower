@@ -535,6 +535,60 @@ class InstallTests(unittest.TestCase):
         self.assertIn("staged version", sh(repo, "git", "show", ":staged.txt").stdout)
         self.assertEqual((repo / "staged.txt").read_text(encoding="utf-8"), "worktree version\n")
 
+    def test_failed_copy_rolls_back_and_plain_retry_installs(self):
+        """T-240 R-01/R-02: an OSError partway through the owned-file copy loop
+        undoes what the failed run wrote (a leftover docs/ai-handoff-protocol.md
+        would otherwise make the re-run refuse 'already holds AgentsFlower'), so
+        a plain re-run installs a correct tree with no manual deletion."""
+        real_copy = install.Plan.copy
+        calls = {"n": 0}
+
+        def flaky_copy(plan, src, dst, what):
+            calls["n"] += 1
+            if calls["n"] == 5:
+                raise OSError(28, "simulated disk full")
+            return real_copy(plan, src, dst, what)
+
+        with patch.object(install.Plan, "copy", flaky_copy):
+            with self.assertRaises(OSError):
+                self.run_install()
+        self.assertFalse((self.repo / ".agentsflower").exists(),
+                         "the failed run leaves no half-installed tree behind")
+        self.assertEqual((self.repo / "AGENTS.md").read_text(encoding="utf-8"), OWN_AGENTS)
+        self.assertEqual(sh(self.repo, "git", "status", "--porcelain").stdout.strip(), "")
+        plan = self.run_install()
+        self.assertTrue(plan.actions)
+        for rel in ("VERSION", "docs/ai-handoff-protocol.md", "tools/gate.py",
+                    "state/tasks.md", "docs/project-rules.md"):
+            self.assertTrue((self.repo / ".agentsflower" / rel).is_file(), rel)
+        self.assertIn(install.BEGIN, (self.repo / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertEqual((self.repo / "tasks" / "plan.md").read_text(encoding="utf-8"),
+                         "own task notes\n")
+
+    def test_failed_write_restores_preexisting_user_files(self):
+        """T-240 R-03: a failure during Plan.write rolls back installer-owned
+        writes only - AGENTS.md, already merged by the same run, gets its
+        original user content back - and the plain re-run then completes."""
+        real_write = install.Plan.write
+
+        def flaky_write(plan, path, text, what):
+            if path.name == "CLAUDE.md":
+                raise OSError(13, "simulated permission denied")
+            return real_write(plan, path, text, what)
+
+        with patch.object(install.Plan, "write", flaky_write):
+            with self.assertRaises(OSError):
+                self.run_install()
+        self.assertEqual((self.repo / "AGENTS.md").read_text(encoding="utf-8"), OWN_AGENTS,
+                         "the pre-existing user file is restored, not deleted or left merged")
+        self.assertFalse((self.repo / ".agentsflower").exists())
+        self.assertEqual(sh(self.repo, "git", "status", "--porcelain").stdout.strip(), "")
+        plan = self.run_install()
+        self.assertTrue(plan.actions)
+        self.assertTrue((self.repo / ".agentsflower" / "VERSION").is_file())
+        self.assertIn(install.BEGIN, (self.repo / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertIn(install.BEGIN, (self.repo / "CLAUDE.md").read_text(encoding="utf-8"))
+
 
 class WorkspaceInstallTests(unittest.TestCase):
     """A folder with several repositories and its own files, like a real multi-repository workspace."""

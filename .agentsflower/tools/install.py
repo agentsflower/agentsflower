@@ -173,18 +173,55 @@ def nested_repos(target: Path):
 class Plan:
     def __init__(self, dry):
         self.dry, self.actions, self.notes, self.written = dry, [], [], []
+        self.prior, self.new_dirs = {}, []  # rollback data: original bytes (None = absent) and created dirs
+
+    def _record(self, path: Path):
+        if path not in self.prior:
+            try:
+                self.prior[path] = path.read_bytes()
+            except OSError:
+                self.prior[path] = None  # not a readable file before this run: created by us, or a directory
+
+    def _mkdir(self, parent: Path):
+        missing, p = [], parent
+        while not p.exists() and p != p.parent:
+            missing.append(p)
+            p = p.parent
+        parent.mkdir(parents=True, exist_ok=True)
+        self.new_dirs += missing
+
+    def rollback(self):
+        """Undo this plan's writes after a failed run: files it created are removed, files
+        it overwrote get their pre-run content back, and directories it created are removed
+        once empty - so a plain re-run starts from the pre-install state. Paths the plan
+        never touched (pre-existing files, legacy-migration renames) are left alone."""
+        for path, before in reversed(list(self.prior.items())):
+            try:
+                if before is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.write_bytes(before)
+            except OSError:
+                pass
+        for d in sorted(set(self.new_dirs), key=lambda p: len(p.parts), reverse=True):
+            try:
+                d.rmdir()
+            except OSError:
+                pass
 
     def write(self, path: Path, text: str, what: str):
         self.actions.append(f"{what}: {path}")
         if not self.dry:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            self._mkdir(path.parent)
+            self._record(path)
             path.write_text(text, encoding="utf-8", newline="\n")
             self.written.append(path)
 
     def copy(self, src: Path, dst: Path, what: str):
         self.actions.append(f"{what}: {dst}")
         if not self.dry:
-            dst.parent.mkdir(parents=True, exist_ok=True)
+            self._mkdir(dst.parent)
+            self._record(dst)
             shutil.copy2(src, dst)
             self.written.append(dst)
 
@@ -462,136 +499,143 @@ def install(target: Path, update: bool, dry: bool, inside_repo: bool = False,
                     plan.notes.append(f"kept (project-added, not in the template): .agentsflower/{rel}")
 
     flow = canonical_flow
-    if migrating:
-        plan.actions.append(f"migrate: {legacy_flow} -> {canonical_flow}")
-        if not dry:
-            if not canonical_flow.exists():
-                legacy_flow.rename(canonical_flow)  # same-directory rename: atomic, state and tasks move along
-            else:
-                # interrupted earlier migration left a partial .agentsflower: move what is missing,
-                # keep canonical content on conflicts, preserve leftovers instead of deleting them.
-                # state/ and tasks/ hold project-owned data, so they merge file-by-file: a fresh
-                # stub must not silently win over real ledger rows and Task Files.
-                for item in sorted(legacy_flow.iterdir()):
-                    dst = canonical_flow / item.name
-                    if not dst.exists():
-                        item.rename(dst)
-                    elif item.name in MERGE_PROTECTED and item.is_dir() and dst.is_dir():
-                        _merge_protected(item, dst, item.name)
-                try:
-                    legacy_flow.rmdir()
-                except OSError:
-                    leftover = target / ".agentflow-migrated-leftover"
-                    n = 0
-                    while leftover.exists():
-                        n += 1
-                        leftover = target / f".agentflow-migrated-leftover-{n}"
-                    legacy_flow.rename(leftover)
-                    plan.notes.append(f"note: unmigrated leftover kept at {leftover.name}/ (canonical files won)")
-        migrate_mcp_configs(plan, target)
+    try:
+        if migrating:
+            plan.actions.append(f"migrate: {legacy_flow} -> {canonical_flow}")
+            if not dry:
+                if not canonical_flow.exists():
+                    legacy_flow.rename(canonical_flow)  # same-directory rename: atomic, state and tasks move along
+                else:
+                    # interrupted earlier migration left a partial .agentsflower: move what is missing,
+                    # keep canonical content on conflicts, preserve leftovers instead of deleting them.
+                    # state/ and tasks/ hold project-owned data, so they merge file-by-file: a fresh
+                    # stub must not silently win over real ledger rows and Task Files.
+                    for item in sorted(legacy_flow.iterdir()):
+                        dst = canonical_flow / item.name
+                        if not dst.exists():
+                            item.rename(dst)
+                        elif item.name in MERGE_PROTECTED and item.is_dir() and dst.is_dir():
+                            _merge_protected(item, dst, item.name)
+                    try:
+                        legacy_flow.rmdir()
+                    except OSError:
+                        leftover = target / ".agentflow-migrated-leftover"
+                        n = 0
+                        while leftover.exists():
+                            n += 1
+                            leftover = target / f".agentflow-migrated-leftover-{n}"
+                        legacy_flow.rename(leftover)
+                        plan.notes.append(f"note: unmigrated leftover kept at {leftover.name}/ (canonical files won)")
+            migrate_mcp_configs(plan, target)
 
-    for rel, src in files:
-        dst = flow / rel
-        if dst.exists() and filecmp.cmp(src, dst, shallow=False):
-            continue
-        plan.copy(src, dst, "update" if dst.exists() else "add")
+        for rel, src in files:
+            dst = flow / rel
+            if dst.exists() and filecmp.cmp(src, dst, shallow=False):
+                continue
+            plan.copy(src, dst, "update" if dst.exists() else "add")
 
-    for rel, text in STUBS.items():
-        dst = flow / rel
-        if not dst.exists():
-            plan.write(dst, text, "create (project-owned stub)")
+        for rel, text in STUBS.items():
+            dst = flow / rel
+            if not dst.exists():
+                plan.write(dst, text, "create (project-owned stub)")
 
-    # where this install came from: project-owned, refreshed only when the source or version changes
-    src_file = flow / "template-source.json"
-    want = {"template": str(TEMPLATE_FLOW.parent.resolve()), "version": version()}
-    have = {}
-    if src_file.exists():
-        try:
-            have = json.loads(src_file.read_text(encoding="utf-8-sig"))
-        except (OSError, json.JSONDecodeError):
-            pass
-    if have.get("template") != want["template"] or have.get("version") != want["version"]:
-        at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        plan.write(src_file, json.dumps({**want, "at": at}, indent=2) + "\n", "record template source")
-
-    if not dry:   # so upstream.py finds this install even before its first launch
-        try:
-            import machine_capacity
-            machine_capacity.register_project(target)
-        except Exception:
-            pass
-
-    if workspace:
-        if not ws_file.exists():
-            plan.write(ws_file, json.dumps({"repos": repos}, indent=2) + "\n", "create (project-owned workspace list)")
-        for r in repos:
-            if not dry and (target / ".git").exists():
-                _, staged = git(target, "ls-files", "-s", "--", r)
-                if staged.startswith("160000"):
-                    plan.notes.append(f"note: the memory repository tracks {r} as a submodule link; untrack it with "
-                                      f"`git rm --cached {r}` (the repository itself is not touched)")
-
-    for name, block, head in (("AGENTS.md", agents_block(), "# Agent instructions\n\n"),
-                              ("CLAUDE.md", claude_block(), "# Claude instructions\n\n")):
-        p = target / name
-        old = p.read_text(encoding="utf-8") if p.exists() else None
-        new = merge_block(old, block, BEGIN, END, head, LEGACY_BEGIN, LEGACY_END)
-        if new != old:
-            plan.write(p, new, "create" if old is None else "add/replace AgentsFlower block in")
-
-    gi = target / ".gitignore"
-    old = gi.read_text(encoding="utf-8") if gi.exists() else None
-    new = merge_block(old, gitignore_block(repos if workspace else ()), GBEGIN, GEND, "", LEGACY_GBEGIN, LEGACY_GEND)
-    if new != old:
-        plan.write(gi, new, "create" if old is None else "add/replace AgentsFlower block in")
-
-    for name in COMMANDS:
-        p = target / ".claude" / "commands" / f"{name}.md"
-        want = command_pointer(name)
-        if not p.exists():
-            plan.write(p, want, "create")
-        elif p.read_text(encoding="utf-8") != want:
-            text = p.read_text(encoding="utf-8")
-            if "ai-handoff-protocol.md" in text or ".agentsflower/commands/" in text or ".agentflow/commands/" in text:
-                plan.write(p, want, "replace AgentsFlower pointer")
-            else:
-                plan.notes.append(f"kept (not an AgentsFlower file): {p}")
-
-    if mcp:
-        if mcp_client not in MCP_CONFIGS:
-            raise SystemExit(f"STOP: unknown MCP client '{mcp_client}' (one of: {', '.join(MCP_CONFIGS)})")
-        plan_mcp_config(plan, target, mcp_client)
-
-    head_rc, _ = git(target, "rev-parse", "--verify", "HEAD")
-    if head_rc:
-        plan.actions.append(f"git commit (initial AgentsFlower commit): {target}")
-        if not dry:
-            # commit the installed files only; unrelated files stay on disk, uncommitted. The commit
-            # tree is built in a throwaway index so files the user staged before the install keep
-            # their staged state instead of being swept into the initial commit.
-            rels = sorted({p.resolve().relative_to(target).as_posix() for p in plan.written})
-            if rels:
-                subprocess.run(["git", "-C", str(target), "add", "-f", "--", *rels], check=True)
-            ident = []
-            for key, val in (("user.name", "AgentsFlower"), ("user.email", "agentsflower@localhost")):
-                if not git(target, "config", key)[1]:
-                    ident += ["-c", f"{key}={val}"]
-            fd, tmp_index = tempfile.mkstemp(prefix="agentsflower-index-")
-            os.close(fd)
-            os.unlink(tmp_index)  # git recreates it on the first add; a missing file means an empty index
-            env = {**os.environ, "GIT_INDEX_FILE": tmp_index}
+        # where this install came from: project-owned, refreshed only when the source or version changes
+        src_file = flow / "template-source.json"
+        want = {"template": str(TEMPLATE_FLOW.parent.resolve()), "version": version()}
+        have = {}
+        if src_file.exists():
             try:
+                have = json.loads(src_file.read_text(encoding="utf-8-sig"))
+            except (OSError, json.JSONDecodeError):
+                pass
+        if have.get("template") != want["template"] or have.get("version") != want["version"]:
+            at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            plan.write(src_file, json.dumps({**want, "at": at}, indent=2) + "\n", "record template source")
+
+        if workspace:
+            if not ws_file.exists():
+                plan.write(ws_file, json.dumps({"repos": repos}, indent=2) + "\n", "create (project-owned workspace list)")
+            for r in repos:
+                if not dry and (target / ".git").exists():
+                    _, staged = git(target, "ls-files", "-s", "--", r)
+                    if staged.startswith("160000"):
+                        plan.notes.append(f"note: the memory repository tracks {r} as a submodule link; untrack it with "
+                                          f"`git rm --cached {r}` (the repository itself is not touched)")
+
+        for name, block, head in (("AGENTS.md", agents_block(), "# Agent instructions\n\n"),
+                                  ("CLAUDE.md", claude_block(), "# Claude instructions\n\n")):
+            p = target / name
+            old = p.read_text(encoding="utf-8") if p.exists() else None
+            new = merge_block(old, block, BEGIN, END, head, LEGACY_BEGIN, LEGACY_END)
+            if new != old:
+                plan.write(p, new, "create" if old is None else "add/replace AgentsFlower block in")
+
+        gi = target / ".gitignore"
+        old = gi.read_text(encoding="utf-8") if gi.exists() else None
+        new = merge_block(old, gitignore_block(repos if workspace else ()), GBEGIN, GEND, "", LEGACY_GBEGIN, LEGACY_GEND)
+        if new != old:
+            plan.write(gi, new, "create" if old is None else "add/replace AgentsFlower block in")
+
+        for name in COMMANDS:
+            p = target / ".claude" / "commands" / f"{name}.md"
+            want = command_pointer(name)
+            if not p.exists():
+                plan.write(p, want, "create")
+            elif p.read_text(encoding="utf-8") != want:
+                text = p.read_text(encoding="utf-8")
+                if "ai-handoff-protocol.md" in text or ".agentsflower/commands/" in text or ".agentflow/commands/" in text:
+                    plan.write(p, want, "replace AgentsFlower pointer")
+                else:
+                    plan.notes.append(f"kept (not an AgentsFlower file): {p}")
+
+        if mcp:
+            if mcp_client not in MCP_CONFIGS:
+                raise SystemExit(f"STOP: unknown MCP client '{mcp_client}' (one of: {', '.join(MCP_CONFIGS)})")
+            plan_mcp_config(plan, target, mcp_client)
+
+        head_rc, _ = git(target, "rev-parse", "--verify", "HEAD")
+        if head_rc:
+            plan.actions.append(f"git commit (initial AgentsFlower commit): {target}")
+            if not dry:
+                # commit the installed files only; unrelated files stay on disk, uncommitted. The commit
+                # tree is built in a throwaway index so files the user staged before the install keep
+                # their staged state instead of being swept into the initial commit.
+                rels = sorted({p.resolve().relative_to(target).as_posix() for p in plan.written})
                 if rels:
-                    subprocess.run(["git", "-C", str(target), "add", "-f", "--", *rels],
-                                   check=True, env=env)
-                tree = subprocess.run(["git", "-C", str(target), "write-tree"], check=True, env=env,
-                                      capture_output=True, text=True).stdout.strip()
-                sha = subprocess.run(["git", "-C", str(target), *ident, "commit-tree", tree, "-m",
-                                      "chore: initialize AgentsFlower"], check=True,
-                                     capture_output=True, text=True).stdout.strip()
-                subprocess.run(["git", "-C", str(target), "update-ref", "HEAD", sha], check=True)
-            finally:
-                Path(tmp_index).unlink(missing_ok=True)
+                    subprocess.run(["git", "-C", str(target), "add", "-f", "--", *rels], check=True)
+                ident = []
+                for key, val in (("user.name", "AgentsFlower"), ("user.email", "agentsflower@localhost")):
+                    if not git(target, "config", key)[1]:
+                        ident += ["-c", f"{key}={val}"]
+                fd, tmp_index = tempfile.mkstemp(prefix="agentsflower-index-")
+                os.close(fd)
+                os.unlink(tmp_index)  # git recreates it on the first add; a missing file means an empty index
+                env = {**os.environ, "GIT_INDEX_FILE": tmp_index}
+                try:
+                    if rels:
+                        subprocess.run(["git", "-C", str(target), "add", "-f", "--", *rels],
+                                       check=True, env=env)
+                    tree = subprocess.run(["git", "-C", str(target), "write-tree"], check=True, env=env,
+                                          capture_output=True, text=True).stdout.strip()
+                    sha = subprocess.run(["git", "-C", str(target), *ident, "commit-tree", tree, "-m",
+                                          "chore: initialize AgentsFlower"], check=True,
+                                         capture_output=True, text=True).stdout.strip()
+                    subprocess.run(["git", "-C", str(target), "update-ref", "HEAD", sha], check=True)
+                finally:
+                    Path(tmp_index).unlink(missing_ok=True)
+        if not dry:   # so upstream.py finds this install even before its first launch
+            try:
+                import machine_capacity
+                machine_capacity.register_project(target)
+            except Exception:
+                pass
+    except BaseException:
+        # a failed run leaves no half-installed state: undo only what this run wrote
+        # (pre-existing files get their content back, they are never deleted), so a
+        # plain re-run starts from the pre-install state instead of tripping over
+        # leftovers like a partial ai-handoff-protocol.md that reads as installed
+        plan.rollback()
+        raise
     return plan
 
 
