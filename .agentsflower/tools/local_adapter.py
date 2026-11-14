@@ -227,11 +227,22 @@ def chat_completion(
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
+            if not isinstance(data, dict):
+                return {"ok": False, "error": "Malformed response: body is not a JSON object"}
+            err = data.get("error")
+            if err:
+                if isinstance(err, dict):
+                    err = err.get("message") or json.dumps(err)
+                return {"ok": False, "error": f"Runtime returned error: {err}"}
             if r_type == "ollama":
-                content = data.get("message", {}).get("content", "")
+                message = data.get("message")
             else:
-                choices = data.get("choices", [])
-                content = choices[0].get("message", {}).get("content", "") if choices else ""
+                choices = data.get("choices")
+                first = choices[0] if isinstance(choices, list) and choices else None
+                message = first.get("message") if isinstance(first, dict) else None
+            content = message.get("content") if isinstance(message, dict) else None
+            if not isinstance(content, str) or not content:
+                return {"ok": False, "error": "Invalid or empty completion in response"}
             return {"ok": True, "content": content, "raw": data}
     except Exception as e:
         return {"ok": False, "error": str(e)}

@@ -100,6 +100,102 @@ class TestLocalAdapter(unittest.TestCase):
         self.assertEqual(res["models"][0]["id"], "qwen2.5-coder-32b-instruct")
 
 
+def _chat_model_info(runtime_type: str) -> dict:
+    return {
+        "id": "test-model",
+        "base_url": "http://127.0.0.1:1",
+        "runtime_type": runtime_type,
+    }
+
+
+def _mock_http_response(payload) -> MagicMock:
+    body = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
+    mock_resp = MagicMock()
+    mock_resp.status = 200
+    mock_resp.read.return_value = body
+    return mock_resp
+
+
+class TestChatCompletionValidation(unittest.TestCase):
+    def _chat(self, runtime_type: str, payload) -> dict:
+        with patch("urllib.request.urlopen") as mock_urlopen:
+            mock_urlopen.return_value.__enter__.return_value = _mock_http_response(payload)
+            return local_adapter.chat_completion(
+                _chat_model_info(runtime_type), [{"role": "user", "content": "hi"}]
+            )
+
+    def test_ollama_success_parses(self):
+        res = self._chat("ollama", {
+            "model": "test-model",
+            "message": {"role": "assistant", "content": "Hello from Ollama"},
+            "done": True,
+        })
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["content"], "Hello from Ollama")
+
+    def test_openai_success_parses(self):
+        res = self._chat("openai", {
+            "choices": [
+                {"index": 0, "message": {"role": "assistant", "content": "Hello from LM Studio"}}
+            ]
+        })
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["content"], "Hello from LM Studio")
+
+    def test_ollama_error_payload_fails(self):
+        res = self._chat("ollama", {"error": "model 'test-model' not found"})
+        self.assertFalse(res["ok"])
+        self.assertIn("test-model", res["error"])
+
+    def test_openai_error_payload_fails(self):
+        res = self._chat("openai", {
+            "error": {"message": "model not loaded", "type": "invalid_request_error"}
+        })
+        self.assertFalse(res["ok"])
+        self.assertIn("model not loaded", res["error"])
+
+    def test_openai_error_string_payload_fails(self):
+        res = self._chat("openai", {"error": "upstream broken"})
+        self.assertFalse(res["ok"])
+        self.assertIn("upstream broken", res["error"])
+
+    def test_ollama_missing_message_fails(self):
+        res = self._chat("ollama", {"model": "test-model", "done": True})
+        self.assertFalse(res["ok"])
+
+    def test_ollama_empty_content_fails(self):
+        res = self._chat("ollama", {"message": {"role": "assistant", "content": ""}})
+        self.assertFalse(res["ok"])
+
+    def test_ollama_non_dict_message_fails(self):
+        res = self._chat("ollama", {"message": "not-an-object"})
+        self.assertFalse(res["ok"])
+
+    def test_openai_empty_choices_fails(self):
+        res = self._chat("openai", {"choices": []})
+        self.assertFalse(res["ok"])
+
+    def test_openai_missing_choices_fails(self):
+        res = self._chat("openai", {"id": "chatcmpl-1", "object": "chat.completion"})
+        self.assertFalse(res["ok"])
+
+    def test_openai_choice_without_message_fails(self):
+        res = self._chat("openai", {"choices": [{"index": 0}]})
+        self.assertFalse(res["ok"])
+
+    def test_openai_empty_content_fails(self):
+        res = self._chat("openai", {"choices": [{"message": {"content": ""}}]})
+        self.assertFalse(res["ok"])
+
+    def test_non_object_body_fails(self):
+        res = self._chat("openai", ["not", "an", "object"])
+        self.assertFalse(res["ok"])
+
+    def test_invalid_json_body_fails(self):
+        res = self._chat("ollama", b"this is not json")
+        self.assertFalse(res["ok"])
+
+
 class TestFailoverProtocol(unittest.TestCase):
     def test_failover_tier_1_to_tier_2(self):
         candidate = failover.resolve_failover_candidate("devin", "swe-2-high", "token_limit")
