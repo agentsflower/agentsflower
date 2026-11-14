@@ -68,9 +68,11 @@ MV3 extension pages default to `script-src 'self'`. Forbidden everywhere
   `addEventListener`.
 - `eval(...)`, `new Function(...)`, `setTimeout("string", ...)`.
 - Remote code: `<script src="https://...">`, dynamically injected remote
-  scripts, WASM `unsafe-eval`. Bundle every byte the extension executes.
+  scripts. Bundle every byte the extension executes.
 - Relaxing CSP to allow any of the above (`unsafe-eval`, `unsafe-inline`,
-  remote origins in `script-src`) is a hard failure.
+  remote origins in `script-src`) is a hard failure. `wasm-unsafe-eval` is a
+  distinct, permitted source token — Chrome's only WASM opt-in — and does not
+  relax the `unsafe-eval` ban.
 
 ## Other MV3-only forms worth checking
 
