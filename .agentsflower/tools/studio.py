@@ -1169,6 +1169,15 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
         allowed_bullets = nl.join(f"- {bt}{f}{bt}" for f in allowed) if allowed else "- none"
         criteria_bullets = nl.join(f"- [ ] {c}" for c in norm_criteria)
         wt_path = f"{target_root.parent}{bs}worktrees{bs}{target_root.name}-{tid.lower()}-{slug or 'task'}"
+        # gate.commands() extracts only backticked bullets: `- `cmd`` or ## Checks runs nothing.
+        payload_checks = raw.get("checks")
+        if isinstance(payload_checks, str):
+            payload_checks = [payload_checks]
+        check_cmds = [str(c).strip() for c in payload_checks if str(c).strip()] \
+            if isinstance(payload_checks, list) else []
+        if not check_cmds:
+            check_cmds = [f"python -m unittest discover -s {flow_root.name}/tests"]
+        checks_bullets = nl.join(f"- {bt}{c}{bt}" for c in check_cmds)
 
         task_lines = [
             f"# {tid}: {title}",
@@ -1221,7 +1230,7 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             "",
             "## Checks",
             "",
-            f"- python -m unittest discover -s {flow_root.name}/tests",
+            checks_bullets,
             "",
             "## Result",
             "",

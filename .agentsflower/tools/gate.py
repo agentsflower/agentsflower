@@ -876,6 +876,9 @@ def evaluate(tid):
     sha, shas = t.get("sha"), t.get("shas")
 
     if t["role"] == "developer":
+        if not t["checks"]:
+            bad.append("## Checks gives no executable commands (a check bullet must wrap the "
+                       "command in backticks): the task cannot pass as checked")
         shas = parse_shas(result_field(t, "Change"), t["repos"])
         sha = None
         if not shas:

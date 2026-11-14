@@ -16,6 +16,7 @@ TOOLS_DIR = Path(__file__).resolve().parent.parent / "tools"
 sys.path.insert(0, str(TOOLS_DIR))
 
 import studio
+import gate
 import ledger
 
 
@@ -1241,6 +1242,79 @@ class TestTaskSynthesisAndPool(StudioApiCase):
             self.assertIn(marker, js)
         for marker in (".skill-badge", ".skill-pill"):
             self.assertIn(marker, css)
+
+    def _pool_project(self, td, name="checks_pool_proj"):
+        """An attached disposable project root for /api/task/pool/register."""
+        proj = Path(td) / name
+        flow = proj / ".agentsflower"
+        (flow / "state").mkdir(parents=True)
+        (flow / "tasks").mkdir(parents=True)
+        studio.save_attached_project(str(proj))
+
+        def detach():
+            try:
+                attached = json.loads(studio.ATTACHED_FILE.read_text(encoding="utf-8"))
+                attached = [x for x in attached if str(proj.resolve()) != str(Path(x).resolve())]
+                studio.ATTACHED_FILE.write_text(
+                    json.dumps(attached, indent=2, ensure_ascii=False), encoding="utf-8"
+                )
+            except Exception:
+                pass
+        self.addCleanup(detach)
+        return proj, flow
+
+    def _register_pool(self, proj, tasks):
+        code, res = self.api(
+            "/api/task/pool/register", method="POST",
+            body={"project": str(proj), "tasks": tasks},
+        )
+        self.assertEqual(code, 200, res)
+        self.assertTrue(res.get("ok"), res)
+        return res
+
+    def test_batch_register_pool_emits_executable_default_check(self):
+        """F02a/C-01: the generated ## Checks bullet is backticked, so gate.commands() parses it."""
+        with tempfile.TemporaryDirectory() as td:
+            proj, flow = self._pool_project(td)
+            self._register_pool(proj, [{
+                "id": "T-201", "title": "Executable default check",
+                "role": "developer", "tool": "devin", "model": "swe-2-high",
+                "goal": "Keep the default check.", "allowed_files": ["src/"],
+                "criteria": ["C-01: Done."],
+            }])
+            text = next((flow / "tasks").glob("T-201-*.md")).read_text(encoding="utf-8")
+            cmds = gate.commands(gate.section(text, "Checks"))
+            self.assertEqual(cmds, ["python -m unittest discover -s .agentsflower/tests"])
+
+    def test_batch_register_pool_writes_payload_checks(self):
+        """F02a/C-02: a payload checks list reaches the Task File as executable command bullets."""
+        checks = ['python -m unittest discover -s .agentsflower/tests -p "test_gate.py"', "git --version"]
+        with tempfile.TemporaryDirectory() as td:
+            proj, flow = self._pool_project(td)
+            self._register_pool(proj, [{
+                "id": "T-201", "title": "Payload checks",
+                "role": "developer", "tool": "devin", "model": "swe-2-high",
+                "goal": "Carry payload checks.", "allowed_files": ["src/"],
+                "criteria": ["C-01: Done."], "checks": checks,
+            }])
+            text = next((flow / "tasks").glob("T-201-*.md")).read_text(encoding="utf-8")
+            for c in checks:
+                self.assertIn(f"- `{c}`", text)
+            self.assertEqual(gate.commands(gate.section(text, "Checks")), checks)
+
+    def test_batch_register_pool_empty_checks_keeps_default(self):
+        """F02a/C-02: an empty checks payload is treated as absent and keeps the default."""
+        with tempfile.TemporaryDirectory() as td:
+            proj, flow = self._pool_project(td)
+            self._register_pool(proj, [{
+                "id": "T-201", "title": "Empty checks payload",
+                "role": "developer", "tool": "devin", "model": "swe-2-high",
+                "goal": "Empty stays default.", "allowed_files": ["src/"],
+                "criteria": ["C-01: Done."], "checks": [],
+            }])
+            text = next((flow / "tasks").glob("T-201-*.md")).read_text(encoding="utf-8")
+            self.assertEqual(gate.commands(gate.section(text, "Checks")),
+                             ["python -m unittest discover -s .agentsflower/tests"])
 
 
 DEVIN_MODELS_OUT = """\
