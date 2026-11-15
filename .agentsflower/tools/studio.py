@@ -4044,14 +4044,20 @@ def execute_chat_query(target_root: Path, body: dict) -> tuple[int, dict]:
     model_for_cli = "" if raw_model in ("local-ollama",) else raw_model
     if not model_for_cli:
         # an omitted --model runs the CLI's own default: the catalogue's tool-named
-        # option resolves it so the same policy sees what will execute
+        # option resolves it so the same policy sees what will execute; a CLI whose
+        # true default the catalogue cannot declare is refused, never run unchecked
         resolved = route.cli_default_model(tool)
-        if resolved:
-            admissible, err = route.project_model_admission(state, tool, resolved)
-            if not admissible:
-                maybe_persist_research_turn(target_root, thread, messages, err,
-                                            refs, force=persist_turn, error=True)
-                return 403, {"ok": False, "error": err, "tool": tool, "model": resolved}
+        if not resolved:
+            err = (f"{tool} has no default model declared in model-options.json: "
+                   "an empty model cannot be admitted - name a model")
+            maybe_persist_research_turn(target_root, thread, messages, err,
+                                        refs, force=persist_turn, error=True)
+            return 403, {"ok": False, "error": err, "tool": tool, "model": raw_model}
+        admissible, err = route.project_model_admission(state, tool, resolved)
+        if not admissible:
+            maybe_persist_research_turn(target_root, thread, messages, err,
+                                        refs, force=persist_turn, error=True)
+            return 403, {"ok": False, "error": err, "tool": tool, "model": resolved}
     argv = _build_chat_argv(tool, exe, prompt, model_for_cli)
     rc, out, timed_out = _chat_run(argv, cwd=target_root, timeout=CHAT_EXEC_TIMEOUT)
     if timed_out:
