@@ -1,5 +1,23 @@
 # Decision Log
 
+## 2026-11-15: Copyright line transferred to AgentsFlower | Vladimir Chernetsov
+
+1. **LICENSE copyright (human instruction, 2026-11-15):** the MIT `LICENSE`
+   copyright line changed from `Copyright (c) 2026 AleksandrPankin` to
+   `Copyright (c) 2026 AgentsFlower | Vladimir Chernetsov` on `master`
+   going forward. Rationale: the project became independent — the sole
+   source authority is `agentsflower/agentsflower` per the
+   source-authority rule in `AGENTS.md`.
+2. **History intentionally not rewritten:** the old line remains in
+   commits prior to this change as the factual record of that period.
+   A `git filter-repo`-style rewrite was rejected: it would re-SHA every
+   commit, invalidating all `Verifies: T-NNN @ <SHA>` tester bindings,
+   merge-commit references, and the Stage-10 evidence chain, and would
+   require an unauthorized force-push to origin.
+3. The `AleksandrPankin/AgentFlow` mention in `AGENTS.md` is kept — it is
+   the source-authority rule itself (naming the parent repo that must NOT
+   be used as an update source), not a copyright notice.
+
 ## 2026-11-11: Devin Orchestrator ownership of Stage 9 remainder and unlimited task time
 
 1. **Orchestrator ownership (human instruction, 2026-11-11):**
