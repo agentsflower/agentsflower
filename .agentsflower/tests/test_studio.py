@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.parse
@@ -5327,6 +5328,101 @@ class TestProjectNamingAndDashboardPlaceholder(StudioApiCase):
             self.assertIn("<html", body.lower())
             self.assertIn("Dashboard not yet generated", body)
             self.assertIn("Rebuild Analytics", body)
+
+
+class TestConcurrentServer(StudioApiCase):
+    """T-343: run_studio's server must keep answering unrelated requests
+    while one request is still in-flight."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.slow_entered = threading.Event()
+        cls.slow_release = threading.Event()
+
+        class ConcurrentHandler(studio.StudioHandler):
+            def do_GET(self):
+                if self.path == "/__slow__":
+                    cls.slow_entered.set()
+                    cls.slow_release.wait(10)
+                    self.send_json({"ok": True, "which": "slow"})
+                    return
+                super().do_GET()
+
+        cls.httpd = studio.ThreadingHTTPServer(("127.0.0.1", 0), ConcurrentHandler)
+        cls.port = cls.httpd.server_address[1]
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.slow_release.set()
+        super().tearDownClass()
+
+    def test_slow_request_does_not_block_another_get(self):
+        self.slow_entered.clear()
+        self.slow_release.clear()
+        result = {}
+
+        def slow_get():
+            try:
+                result["status"], result["body"] = self.api("/__slow__")
+            except Exception as exc:
+                result["error"] = exc
+
+        slow_thread = threading.Thread(target=slow_get, daemon=True)
+        slow_thread.start()
+        try:
+            self.assertTrue(self.slow_entered.wait(5), "slow request never reached the handler")
+            started = time.monotonic()
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                body = resp.read().decode("utf-8")
+            self.assertLess(time.monotonic() - started, 3.0)
+            self.assertIn("AgentsFlower Studio", body)
+            self.assertNotIn("status", result, "slow request must still be in-flight")
+        finally:
+            self.slow_release.set()
+            slow_thread.join(10)
+        self.assertNotIn("error", result)
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(result["body"], {"ok": True, "which": "slow"})
+
+    def test_sequential_requests_still_work(self):
+        for name in ("/", "/studio.js"):
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{name}", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertTrue(resp.read())
+
+    def test_run_studio_binds_threading_server(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        built = {}
+
+        class RecordingServer(studio.ThreadingHTTPServer):
+            def __init__(self, address, handler):
+                built["server"] = self
+                built["address"] = address
+                built["handler"] = handler
+
+            def serve_forever(self, *args, **kwargs):
+                built["served"] = True
+                raise KeyboardInterrupt
+
+            def server_close(self):
+                built["closed"] = True
+
+        with patch.object(studio, "find_free_port", return_value=0), \
+                patch.object(studio, "ThreadingHTTPServer", RecordingServer), \
+                redirect_stdout(io.StringIO()):
+            studio.run_studio(port=8888, auto_open=False)
+
+        self.assertEqual(built["address"], ("127.0.0.1", 0))
+        self.assertIs(built["handler"], studio.StudioHandler)
+        self.assertTrue(built.get("served"))
+        self.assertTrue(built.get("closed"))
+        self.assertTrue(built["server"].daemon_threads)
 
 
 if __name__ == "__main__":
