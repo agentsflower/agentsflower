@@ -3663,11 +3663,14 @@ def update_research_thread(target_root: Path, thread_id, fields: dict) -> tuple[
 
 
 def maybe_persist_research_turn(target_root: Path, thread, messages: list[dict],
-                                reply: str, refs=None, force: bool = False):
+                                reply: str, refs=None, force: bool = False,
+                                error: bool = False):
     """Persist a completed chat turn for a research thread.
 
     Writes when the thread record already exists or `persist: true` was sent, so
-    bare chat calls against an unpersisted thread stay side-effect free.
+    bare chat calls against an unpersisted thread stay side-effect free. With
+    `error` the assistant entry keeps an error flag, so a refusal is recorded as
+    an error in history rather than as a successful reply.
     """
     rid = normalize_research_id(thread)
     if not rid:
@@ -3677,9 +3680,12 @@ def maybe_persist_research_turn(target_root: Path, thread, messages: list[dict],
         return
     try:
         rec = load_research_thread(target_root, rid) or _new_research_record(rid)
+        turn = {"role": "assistant", "content": reply}
+        if error:
+            turn["error"] = True
         rec["messages"] = [
             {"role": m["role"], "content": m["content"]} for m in messages
-        ] + [{"role": "assistant", "content": reply}]
+        ] + [turn]
         rec["refs"] = _merge_refs(rec, refs)
         rec["updated"] = _now_iso()
         save_research_thread(target_root, rec)
@@ -3959,6 +3965,18 @@ def execute_chat_query(target_root: Path, body: dict) -> tuple[int, dict]:
 
     prompt = format_chat_prompt(target_root, thread, messages, refs=refs)
     persist_turn = bool(body.get("persist"))
+
+    if not project_model_allowed(load_project_state(target_root), tool, raw_model):
+        err = (f"model '{raw_model}' on '{tool}' is deactivated for this project"
+               if raw_model else f"platform '{tool}' is deactivated for this project")
+        maybe_persist_research_turn(target_root, thread, messages, err,
+                                    refs, force=persist_turn, error=True)
+        return 403, {
+            "ok": False,
+            "error": err,
+            "tool": tool,
+            "model": raw_model or tool,
+        }
 
     if tool == "ollama":
         if not local_adapter:
