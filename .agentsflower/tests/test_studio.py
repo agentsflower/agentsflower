@@ -901,7 +901,7 @@ class TestTaskSynthesisAndPool(StudioApiCase):
                         r[cols.index("Status")] = "in progress"
                 ledger.save(ledger_file, lines, head, end, rows)
                 runtime_dir = flow / "tasks" / ".runtime"
-                runtime_dir.mkdir()
+                runtime_dir.mkdir(exist_ok=True)
                 (runtime_dir / "T-201.json").write_text(
                     json.dumps({"taskId": "T-201", "attempts": [{"n": 1, "status": "running"}]}),
                     encoding="utf-8",
@@ -1143,6 +1143,152 @@ class TestTaskSynthesisAndPool(StudioApiCase):
             self.assertFalse(res.get("ok", True), res)
             self.assertIn(minted, res.get("error", ""))
             self.assertFalse([p for p in tasks_dir.glob("T-*") if p.is_file()])
+
+    def test_register_pool_serializes_concurrent_mint(self):
+        import contextlib
+        from unittest.mock import patch
+
+        def pool_item(title):
+            return {
+                "title": title,
+                "stage": "7",
+                "role": "developer",
+                "tool": "devin",
+                "model": "swe-2-high",
+                "effort": "medium",
+                "goal": f"Goal for {title}.",
+                "allowed_files": [".agentsflower/tools/studio.py"],
+                "criteria": ["C-01: Race criterion."],
+            }
+
+        def run_race(proj, tasks_dir, disable_lock):
+            results = {}
+            minted = []
+            state_lock = threading.Lock()
+            write_gate = threading.Barrier(2)
+            arrived = set()
+            real_write_text = Path.write_text
+            real_next = studio._next_task_number
+
+            def recording_next(flow_root):
+                n = real_next(flow_root)
+                with state_lock:
+                    minted.append(n)
+                return n
+
+            def gated_write_text(self_, *args, **kwargs):
+                if self_.parent == tasks_dir:
+                    ident = threading.get_ident()
+                    with state_lock:
+                        first = ident not in arrived
+                        arrived.add(ident)
+                    if first:
+                        try:
+                            write_gate.wait(timeout=2)
+                        except threading.BrokenBarrierError:
+                            pass
+                return real_write_text(self_, *args, **kwargs)
+
+            def call(key):
+                try:
+                    results[key] = studio.register_task_pool(proj, [pool_item(f"Race task {key}")])
+                except Exception as exc:
+                    results[key] = {"ok": False, "raised": repr(exc)}
+
+            patches = [
+                patch.object(studio, "_next_task_number", recording_next),
+                patch.object(Path, "write_text", gated_write_text),
+            ]
+            if disable_lock:
+                patches.append(patch.object(studio, "_registration_lock", contextlib.nullcontext))
+            with contextlib.ExitStack() as stack:
+                for p in patches:
+                    stack.enter_context(p)
+                threads = [threading.Thread(target=call, args=(k,)) for k in ("a", "b")]
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join(30)
+                for t in threads:
+                    self.assertFalse(t.is_alive(), "register_task_pool thread hung")
+            return results, minted
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / "race_pool_proj"
+            flow = proj / ".agentsflower"
+            tasks_dir = flow / "tasks"
+            tasks_dir.mkdir(parents=True)
+            ledger_file = flow / "state" / "tasks.md"
+            ledger.load(ledger_file)  # create it so the race does not hinge on first-writer file creation
+
+            # Same fixture, lock bypassed: the interleaved mint-check-write collides.
+            res_off, minted_off = run_race(proj, tasks_dir, disable_lock=True)
+            self.assertEqual(2, len(minted_off), res_off)
+            self.assertEqual(minted_off[0], minted_off[1], res_off)
+            dup = sorted(tasks_dir.glob(f"T-{minted_off[0]:03d}-*.md"))
+            self.assertEqual(2, len(dup), res_off)
+            self.assertNotEqual(dup[0].name, dup[1].name)
+            ledger_text = ledger_file.read_text(encoding="utf-8")
+            self.assertLessEqual(ledger_text.count(f"| T-{minted_off[0]:03d} |"), 1, ledger_text)
+
+            # Same fixture, lock active: the second caller waits, then re-mints fresh.
+            res_on, minted_on = run_race(proj, tasks_dir, disable_lock=False)
+            self.assertEqual(2, len(minted_on), res_on)
+            self.assertNotEqual(minted_on[0], minted_on[1], res_on)
+            for r in res_on.values():
+                self.assertTrue(r.get("ok"), res_on)
+            for n in minted_on:
+                self.assertTrue(list(tasks_dir.glob(f"T-{n:03d}-*.md")), res_on)
+            ledger_text = ledger_file.read_text(encoding="utf-8")
+            for n in minted_on:
+                self.assertIn(f"| T-{n:03d} |", ledger_text)
+
+    def test_register_pool_releases_lock_after_failure_and_refusal(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / "lock_release_proj"
+            flow = proj / ".agentsflower"
+            tasks_dir = flow / "tasks"
+            tasks_dir.mkdir(parents=True)
+
+            def pool_item(title, tid=None):
+                item = {
+                    "title": title,
+                    "stage": "7",
+                    "role": "developer",
+                    "tool": "devin",
+                    "model": "swe-2-high",
+                    "effort": "medium",
+                    "goal": f"Goal for {title}.",
+                    "allowed_files": [".agentsflower/tools/studio.py"],
+                    "criteria": ["C-01: Release criterion."],
+                }
+                if tid is not None:
+                    item["id"] = tid
+                return item
+
+            real_write_text = Path.write_text
+
+            def failing_write_text(self_, *args, **kwargs):
+                if self_.parent == tasks_dir:
+                    raise OSError("simulated mid-write failure")
+                return real_write_text(self_, *args, **kwargs)
+
+            with patch.object(Path, "write_text", failing_write_text):
+                with self.assertRaises(OSError):
+                    studio.register_task_pool(proj, [pool_item("Crash task")])
+
+            res = studio.register_task_pool(proj, [pool_item("After crash task")])
+            self.assertTrue(res.get("ok"), res)
+            first_id = res["registered"][0]
+
+            refused = studio.register_task_pool(proj, [pool_item("Different title entirely", tid=first_id)])
+            self.assertFalse(refused.get("ok", True), refused)
+
+            res2 = studio.register_task_pool(proj, [pool_item("After refusal task")])
+            self.assertTrue(res2.get("ok"), res2)
+            self.assertNotEqual(res2["registered"][0], first_id)
 
     def test_task_context_endpoint_returns_contract_files_log_and_diff(self):
         code, tasks_res = self.api("/api/tasks?" + self.q({"project": str(studio.REPO_ROOT)}))
