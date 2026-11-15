@@ -2514,6 +2514,138 @@ class TestModelQuotaHubIntegration(StudioApiCase):
             self.assertIn("deactivated", warning)
             self.assertIn("no activated fallback", warning)
 
+    def test_register_pool_applies_configured_default_to_model_less_task(self):
+        """T-246 M-01: a task without an explicit Model inherits the configured
+        default worker model (tool + model) in the contract, response and plan."""
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "def_pool_proj")
+            self._write_default_model(proj, "qwen2.5-coder", "ollama")
+            code, res = self.api("/api/task/pool/register", method="POST", body={
+                "project": str(proj),
+                "tasks": [{
+                    "title": "Model-less scoped fix",
+                    "goal": "Fix a minor css badge label.",
+                    "allowed_files": [".agentsflower/studio/studio.css"],
+                    "criteria": ["C-01: fix applied"],
+                }],
+            })
+            self.assertEqual(code, 200, res)
+            self.assertTrue(res["ok"], res)
+            task = res["tasks"][0]
+            self.assertEqual((task["tool"], task["model"]), ("ollama", "qwen2.5-coder"))
+            self.assertFalse(task.get("model_warning"))
+            text = (proj / task["file"]).read_text(encoding="utf-8")
+            self.assertIn("Tool: ollama", text)
+            self.assertIn("Model: qwen2.5-coder", text)
+            self.assertNotIn("swe-2-high", text)
+            plan = json.loads((proj / task["plan_file"]).read_text(encoding="utf-8"))
+            self.assertEqual(plan["model"], "qwen2.5-coder")
+
+    def test_register_pool_keeps_explicit_model_over_default(self):
+        """T-246 M-02: an explicit per-task Model is never overridden by the
+        configured default worker model."""
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "expl_pool_proj")
+            self._write_default_model(proj, "qwen2.5-coder", "ollama")
+            code, res = self.api("/api/task/pool/register", method="POST", body={
+                "project": str(proj),
+                "tasks": [{
+                    "title": "Explicit model fix",
+                    "goal": "Fix a minor css badge label.",
+                    "tool": "devin", "model": "gpt-5-5-high",
+                    "allowed_files": [".agentsflower/studio/studio.css"],
+                    "criteria": ["C-01: fix applied"],
+                }],
+            })
+            self.assertEqual(code, 200, res)
+            task = res["tasks"][0]
+            self.assertEqual((task["tool"], task["model"]), ("devin", "gpt-5-5-high"))
+            text = (proj / task["file"]).read_text(encoding="utf-8")
+            self.assertIn("Model: gpt-5-5-high", text)
+            self.assertNotIn("qwen2.5-coder", text)
+
+    def test_register_pool_refuses_disabled_default_visibly(self):
+        """T-246 M-03: a project-deactivated default is not silently applied -
+        the nearest activated fallback is substituted and the refusal lands in
+        model_warning on the task and its plan record."""
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "dis_def_proj")
+            self._write_default_model(proj, "swe-2-high", "devin")
+            studio.save_project_state(proj, {
+                "platforms": {},
+                "models": {"devin": {"swe-2-high": {"enabled": False},
+                                     "gpt-5-5-high": {"enabled": True}}},
+                "providers": {}})
+            code, res = self.api("/api/task/pool/register", method="POST", body={
+                "project": str(proj),
+                "tasks": [{
+                    "title": "Model-less scoped fix",
+                    "goal": "Fix a minor css badge label.",
+                    "allowed_files": [".agentsflower/studio/studio.css"],
+                    "criteria": ["C-01: fix applied"],
+                }],
+            })
+            self.assertEqual(code, 200, res)
+            task = res["tasks"][0]
+            self.assertEqual(task["model"], "gpt-5-5-high")
+            self.assertIn("swe-2-high", task["model_warning"])
+            self.assertIn("deactivated", task["model_warning"])
+            text = (proj / task["file"]).read_text(encoding="utf-8")
+            self.assertIn("Model: gpt-5-5-high", text)
+            self.assertNotIn("Model: swe-2-high", text)
+            plan = json.loads((proj / task["plan_file"]).read_text(encoding="utf-8"))
+            self.assertTrue(plan["model_warning"])
+
+    def test_register_pool_refuses_unsupported_default_visibly(self):
+        """T-246 M-03: a default on a non-executable backend is not silently
+        applied either - a catalogue-only provider's stale model yields the
+        activated fallback plus a warning; with nothing activated the pick is
+        kept but the warning still names the refusal."""
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "cat_def_proj")
+            self._write_default_model(proj, "openai/gpt-4o", "openrouter")
+            studio.save_project_state(proj, {
+                "platforms": {}, "models": {},
+                "providers": {"openrouter": {
+                    "id": "openrouter", "name": "OpenRouter", "kind": "openrouter",
+                    "base_url": studio.OPENROUTER_BASE_URL, "reachable": False,
+                    "models": [{"id": "openai/gpt-4o", "label": "GPT-4o"}]}}})
+            code, res = self.api("/api/task/pool/register", method="POST", body={
+                "project": str(proj),
+                "tasks": [{
+                    "title": "Model-less scoped fix",
+                    "goal": "Fix a minor css badge label.",
+                    "allowed_files": [".agentsflower/studio/studio.css"],
+                    "criteria": ["C-01: fix applied"],
+                }],
+            })
+            self.assertEqual(code, 200, res)
+            task = res["tasks"][0]
+            self.assertNotEqual((task["tool"], task["model"]), ("openrouter", "openai/gpt-4o"))
+            self.assertIn("openai/gpt-4o", task["model_warning"])
+            self.assertIn("no executable backend", task["model_warning"])
+            plan = json.loads((proj / task["plan_file"]).read_text(encoding="utf-8"))
+            self.assertTrue(plan["model_warning"])
+
+            proj2 = self._attach(td, "dead_def_proj")
+            self._write_default_model(proj2, "ghost-model", "bogus")
+            studio.save_project_state(proj2, {
+                "platforms": {"devin": {"enabled": False}},
+                "models": {}, "providers": {}})
+            code, res = self.api("/api/task/pool/register", method="POST", body={
+                "project": str(proj2),
+                "tasks": [{
+                    "title": "Model-less scoped fix",
+                    "goal": "Fix a minor css badge label.",
+                    "allowed_files": [".agentsflower/studio/studio.css"],
+                    "criteria": ["C-01: fix applied"],
+                }],
+            })
+            self.assertEqual(code, 200, res)
+            task = res["tasks"][0]
+            self.assertIn("no executable backend", task["model_warning"])
+            self.assertIn("no activated fallback", task["model_warning"])
+
     def test_chat_composer_filter_and_default_warning_markers(self):
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/studio.js") as resp:
             js = resp.read().decode("utf-8")

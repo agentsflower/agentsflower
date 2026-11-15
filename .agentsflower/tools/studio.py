@@ -1136,9 +1136,8 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
         raw_stage = str(raw.get("stage") or default_stage).strip()
         m_stg = re.search(r"\d+", raw_stage)
         stage = str(int(m_stg.group(0))) if m_stg else (raw_stage or str(default_stage))
-        tool = str(raw.get("tool") or "devin").strip()
-        model = str(raw.get("model") or "swe-2-high").strip()
-        tool, model, model_warn = enforce_project_model_whitelist(target_root, tool, model)
+        tool, model, model_warn = resolve_task_worker_model(
+            target_root, flow_root, raw.get("tool"), raw.get("model"))
         effort = str(raw.get("effort") or "high").strip()
         complexity_val = raw.get("complexity") or ("high" if effort in ("high", "xhigh", "max", "ultra") else "standard")
         raw_dep = raw.get("depends") or raw.get("depends_on") or "none"
@@ -1183,6 +1182,8 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
         pricing_info = lookup_model_pricing(model=model, tool=tool, flow_root=flow_root)
         if raw.get("planned_cost_usd") is not None:
             planned_cost_usd = round(float(raw["planned_cost_usd"]), 6)
+        elif pricing_info["input_per_1m"] is None or pricing_info["output_per_1m"] is None:
+            planned_cost_usd = None  # no documented price - never an invented tariff
         else:
             planned_cost_usd = round(
                 (planned_input_tokens * pricing_info["input_per_1m"] + planned_output_tokens * pricing_info["output_per_1m"]) / 1_000_000,
@@ -1230,7 +1231,7 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             f"Depends on: {depends}",
             f"Skills: {skills_str}",
             f"Planned tokens: {planned_tokens} (in: {planned_input_tokens}, out: {planned_output_tokens})",
-            f"Planned cost USD: ${planned_cost_usd:.4f}",
+            f"Planned cost USD: {'unknown' if planned_cost_usd is None else f'${planned_cost_usd:.4f}'}",
             f"Branch: {tid.lower()}-{slug or 'task'}",
             f"Worktree: {wt_path}",
             "Independent check: tester",
@@ -3404,6 +3405,48 @@ def enforce_project_model_whitelist(project_root: Path, tool: str, model: str) -
                                f"'{fb_model}' ({fb_tool})")
 
 
+def _executable_backend(state: dict, tool: str) -> bool:
+    """A backend the project can in principle execute: a managed CLI/local
+    platform (_PLATFORM_PROBES) or a configured provider whose last live probe
+    succeeded - a catalogue-only provider holds only stale stored models, so it
+    is not an executable backend (the same boundary project_model_fallback
+    draws for providers)."""
+    if tool in _PLATFORM_PROBES:
+        return True
+    conf = (state.get("providers") or {}).get(tool)
+    return isinstance(conf, dict) and conf.get("reachable") is not False
+
+
+def resolve_task_worker_model(target_root: Path, flow_root: Path, tool, model) -> tuple[str, str, str]:
+    """The (tool, model, warning) a new task contract runs under. An explicit
+    model choice is kept unchanged; a task declaring none inherits the
+    configured default worker model (docs/model-options.json), or the devin
+    floor when none is configured. The configured default is applied only
+    under admission: a deactivated pick (enforce_project_model_whitelist) or a
+    non-executable backend is never applied silently - the nearest activated
+    fallback is substituted and the refusal returned as the warning; with no
+    fallback the pick stays and the warning names why."""
+    tool = str(tool or "").strip()
+    model = str(model or "").strip()
+    warning = ""
+    if not model:
+        default = get_default_worker_model(flow_root) or {}
+        model = str(default.get("model") or "").strip() or "swe-2-high"
+        tool = tool or str(default.get("tool") or "").strip() or "devin"
+        if not _executable_backend(load_project_state(Path(target_root)), tool):
+            fb_tool, fb_model = project_model_fallback(Path(target_root), tool, model)
+            if fb_model and (fb_tool, fb_model) != (tool, model):
+                warning = (f"default worker model '{model}' on '{tool}' has no executable "
+                           f"backend; substituted nearest activated fallback "
+                           f"'{fb_model}' ({fb_tool})")
+                tool, model = fb_tool, fb_model
+            else:
+                warning = (f"default worker model '{model}' on '{tool}' has no executable "
+                           "backend and no activated fallback is configured")
+    tool, model, warn = enforce_project_model_whitelist(Path(target_root), tool or "devin", model)
+    return tool, model, warning or warn
+
+
 # --- Live CLI Chat Execution Engine (/api/chat) ---
 
 CHAT_EXEC_TIMEOUT = 30
@@ -4486,8 +4529,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             title = body.get("title", "").strip()
             role = body.get("role", "developer").strip()
             stage = str(body.get("stage", "7"))
-            tool = body.get("tool", "devin").strip()
-            model = body.get("model", "swe-2-high").strip()
+            tool, model, model_warn = resolve_task_worker_model(
+                target_root, flow_root, body.get("tool"), body.get("model"))
             goal = body.get("goal", "").strip()
             allowed = body.get("allowed", [])
             criteria = body.get("criteria", [])
@@ -4574,7 +4617,10 @@ Resume: none
                 pass
 
             rel_path = str(file_path.relative_to(target_root)) if file_path.is_relative_to(target_root) else str(file_path)
-            self.send_json({"ok": True, "task_id": tid, "file": rel_path})
+            res = {"ok": True, "task_id": tid, "file": rel_path}
+            if model_warn:
+                res["model_warning"] = model_warn
+            self.send_json(res)
             return
 
         self.send_json({"ok": False, "error": "Unknown API endpoint"}, 404)
