@@ -1079,8 +1079,20 @@ def admission(t, tool, rt_dir=None):
     adm_model = model if tool in CLI_TOOLS else str(t.get("model") or "")
     if adm_tool and not adm_model:
         # an empty Model line runs the CLI's own default: the policy binds the
-        # resolved identity, not only the platform
+        # resolved identity, not only the platform; a managed CLI whose true
+        # default the catalogue cannot declare is refused before a worker runs
+        # it unattended - a --manual attempt is the human's own session and
+        # gets a visible warning instead of a silent pass
         adm_model = cli_default_model(adm_tool)
+        if not adm_model:
+            why = (f"the catalogue declares no default model for '{adm_tool}': "
+                   "an empty Model line cannot bind the model the session runs")
+            if tool in CLI_TOOLS:
+                return [f"{why} - name the model in the Task File"], None
+            print(f"warning: {why} - the model this session runs is unchecked",
+                  file=sys.stderr)
+            evidence = dict(evidence)
+            evidence["warning"] = why
     if adm_tool:
         admissible, why = project_model_admission(project_state(), adm_tool, adm_model)
         if not admissible:
@@ -1098,6 +1110,8 @@ def log_admission(tid, evidence, rt_dir=None):
           "deviation": evidence.get("deviation"), "jevRequestId": evidence.get("jevRequestId")}
     if evidence.get("exception"):
         ev["routingException"] = evidence["exception"]
+    if evidence.get("warning"):
+        ev["warning"] = evidence["warning"]
     _log(tid, ev, rt_dir)
 
 

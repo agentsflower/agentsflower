@@ -3276,6 +3276,58 @@ class TestChatModelAdmission(StudioApiCase):
             self.assertIn("deactivated", res.get("error", ""))
             run_mock.assert_not_called()
 
+    def test_chat_resolved_default_comes_from_the_real_catalogue(self):
+        """T-423 C-01/C-02/C-04: an empty-model devin chat resolves swe-2-high
+        through the live catalogue's tool-named option - refused when that model
+        is deactivated, and the identical default runs when the flags are clean."""
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "chat_real_default")
+            studio.save_project_state(proj, {
+                "platforms": {},
+                "models": {"devin": {"swe-2-high": {"enabled": False}}},
+                "providers": {}})
+            with patch.object(studio.shutil, "which", return_value="/fake/bin/devin"), \
+                    patch.object(studio, "_chat_run",
+                                 return_value=(0, "unexpected", False)) as run_mock:
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "devin", "model": "",
+                    "messages": [{"role": "user", "content": "hi"}]})
+            self.assertEqual(code, 403, res)
+            self.assertIn("swe-2-high", res.get("error", ""))
+            self.assertIn("deactivated", res.get("error", ""))
+            run_mock.assert_not_called()
+            # flag-clean: the declared default is admitted and executes unchanged
+            studio.save_project_state(proj, {"platforms": {}, "models": {}, "providers": {}})
+            with patch.object(studio.shutil, "which", return_value="/fake/bin/devin"), \
+                    patch.object(studio, "_chat_run",
+                                 return_value=(0, "Default reply", False)) as run_mock:
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "devin", "model": "",
+                    "messages": [{"role": "user", "content": "hi"}]})
+            self.assertEqual(code, 200, res)
+            self.assertEqual(res.get("reply"), "Default reply")
+            run_mock.assert_called_once()
+
+    def test_chat_refuses_an_undeclared_cli_default(self):
+        """T-423 C-03: a managed CLI whose true default the catalogue cannot
+        declare is visibly refused on an empty-model chat - the backend is
+        never spawned with an unchecked identity."""
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "chat_no_default")
+            studio.save_project_state(proj, {"platforms": {}, "models": {}, "providers": {}})
+            with patch.object(studio.route, "cli_default_model", return_value=""), \
+                    patch.object(studio.shutil, "which", return_value="/fake/bin/devin"), \
+                    patch.object(studio, "_chat_run",
+                                 return_value=(0, "unexpected", False)) as run_mock:
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "devin", "model": "",
+                    "messages": [{"role": "user", "content": "hi"}]})
+            self.assertEqual(code, 403, res)
+            self.assertIn("no default model", res.get("error", ""))
+            run_mock.assert_not_called()
+
 
 class TestStructuredThreadSwitcher(StudioApiCase):
     """T-175: two-section thread switcher - Researches (folders) above

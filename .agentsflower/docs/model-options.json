@@ -126,6 +126,13 @@
       "not_for": "tasks whose contract names a concrete model, or evidence that must bind a recorded model identity",
       "quota_group": "devin"
     },
+    "devin": {
+      "tool": "devin", "model": "swe-2-high", "tier": "high",
+      "roles": ["developer", "tester", "orchestrator"],
+      "what": "The Devin CLI's own default model (swe-2-high): what a devin session consumes when a task names no model",
+      "not_for": "tasks that must bind a recorded concrete model or a non-default effort tier",
+      "quota_group": "devin"
+    },
     "codex-gpt-6.1-sol": {
       "tool": "codex", "model": "gpt-6.1-sol",
       "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "default_effort": "high",
@@ -147,8 +154,16 @@
       "until": "2026-10-17",
       "quota_group": "codex"
     },
+    "codex": {
+      "tool": "codex", "model": "gpt-6.1-sol", "tier": "high",
+      "roles": ["developer", "tester"],
+      "what": "The Codex CLI's own default model (gpt-6.1-sol): what a codex session consumes when a task names no model",
+      "not_for": "tasks that must bind a recorded concrete model",
+      "until": "2026-10-17",
+      "quota_group": "codex"
+    },
     "agy": {
-      "tool": "agy",
+      "tool": "agy", "model": "gemini-3.8-flash-medium",
       "model_by_effort": {"low": "gemini-3.8-flash-low", "medium": "gemini-3.8-flash-medium", "high": "gemini-3.8-flash-high"},
       "default_effort": "medium",
       "roles": ["developer", "tester", "orchestrator"],
@@ -211,6 +226,14 @@
       "roles": ["developer", "tester"],
       "what": "Claude Code subscription model for demanding implementation and review; the human reports no usable resources on 2026-10-18, so it is ineligible",
       "not_for": "anything while the no-resources report holds",
+      "until": "2026-10-17",
+      "quota_group": "claude"
+    },
+    "claude": {
+      "tool": "claude", "model": "sonnet", "tier": "medium",
+      "roles": ["developer", "tester"],
+      "what": "The Claude Code CLI's own default model (sonnet): what a claude session consumes when a task names no model",
+      "not_for": "tasks that must bind a recorded concrete model",
       "until": "2026-10-17",
       "quota_group": "claude"
     }

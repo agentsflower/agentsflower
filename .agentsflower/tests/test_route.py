@@ -1,5 +1,6 @@
 """route.py against a local stand-in for the TypeSafe API: the real HTTP path, no network, no real key.
 Request and answer shapes follow https://docs.typesafe.ai (api, choice, score, confidence)."""
+import io
 import json
 import os
 import shutil
@@ -606,6 +607,81 @@ class ProjectAdmissionTests(unittest.TestCase):
                 patch.object(route, "project_state", return_value=self.state()):
             problems, _ev = route.admission(task, "devin", rt_dir=self.rt_dir)
         self.assertEqual(problems, [], "flag-clean flags admit the same resolved default")
+
+    def test_cli_default_model_resolves_the_real_catalogue_defaults(self):
+        """T-423 C-01: every managed CLI's tool-named option in the live catalogue
+        declares the CLI's true internal default, so an empty Model line binds a
+        checkable identity; a local runtime has no honest static default."""
+        route = self.route
+        self.assertEqual(route.cli_default_model("devin"), "swe-2-high")
+        self.assertEqual(route.cli_default_model("codex"), "gpt-6.1-sol")
+        self.assertEqual(route.cli_default_model("claude"), "sonnet")
+        self.assertEqual(route.cli_default_model("agy"), "gemini-3.8-flash-medium")
+        self.assertEqual(route.cli_default_model("ollama"), "",
+                         "ollama resolves its pick at run time, not in the catalogue")
+        self.assertEqual(route.cli_default_model("bogus"), "")
+
+    def test_admission_binds_the_real_cli_default_model(self):
+        """T-423 C-02 (the documented repro): an empty-Model devin launch resolves
+        swe-2-high through the live catalogue and is refused when that model is
+        flag-deactivated; flag-clean flags admit the same default unchanged."""
+        route, gate = self.route, self.gate
+        task_file = Path(self.tmp.name) / "T-001-probe.md"
+        task_file.write_text(TASK, encoding="utf-8")
+        task = {"id": "T-001", "file": str(task_file),
+                "role": "developer", "tool": "devin", "model": "", "effort": None}
+        rec = dict(json.loads((self.rt_dir / "T-001.route.json").read_text(encoding="utf-8"))[0],
+                   requirementsHash=gate.requirements_hash(task_file.read_text(encoding="utf-8")))
+        (self.rt_dir / "T-001.route.json").write_text(json.dumps([rec]), encoding="utf-8")
+        st = {"platforms": {}, "providers": {},
+              "models": {"devin": {"swe-2-high": {"enabled": False}}}}
+        for tool in ("devin", None):
+            with self.subTest(tool=tool), \
+                    patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": ""}), \
+                    patch.object(route, "project_state", return_value=st):
+                problems, _ev = route.admission(task, tool, rt_dir=self.rt_dir)
+            self.assertTrue(problems)
+            self.assertIn("swe-2-high", problems[0])
+            self.assertIn("deactivated", problems[0])
+        with patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": ""}), \
+                patch.object(route, "project_state", return_value=self.state()):
+            problems, _ev = route.admission(task, "devin", rt_dir=self.rt_dir)
+        self.assertEqual(problems, [])
+
+    def test_admission_refuses_an_undeclared_cli_default(self):
+        """T-423 C-03: a managed CLI whose true default the catalogue cannot
+        declare never runs an unchecked identity silently - an unattended
+        launch is refused, and a --manual attempt (the human's own session)
+        gets a visible warning recorded with the admission."""
+        route, gate = self.route, self.gate
+        task_file = Path(self.tmp.name) / "T-001-probe.md"
+        task_file.write_text(TASK, encoding="utf-8")
+        task = {"id": "T-001", "file": str(task_file),
+                "role": "developer", "tool": "devin", "model": "", "effort": None}
+        rec = dict(json.loads((self.rt_dir / "T-001.route.json").read_text(encoding="utf-8"))[0],
+                   requirementsHash=gate.requirements_hash(task_file.read_text(encoding="utf-8")))
+        (self.rt_dir / "T-001.route.json").write_text(json.dumps([rec]), encoding="utf-8")
+
+        def no_default(tool, model=None, opts=None):
+            if model is not None:
+                return None, None
+            return "devin", {"tool": "devin", "tier": "high"}  # declares no model
+
+        with patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": ""}), \
+                patch.object(route.quota_groups, "option_for", side_effect=no_default), \
+                patch.object(route, "project_state", return_value=self.state()):
+            problems, ev = route.admission(task, "devin", rt_dir=self.rt_dir)
+        self.assertIsNone(ev)
+        self.assertTrue(problems)
+        self.assertIn("no default model", problems[0])
+        with patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": ""}), \
+                patch.object(route.quota_groups, "option_for", side_effect=no_default), \
+                patch.object(route, "project_state", return_value=self.state()), \
+                patch("sys.stderr", new_callable=io.StringIO) as err:
+            problems, ev = route.admission(task, None, rt_dir=self.rt_dir)
+        self.assertEqual(problems, [], "a --manual attempt is warned, not refused")
+        self.assertIn("no default model", ev["warning"])
+        self.assertIn("no default model", err.getvalue())
 
 
 class SharedFailoverCandidatesTests(unittest.TestCase):
