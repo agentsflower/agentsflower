@@ -45,9 +45,17 @@ Enforcement (the routing policy): every call persists an assessment record - sch
 Launch admission (run_task.py, and tick.py's automatic launches): the latest assessment must exist, match
 the current requirementsHash and be status ok with usable provenance, and the resolved identity after
 env/CLI overrides (AGENTFLOW_<TOOL>_ARGS filtered by the task's Model line) must still meet the recorded
-requirement - the same rule binds backups, retries and resumed attempts. A `Routing exception: <reason>`
-header line is an explanatory note recorded with the admission; it never substitutes for evidence and
-never admits a launch. Historical `human-exception` events stay in existing route records as audit data.
+requirement - the same rule binds backups, retries and resumed attempts. Every entry (selection above,
+launch, the Jev backup, Studio chat) also enforces the one project admission policy
+(project_model_admission): project platform/model flags and the supported-backend set are honored
+identically - including --manual launches, where the evidence gate is skipped but the policy is not.
+The policy binds the resolved identity: an empty Model line runs the CLI's own default, resolved
+through cli_default_model, and a post-gate pick (Studio's ollama auto-select) is rechecked before it
+executes. Advisory paths that recommend without launching (shared_failover_candidates,
+plan_route.recommend) do not carry project state and stay outside the policy by contract.
+A `Routing exception: <reason>` header line is an explanatory note recorded with the admission; it
+never substitutes for evidence and never admits a launch. Historical `human-exception` events stay in
+existing route records as audit data.
 
 Key: TYPESAFE_API_KEY, or a file named by AGENTFLOW_TYPESAFE_KEY_FILE (outside the repository); never printed or
 stored. Base URL: TYPESAFE_BASE_URL (default https://api.typesafe.ai). Exit: 0 high band, 4 medium band (printed, not
@@ -69,7 +77,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paths import FLOW_ROOT  # noqa: E402
+from paths import FLOW_ROOT, REPO_ROOT  # noqa: E402
 import gate  # noqa: E402
 import machine_capacity  # noqa: E402
 import quota_groups  # noqa: E402
@@ -150,28 +158,93 @@ def live_reason(o):
     return None if cli_usable(o["tool"], o.get("quota_group")) else f"no {o['tool']} executable"
 
 
-def eligibility(options, role, avoid_tool, today):
+# One admission policy for every model entry point (T-248): launch (admission), Jev routing
+# selection, the Jev backup (backup_ok) and Studio chat all refuse the same (tool, model)
+# under the same project flags and the same supported-backend set - no entry admits what
+# another refuses.
+MANAGED_BACKENDS = CLI_TOOLS + ("ollama",)  # the managed CLIs plus the local Ollama runtime
+
+
+def project_state(root=None):
+    """The project's model admission flags (the Studio Model settings store):
+    state/project-models.json inside the project's flow dir (`.agentsflower` or `.agentflow`
+    under the root, else the root itself). Missing or unparsable state is an empty policy:
+    nothing is deactivated."""
+    root = Path(root) if root else REPO_ROOT
+    flow = next((root / n for n in (".agentsflower", ".agentflow") if (root / n).is_dir()), root)
+    try:
+        state = json.loads((flow / "state" / "project-models.json").read_text(encoding="utf-8"))
+        return state if isinstance(state, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def executable_backend(state, tool):
+    """In the supported-backend set: a managed CLI/local runtime (CLI_TOOLS plus ollama) or a
+    configured third-party provider whose last live probe succeeded."""
+    if tool in MANAGED_BACKENDS:
+        return True
+    conf = (state or {}).get("providers", {}).get(tool)
+    return isinstance(conf, dict) and conf.get("reachable") is not False
+
+
+def project_model_admission(state, tool, model):
+    """(ok, reason): the single policy every entry enforces. A platform or model the project
+    deactivated, or a backend outside the supported set, is refused; everything else is in.
+    An empty flag set admits, so absent state changes nothing."""
+    tool, model = str(tool or ""), str(model or "")
+    state = state or {}
+    if not executable_backend(state, tool):
+        return False, f"platform '{tool}' has no executable backend"
+    if (state.get("platforms", {}).get(tool) or {}).get("enabled") is False:
+        return False, f"platform '{tool}' is deactivated for this project"
+    if model and (state.get("models", {}).get(tool, {}).get(model) or {}).get("enabled") is False:
+        return False, f"model '{model}' on '{tool}' is deactivated for this project"
+    return True, ""
+
+
+def cli_default_model(tool):
+    """The model a <tool> session runs when none is named - the 'model' the option
+    named after the tool in model-options.json declares for the CLI's own default,
+    '' when the catalogue names none. Launch admission and Studio chat resolve an
+    empty Model line through it so the one policy sees the resolved identity."""
+    _name, o = quota_groups.option_for(tool, None)
+    return str((o or {}).get("model") or "")
+
+
+def eligibility(options, role, avoid_tool, today, state=None):
     """(eligible, reasons): options offered to Jev now, plus why each remaining option is out. When the
-    independence filter would leave a tester nothing, the avoided tool stays (as available() did)."""
+    independence filter would leave a tester nothing, the avoided tool stays (as available() did).
+    `state` (project_state()) applies the one project admission policy: a deactivated platform or
+    model, or a backend outside the supported set, is out like a hold - before Jev ever sees it.
+    A caller that passes no state skips the project policy: that is only for advisory consumers
+    (the failover reserve list, plan recommendations) - every executable entry resolves the
+    policy against project_state(), so their suggestions can still be refused at launch."""
     eligible, reasons = {}, {}
     for name, o in options.items():
         r = static_reason(o, role, avoid_tool, today) or live_reason(o)
+        if r is None and state is not None:
+            ok, r = project_model_admission(state, o.get("tool"), o.get("model") or "")
+            r = None if ok else r
         (reasons if r else eligible).__setitem__(name, r or o)
     if avoid_tool and not any(o.get("tool") != avoid_tool for o in eligible.values()):
         for name, o in options.items():
             if name in eligible:
                 continue
             r = static_reason(o, role, None, today) or live_reason(o)
+            if r is None and state is not None:
+                ok, r = project_model_admission(state, o.get("tool"), o.get("model") or "")
+                r = None if ok else r
             if r is None:
                 eligible[name] = o
                 reasons.pop(name, None)
     return eligible, reasons
 
 
-def available(options, role, avoid_tool=None, today=None):
+def available(options, role, avoid_tool=None, today=None, state=None):
     """Options usable for the role right now - role, availability window, machine state, tester
     independence. Kept for the callers that need the bare dict; eligibility() also gives the reasons."""
-    return eligibility(options, role, avoid_tool, today or date.today().isoformat())[0]
+    return eligibility(options, role, avoid_tool, today or date.today().isoformat(), state)[0]
 
 
 def option_ceiling(o):
@@ -265,7 +338,12 @@ def shared_failover_candidates(cfg, required_effort=None, complexity=None, role=
       state / reason - T-255's honest vocabulary: 'held', 'missing' (no executable), or
         'unknown' (nothing rules it out and nothing was live-checked).
     'excluded' honestly reports every catalogued option the contract rules out (role,
-    from/until window, below the requirement): those names are never candidates."""
+    from/until window, below the requirement): those names are never candidates.
+
+    Advisory only: this list deliberately does not apply the project admission policy
+    (project flags and the supported-backend set) - it has no state to resolve. A
+    deactivated platform/model it names is still refused where a launch is admitted
+    (admission(), backup_ok()); the reserve suggestion itself is not an execution."""
     today = today or date.today().isoformat()
     eff = required_effort or (cfg.get("floor") or {}).get("effort")
     required = {"effort": eff, "complexity": complexity}
@@ -534,7 +612,8 @@ def route(tid, apply=False, opener=urllib.request.urlopen, today=None):
             if avoid in (cfg.get("prefer") or []):
                 avoid = None  # a preferred CLI stays eligible: independence is the isolated checkout
         all_options = cfg.get("options", {})
-        eligible, excluded = eligibility(all_options, t["role"], avoid, today)
+        state = project_state()
+        eligible, excluded = eligibility(all_options, t["role"], avoid, today, state)
         rec["excluded"] = excluded
         rec["eligibleOptions"] = sorted(eligible)
         if not eligible:
@@ -577,7 +656,18 @@ def route(tid, apply=False, opener=urllib.request.urlopen, today=None):
         (inadequate if r else candidates).__setitem__(name, r or o)
     order = admission_order(candidates, cfg, probs, required["effort"])
     # Options that meet the requirement but cannot run now: the resource reason a blocked launch waits on.
+    # The resolved identity passes the same admission policy the other entries enforce: a
+    # deactivated platform/model or unsupported backend cannot serve even when adequate and
+    # unheld - the same refusal launch, backup and chat produce under these flags.
     held = {}
+    for name in list(order):
+        o = candidates[name]
+        admissible, why = project_model_admission(state, o.get("tool"),
+                                                resolve_requirement(o, required["effort"])[0] or "")
+        if admissible:
+            continue
+        order.remove(name)
+        held[name] = why
     for name, o in all_options.items():
         if name in candidates or name in inadequate:
             continue
@@ -982,6 +1072,19 @@ def admission(t, tool, rt_dir=None):
         sel = evidence.get("selected") or {}
         evidence["deviation"] = bool(sel) and (sel.get("tool"), sel.get("model"), sel.get("effort")) != \
             (tool, model, effort)
+    # The project admission policy is the same at every entry: a deactivated platform/model or
+    # a backend outside the supported set is refused here exactly as routing selection, the
+    # Jev backup and Studio chat refuse it - including a --manual launch's header identity.
+    adm_tool = tool if tool in CLI_TOOLS else str(t.get("tool") or "")
+    adm_model = model if tool in CLI_TOOLS else str(t.get("model") or "")
+    if adm_tool and not adm_model:
+        # an empty Model line runs the CLI's own default: the policy binds the
+        # resolved identity, not only the platform
+        adm_model = cli_default_model(adm_tool)
+    if adm_tool:
+        admissible, why = project_model_admission(project_state(), adm_tool, adm_model)
+        if not admissible:
+            return [f"the project admission policy refuses this launch: {why}"], None
     return [], evidence
 
 
@@ -1020,6 +1123,9 @@ def backup_ok(tid, tool, model, effort, rt_dir=None, t=None):
         return False, "; ".join(problems)
     env_model, _env_effort = env_selected(tool)
     name, o = quota_groups.option_for(tool, model or env_model)
+    admissible, why = project_model_admission(project_state(), tool, model or env_model)
+    if not admissible:
+        return False, f"the project admission policy refuses the backup: {why}"
     end = machine_capacity.limit_until(tool, (o or {}).get("quota_group"))
     if end:
         return False, f"{name or tool} is limited until {end.strftime('%Y-%m-%dT%H:%M:%SZ')}"

@@ -418,6 +418,195 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(sorted(route.available({"x": {"tool": "claude"}}, "tester", avoid_tool="claude")), ["x"],
                              "the only option stays when nothing else is left")
 
+    def flags(self, **kw):
+        state = {"platforms": {}, "models": {}, "providers": {}, **kw}
+        (self.root / ".agentflow" / "state" / "project-models.json").write_text(
+            json.dumps(state), encoding="utf-8")
+
+    def test_deactivated_platform_never_reaches_jev(self):
+        """T-248 U-01/U-02: a project-deactivated platform is excluded before the Jev call,
+        like a hold - routing refuses it exactly as launch and chat do under the same flags."""
+        self.flags(platforms={"devin": {"enabled": False}})
+        Fake.answers = {"option": option("codex-max", 0.95, {"codex-max": 0.9, "devin-high": 0.1}),
+                        "effort": effort("high"), "complexity": complexity(0.4)}
+        r = self.route("T-001", "--apply")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rec = self.log()[-1]
+        self.assertEqual(rec["choice"], "codex-max")
+        self.assertIn("deactivated", rec["excluded"]["devin-high"])
+        self.assertIn("deactivated", rec["excluded"]["devin-max"])
+        crit = Fake.seen[-1]["body"]["questions"]["option"]["criteria"]
+        self.assertEqual(sorted(crit), ["claude", "codex-max"],
+                         "deactivated options are not offered to Jev")
+
+    def test_deactivated_resolved_model_rotates_selection_and_backup(self):
+        """T-248 U-02/U-03: a deactivated resolved model is refused at selection and can
+        never become the Jev backup - the flag-clean adequate option wins both."""
+        self.flags(models={"devin": {"swe-2-high": {"enabled": False}}})
+        Fake.answers = {"option": option("codex-max", 0.95,
+                                           {"codex-max": 0.95, "devin-high": 0.04, "devin-max": 0.01}),
+                        "effort": effort("high"), "complexity": complexity(0.4)}
+        r = self.route("T-001", "--apply")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rec = self.log()[-1]
+        self.assertEqual(rec["choice"], "codex-max",
+                         "both devin options resolve to the deactivated swe-2-high at >=high")
+        self.assertIn("deactivated", rec["adequateHeld"]["devin-high"])
+        self.assertIn("deactivated", rec["adequateHeld"]["devin-max"])
+        self.assertIsNone(rec["backup"], "no flag-clean different-tool candidate remains")
+        self.assertIn("Tool: codex\nModel: gpt-6.1-sol", self.task())
+        self.assertNotIn("Backup Tool:", self.task())
+
+
+class ProjectAdmissionTests(unittest.TestCase):
+    """T-248 U-01..U-03: project_model_admission is the one policy every entry enforces -
+    routing selection excludes what the project deactivated or cannot execute, the
+    resolved-identity filter keeps a deactivated model out of choice and backup, and
+    backup_ok refuses exactly what launch and chat refuse under the same flags."""
+
+    def setUp(self):
+        sys.path.insert(0, str(FLOW / "tools"))
+        import route  # noqa: E402
+        import gate  # noqa: E402
+        self.route, self.gate = route, gate
+        self.tmp = tempfile.TemporaryDirectory()
+        self.rt_dir = Path(self.tmp.name) / "rt"
+        self.rt_dir.mkdir()
+        rec = {"event": "assessment", "schemaVersion": 1, "task": "T-001", "source": "jev",
+               "at": "2026-11-15T00:00:00Z", "band": "high", "status": "ok",
+               "requestId": "req_fixture", "required": {"effort": "high", "complexity": 0.4},
+               "selected": {"option": "devin-swe-2", "tool": "devin", "model": "swe-2-high"}}
+        (self.rt_dir / "T-001.route.json").write_text(json.dumps([rec]), encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def state(self, platforms=None, models=None, providers=None):
+        return {"platforms": platforms or {}, "models": models or {}, "providers": providers or {}}
+
+    def backup_ok(self, state, *args):
+        # the hold registry and env overrides stay out of this pure policy check
+        with patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": "", "AGENTFLOW_CODEX_ARGS": ""}), \
+                patch.object(self.route, "project_state", return_value=state), \
+                patch.object(self.route.machine_capacity, "limit_until", return_value=None):
+            return self.route.backup_ok("T-001", *args, rt_dir=self.rt_dir)
+
+    def test_shared_check_flags_and_backend(self):
+        route = self.route
+        st = self.state(platforms={"claude": {"enabled": False}},
+                        models={"devin": {"swe-2-high": {"enabled": False}}},
+                        providers={"prov": {"reachable": False},
+                                   "live": {"reachable": True}})
+        self.assertEqual(route.project_model_admission(st, "devin", "swe-2-high"),
+                         (False, "model 'swe-2-high' on 'devin' is deactivated for this project"))
+        self.assertEqual(route.project_model_admission(st, "claude", "opus"),
+                         (False, "platform 'claude' is deactivated for this project"))
+        self.assertEqual(route.project_model_admission(st, "bogus", "m"),
+                         (False, "platform 'bogus' has no executable backend"))
+        self.assertEqual(route.project_model_admission(st, "prov", "m"),
+                         (False, "platform 'prov' has no executable backend"),
+                         "a catalogue-only provider is not a supported backend")
+        self.assertEqual(route.project_model_admission(st, "devin", "swe-2-max"), (True, ""))
+        self.assertEqual(route.project_model_admission(st, "live", "m"), (True, ""),
+                         "a provider whose last live probe succeeded is a supported backend")
+        self.assertEqual(route.project_model_admission(st, "ollama", "qwen"), (True, ""),
+                         "the local runtime is a managed backend")
+
+    def test_routing_selection_excludes_deactivated_platform_and_model(self):
+        route = self.route
+        opts = {"devin-a": {"tool": "devin", "model": "m-a"},
+                "devin-b": {"tool": "devin", "model": "m-b"},
+                "codex": {"tool": "codex", "model": "gpt"},
+                "prov": {"tool": "openrouter", "model": "x"}}
+        st = self.state(platforms={"devin": {"enabled": False}},
+                        models={"codex": {"gpt": {"enabled": False}}},
+                        providers={})
+        eligible, excluded = route.eligibility(opts, "developer", None, TODAY.isoformat(), state=st)
+        self.assertEqual(eligible, {}, "every option is out: deactivated platform, model, no backend")
+        self.assertIn("deactivated", excluded["devin-a"])
+        self.assertIn("deactivated", excluded["devin-b"])
+        self.assertIn("deactivated", excluded["codex"])
+        self.assertIn("executable", excluded["prov"],
+                      "a provider outside the supported-backend set is refused either way")
+
+    def test_backup_ok_honors_project_flags(self):
+        state = self.state(models={"devin": {"swe-2-high": {"enabled": False}}})
+        ok, why = self.backup_ok(state, "devin", "swe-2-high", None)
+        self.assertFalse(ok)
+        self.assertIn("deactivated", why)
+        ok, why = self.backup_ok(state, "devin", "swe-2-max", None)
+        self.assertTrue(ok, why)
+        state = self.state(platforms={"devin": {"enabled": False}})
+        ok, why = self.backup_ok(state, "devin", "swe-2-max", None)
+        self.assertFalse(ok)
+        self.assertIn("deactivated", why)
+
+    def test_admission_refuses_deactivated_and_unsupported_identities(self):
+        """U-02/U-04: launch admission applies the flags through the same shared check
+        the chat entry enforces - identical verdicts at both entries."""
+        route, gate = self.route, self.gate
+        task_file = Path(self.tmp.name) / "T-001-probe.md"
+        task_file.write_text(TASK, encoding="utf-8")
+        task = {"id": "T-001", "file": str(task_file),
+                "role": "developer", "tool": "devin", "model": "swe-2-high", "effort": None}
+        rec = dict(json.loads((self.rt_dir / "T-001.route.json").read_text(encoding="utf-8"))[0],
+                   requirementsHash=gate.requirements_hash(task_file.read_text(encoding="utf-8")))
+        (self.rt_dir / "T-001.route.json").write_text(json.dumps([rec]), encoding="utf-8")
+        for state, want in (
+            ({"models": {"devin": {"swe-2-high": {"enabled": False}}}}, "deactivated"),
+            ({"platforms": {"devin": {"enabled": False}}}, "deactivated"),
+        ):
+            with self.subTest(state=state), \
+                    patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": ""}), \
+                    patch.object(route, "project_state",
+                                 return_value={"platforms": {}, "providers": {}, **state}):
+                problems, _ev = route.admission(task, "devin", rt_dir=self.rt_dir)
+            self.assertTrue(problems)
+            self.assertIn(want, problems[0])
+        with patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": ""}), \
+                patch.object(route, "project_state",
+                             return_value=self.state()):
+            problems, ev = route.admission(task, "devin", rt_dir=self.rt_dir)
+        self.assertEqual(problems, [])
+        self.assertEqual(ev["admitted"]["model"], "swe-2-high")
+
+    def test_admission_binds_the_resolved_cli_default_model(self):
+        """R-02 residual: an empty Model line runs the CLI's own default - the option
+        named after the tool in model-options.json declares it, and the shared check
+        must refuse a deactivated resolved default exactly as a named model, at a
+        managed and a --manual launch alike."""
+        route, gate = self.route, self.gate
+        task_file = Path(self.tmp.name) / "T-001-probe.md"
+        task_file.write_text(TASK, encoding="utf-8")
+        task = {"id": "T-001", "file": str(task_file),
+                "role": "developer", "tool": "devin", "model": "", "effort": None}
+        rec = dict(json.loads((self.rt_dir / "T-001.route.json").read_text(encoding="utf-8"))[0],
+                   requirementsHash=gate.requirements_hash(task_file.read_text(encoding="utf-8")))
+        (self.rt_dir / "T-001.route.json").write_text(json.dumps([rec]), encoding="utf-8")
+
+        def cli_default(tool, model=None, opts=None):
+            # the option named after the tool declares the CLI's own default model
+            if model is not None:
+                return None, None
+            return "devin", {"tool": "devin", "model": "default-m", "tier": "high"}
+
+        st = {"platforms": {}, "providers": {},
+              "models": {"devin": {"default-m": {"enabled": False}}}}
+        for tool in ("devin", None):
+            with self.subTest(tool=tool), \
+                    patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": ""}), \
+                    patch.object(route.quota_groups, "option_for", side_effect=cli_default), \
+                    patch.object(route, "project_state", return_value=st):
+                problems, _ev = route.admission(task, tool, rt_dir=self.rt_dir)
+            self.assertTrue(problems)
+            self.assertIn("deactivated", problems[0])
+            self.assertIn("default-m", problems[0])
+        with patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": ""}), \
+                patch.object(route.quota_groups, "option_for", side_effect=cli_default), \
+                patch.object(route, "project_state", return_value=self.state()):
+            problems, _ev = route.admission(task, "devin", rt_dir=self.rt_dir)
+        self.assertEqual(problems, [], "flag-clean flags admit the same resolved default")
+
 
 class SharedFailoverCandidatesTests(unittest.TestCase):
     """T-354 U-01..U-03: shared_failover_candidates is the single ordered reserve source a

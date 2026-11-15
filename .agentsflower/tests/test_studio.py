@@ -3181,6 +3181,101 @@ class TestChatModelAdmission(StudioApiCase):
             self.assertEqual(last["content"], "Enabled reply")
             self.assertNotIn("error", last)
 
+    def test_chat_and_shared_admission_enforce_one_policy(self):
+        """T-248 U-01/U-02/U-04: chat verdicts equal route.project_model_admission
+        verdicts - the single check launch, routing and the Jev backup also run -
+        under the identical project flags, including the supported-backend set."""
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "chat_parity")
+            studio.save_project_state(proj, {
+                "platforms": {"claude": {"enabled": False}},
+                "models": {"devin": {"swe-2-high": {"enabled": False}}},
+                "providers": {"prov": {"id": "prov", "reachable": False,
+                                       "models": [{"id": "openai/gpt-4o"}]}}})
+            state = studio.load_project_state(proj)
+            admitted = {
+                ("devin", "swe-2-high"): False,
+                ("claude", "claude-sonnet-4"): False,
+                ("prov", "openai/gpt-4o"): False,      # catalogue-only backend
+                ("bogus", "any-model"): False,          # outside the supported set
+                ("devin", "swe-2-max"): True,
+                ("ollama", "qwen2.5-coder"): True,
+            }
+            for (tool, model), want in admitted.items():
+                with self.subTest(tool=tool, model=model):
+                    self.assertEqual(
+                        route.project_model_admission(state, tool, model)[0], want)
+            with patch.object(studio.shutil, "which", side_effect=lambda n: f"/fake/bin/{n}"), \
+                    patch.object(studio, "_chat_run", return_value=(0, "unexpected", False)) as run_mock:
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "devin", "model": "swe-2-high",
+                    "messages": [{"role": "user", "content": "hi"}]})
+                self.assertEqual(code, 403, res)
+                self.assertIn("deactivated", res.get("error", ""))
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "claude", "model": "claude-sonnet-4",
+                    "messages": [{"role": "user", "content": "hi"}]})
+                self.assertEqual(code, 403, res)
+                self.assertIn("deactivated", res.get("error", ""))
+            run_mock.assert_not_called()
+            # the flag-clean model proceeds - identical admission at both entries
+            with patch.object(studio.shutil, "which", return_value="/fake/bin/devin"), \
+                    patch.object(studio, "_chat_run", return_value=(0, "Enabled reply", False)):
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "devin", "model": "swe-2-max",
+                    "messages": [{"role": "user", "content": "hi"}]})
+            self.assertEqual(code, 200, res)
+            self.assertEqual(res.get("reply"), "Enabled reply")
+
+    def test_chat_rechecks_the_resolved_model_after_the_gate(self):
+        """T-248 R-02 residual: the gate binds the identity that executes, not only
+        the request's - the ollama auto-pick and a CLI's catalogue-declared default
+        are refused exactly like a named deactivated model, before the backend runs."""
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "chat_resolved")
+            studio.save_project_state(proj, {
+                "platforms": {},
+                "models": {"ollama": {"qwen2.5-coder:7b": {"enabled": False}},
+                           "devin": {"swe-2-high": {"enabled": False}}},
+                "providers": {}})
+            # ollama: the request names the auto-pick sentinel; the resolved pick is refused
+            with patch.object(studio.local_adapter, "select_best_coding_model",
+                              return_value={"id": "qwen2.5-coder:7b",
+                                            "runtime_type": "ollama"}), \
+                    patch.object(studio.local_adapter, "chat_completion",
+                                 return_value={"ok": True, "content": "x",
+                                               "raw": {}}) as cc_mock:
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "ollama", "model": "local-ollama",
+                    "thread": "research-009", "persist": True,
+                    "messages": [{"role": "user", "content": "hi"}]})
+            self.assertEqual(code, 403, res)
+            self.assertIn("qwen2.5-coder:7b", res.get("error", ""))
+            self.assertIn("deactivated", res.get("error", ""))
+            cc_mock.assert_not_called()
+            rec = self._research_rec(proj, "research-009")
+            self.assertTrue(rec["messages"][-1].get("error"), rec["messages"])
+            # CLI tool: no model named - the catalogue's tool-named option resolves
+            # the CLI default, and a deactivated resolved default is refused
+            def cli_default(tool, model=None, opts=None):
+                if model is not None:
+                    return None, None
+                return "devin", {"tool": "devin", "model": "swe-2-high"}
+            with patch.object(studio.route.quota_groups, "option_for",
+                              side_effect=cli_default), \
+                    patch.object(studio.shutil, "which", return_value="/fake/bin/devin"), \
+                    patch.object(studio, "_chat_run",
+                                 return_value=(0, "unexpected", False)) as run_mock:
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "devin", "model": "",
+                    "messages": [{"role": "user", "content": "hi"}]})
+            self.assertEqual(code, 403, res)
+            self.assertIn("swe-2-high", res.get("error", ""))
+            self.assertIn("deactivated", res.get("error", ""))
+            run_mock.assert_not_called()
+
 
 class TestStructuredThreadSwitcher(StudioApiCase):
     """T-175: two-section thread switcher - Researches (folders) above

@@ -86,7 +86,9 @@ preventive sandbox on top. A tester on a CLI whose mode is not listed here is re
 Before a worker starts the launcher checks: routing admission (route.py: a usable requirements-bound assessment,
 and the resolved tool/model/effort after env overrides must still meet the recorded requirement - a missing,
 malformed, stale or non-ok record refuses; a 'Routing exception:' header line is a recorded note, never
-admission evidence), the executable exists, a free account-access probe (built-in default or
+admission evidence; the same gate applies the one project admission policy - project platform/model flags
+and the supported-backend set, honored identically by routing selection, the Jev backup and Studio chat),
+the executable exists, a free account-access probe (built-in default or
 AGENTFLOW_<TOOL>_PROBE; `off` = unsupported, refuses an unattended launch), an opted-in selected-model inference
 probe (AGENTFLOW_<TOOL>_MODEL_PROBE), observed quota/access limits (machine_capacity.py registry and
 tasks/.runtime/tool-limits.json), and machine capacity (slot + PORT claim). What was checked, from where, and when
