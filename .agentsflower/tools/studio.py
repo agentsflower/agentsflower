@@ -10,6 +10,7 @@ A modern, zero-dependency local web dashboard and multi-project cockpit:
 import argparse
 import ast
 import copy
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import mimetypes
@@ -1104,8 +1105,50 @@ def synthesize_tasks_from_chat(root: Path, body: dict) -> dict:
     return result
 
 
+@contextmanager
+def _registration_lock(flow_root: Path):
+    """Cross-process lock around the task-ID mint + write region: the same lock-file mechanism as
+    machine_capacity._locked (msvcrt.locking on Windows, fcntl.flock on POSIX) on a per-flow file, so
+    concurrent register_task_pool callers serialize and each re-reads fresh state inside."""
+    runtime_dir = flow_root / "tasks" / ".runtime"
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = runtime_dir / "register.lock"
+    with lock_path.open("a+b") as handle:
+        handle.seek(0, os.SEEK_END)
+        if handle.tell() == 0:
+            handle.write(b"0")
+            handle.flush()
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            for _ in range(100):
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.05)
+            else:
+                raise TimeoutError("task registration is busy")
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            handle.seek(0)
+            if os.name == "nt":
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
 def register_task_pool(target_root: Path, tasks_payload: list[dict], default_stage: str = "7") -> dict:
     flow_root = get_project_flow_root(target_root) or (target_root / ".agentsflower")
+    with _registration_lock(flow_root):
+        return _register_task_pool_locked(target_root, flow_root, tasks_payload, default_stage)
+
+
+def _register_task_pool_locked(target_root: Path, flow_root: Path, tasks_payload: list[dict], default_stage: str) -> dict:
     tasks_dir = flow_root / "tasks"
     tasks_dir.mkdir(parents=True, exist_ok=True)
     ledger_file = flow_root / "state" / "tasks.md"
