@@ -26,7 +26,7 @@ import time
 import urllib.parse
 import urllib.request
 import webbrowser
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -4748,7 +4748,8 @@ def find_free_port(start_port: int = 8888, max_attempts: int = 20) -> int:
 def run_studio(port: int = 8888, auto_open: bool = False):
     actual_port = find_free_port(port)
     server_address = ("127.0.0.1", actual_port)
-    httpd = HTTPServer(server_address, StudioHandler)
+    httpd = ThreadingHTTPServer(server_address, StudioHandler)
+    httpd.daemon_threads = True
     url = f"http://127.0.0.1:{actual_port}/"
     print("\n=======================================================")
     print("  [AgentsFlower Studio] Local Web UI is LIVE!")
