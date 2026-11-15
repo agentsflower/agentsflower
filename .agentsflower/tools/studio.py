@@ -551,6 +551,7 @@ def compute_conversation_blast_radius(
 ) -> dict:
     symbol_to_file, module_importers, basename_to_rel = _index_repo_ast_symbols(root)
     affected: list[str] = []
+    unresolved: list[str] = []
     matched_symbols: list[str] = []
     targets: list[str] = []
 
@@ -586,6 +587,10 @@ def compute_conversation_blast_radius(
         elif low in known_artifacts or ext in (".css", ".html", ".txt", ".xml", ".scss", ".less", ".vue", ".svelte"):
             _add_file(token)
             targets.append(token)
+        else:
+            norm = token.replace(chr(92), "/").removeprefix("./").lstrip("/")
+            if norm and norm not in unresolved:
+                unresolved.append(norm)
 
     for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", text or ""):
         if tok in symbol_to_file:
@@ -603,7 +608,7 @@ def compute_conversation_blast_radius(
         flow = get_project_flow_root(root) or (root / ".agentsflower")
         graft_rt_root = flow / "tasks" / ".runtime" / "graft"
         had_rt = graft_rt_root.exists()
-        probe_targets = targets[:1] if targets else ["studio.py"]
+        probe_targets = targets[:1]
         try:
             g_files = graft.graft_blast_radius(root, probe_targets)
             for gf in g_files or []:
@@ -633,6 +638,7 @@ def compute_conversation_blast_radius(
         "targets": targets[:8],
         "symbols": matched_symbols[:10],
         "affected_files": affected[:12],
+        "unresolved": unresolved[:8],
         "engine": "graft-ast",
     }
 
@@ -962,13 +968,15 @@ def synthesize_tasks_from_chat(root: Path, body: dict) -> dict:
             parts.append(val.strip())
 
     full_text = nl.join(parts).strip()
-    if not full_text:
+    synthetic_discussion = not full_text
+    if synthetic_discussion:
         full_text = nl.join([
             "1. Architect conversational task synthesis in studio.py with Graft AST blast radius.",
             "2. Verify synthesized task pool in test_studio.py.",
         ])
 
-    blast = compute_conversation_blast_radius(root, full_text, invoke_graft=True, fallback_defaults=True)
+    blast = compute_conversation_blast_radius(root, full_text, invoke_graft=True, fallback_defaults=False)
+    unresolved_seen = set(blast.get("unresolved") or [])
     items = _extract_discussion_items(full_text)
     next_num = _next_task_number(flow_root)
     draft_tasks: list[dict] = []
@@ -976,6 +984,10 @@ def synthesize_tasks_from_chat(root: Path, body: dict) -> dict:
     for idx, item in enumerate(items):
         item_blast = compute_conversation_blast_radius(root, item, invoke_graft=False, fallback_defaults=False)
         item_files = list(item_blast["affected_files"] or blast["affected_files"])
+        unresolved_seen.update(item_blast.get("unresolved") or [])
+        item_files.extend(f for f in item_blast.get("unresolved") or [] if f not in item_files)
+        unresolved_files = [f for f in item_files if f in unresolved_seen]
+        scope_uncertain = bool(unresolved_files) or not item_files or synthetic_discussion
         for f in item_files:
             if f not in blast["affected_files"]:
                 blast["affected_files"].append(f)
@@ -998,9 +1010,19 @@ def synthesize_tasks_from_chat(root: Path, body: dict) -> dict:
         skills = map_task_skills(root, item, item_files)
         role = "developer"
         criteria = [
-            f"C-01: {title} implemented within allowed files ({', '.join(item_files[:3])}).",
+            f"C-01: {title} implemented within allowed files ({', '.join(item_files[:3]) or 'unresolved - see scope note'}).",
             f"C-02: Verification suite passes cleanly: python -m unittest discover -s {flow_root.name}/tests.",
         ]
+        if scope_uncertain:
+            if unresolved_files:
+                uncertain_detail = ", ".join(unresolved_files)
+            elif synthetic_discussion:
+                uncertain_detail = "no discussion supplied - synthesized demo scope"
+            else:
+                uncertain_detail = "no product file resolved from the discussion"
+            criteria.append(
+                f"C-{len(criteria) + 1:02d}: File scope UNCERTAIN ({uncertain_detail}); confirm Allowed files before dispatch."
+            )
         budget = estimate_task_budget(
             prompt_text=item,
             blast_files=item_files,
@@ -1025,6 +1047,8 @@ def synthesize_tasks_from_chat(root: Path, body: dict) -> dict:
             "allowed": item_files,
             "allowed_files": item_files,
             "blast_radius": item_files,
+            "scope_uncertain": scope_uncertain,
+            "unresolved_files": unresolved_files,
             "criteria": criteria,
             "planned_input_tokens": budget["planned_input_tokens"],
             "planned_output_tokens": budget["planned_output_tokens"],

@@ -1155,6 +1155,132 @@ class TestTaskSynthesisAndPool(StudioApiCase):
         self.assertEqual(len(set(ids)), len(reqs))
         self.assertEqual({t.get("goal") for t in tasks}, set(reqs))
 
+    def test_synthesize_scopes_allowed_files_to_selected_product_files(self):
+        code, res = self.api(
+            "/api/task/synthesize",
+            method="POST",
+            body={
+                "project": str(studio.REPO_ROOT),
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": (
+                            "1. Tighten gate checks in gate.py. "
+                            "2. Extend ledger rows in ledger.py."
+                        ),
+                    }
+                ],
+            },
+        )
+        self.assertEqual(code, 200, res)
+        tasks = res.get("tasks", [])
+        self.assertEqual(len(tasks), 2, tasks)
+        gate_task = next(t for t in tasks if "gate.py" in t["goal"])
+        ledger_task = next(t for t in tasks if "ledger.py" in t["goal"])
+        self.assertIn(".agentsflower/tools/gate.py", gate_task["allowed_files"])
+        self.assertIn(".agentsflower/tools/ledger.py", ledger_task["allowed_files"])
+        for t in tasks:
+            self.assertFalse(t.get("scope_uncertain"), t)
+            self.assertFalse(any("UNCERTAIN" in str(c) for c in t["criteria"]), t)
+
+    def test_synthesize_unresolvable_selection_keeps_literal_and_marks_uncertainty(self):
+        from unittest.mock import patch
+
+        with patch.object(studio.graft, "graft_blast_radius", return_value=[]):
+            code, res = self.api(
+                "/api/task/synthesize",
+                method="POST",
+                body={
+                    "project": str(studio.REPO_ROOT),
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": "1. Wire billing into web/billing_daemon.py.",
+                        }
+                    ],
+                },
+            )
+        self.assertEqual(code, 200, res)
+        task = res["tasks"][0]
+        self.assertNotIn(".agentsflower/tools/studio.py", task["allowed_files"])
+        self.assertNotIn(".agentsflower/tests/test_studio.py", task["allowed_files"])
+        self.assertIn("web/billing_daemon.py", task["allowed_files"])
+        self.assertTrue(task.get("scope_uncertain"))
+        self.assertIn("web/billing_daemon.py", task.get("unresolved_files"))
+        self.assertTrue(any("UNCERTAIN" in str(c) for c in task["criteria"]))
+
+    def test_synthesize_unscoped_selection_does_not_fabricate_default_paths(self):
+        from unittest.mock import patch
+
+        with patch.object(studio.graft, "graft_blast_radius", return_value=[]):
+            code, res = self.api(
+                "/api/task/synthesize",
+                method="POST",
+                body={
+                    "project": str(studio.REPO_ROOT),
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": "1. Improve quarterly roadmap narrative.",
+                        }
+                    ],
+                },
+            )
+        self.assertEqual(code, 200, res)
+        task = res["tasks"][0]
+        self.assertEqual(task["allowed_files"], [])
+        self.assertTrue(task.get("scope_uncertain"))
+        self.assertNotIn(".agentsflower/tools/studio.py", task["allowed_files"])
+        self.assertTrue(any("UNCERTAIN" in str(c) for c in task["criteria"]))
+
+    def test_synthesize_companion_task_carries_uncertainty_marker(self):
+        from unittest.mock import patch
+
+        with patch.object(studio.graft, "graft_blast_radius", return_value=[]):
+            code, res = self.api(
+                "/api/task/synthesize",
+                method="POST",
+                body={
+                    "project": str(studio.REPO_ROOT),
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": "1. Wire billing into web/billing_daemon.py.",
+                        }
+                    ],
+                },
+            )
+        self.assertEqual(code, 200, res)
+        tasks = res["tasks"]
+        self.assertEqual(len(tasks), 2, tasks)
+        self.assertTrue(
+            any(t["title"].startswith("Add unit tests") for t in tasks), tasks
+        )
+        for t in tasks:
+            self.assertIn("web/billing_daemon.py", t["allowed_files"], t)
+            self.assertTrue(t.get("scope_uncertain"), t)
+            self.assertIn("web/billing_daemon.py", t.get("unresolved_files"), t)
+            self.assertTrue(any("UNCERTAIN" in str(c) for c in t["criteria"]), t)
+
+    def test_synthesize_empty_body_marks_synthetic_scope_uncertain(self):
+        code, res = self.api(
+            "/api/task/synthesize",
+            method="POST",
+            body={"project": str(studio.REPO_ROOT)},
+        )
+        self.assertEqual(code, 200, res)
+        tasks = res["tasks"]
+        self.assertTrue(tasks, res)
+        for t in tasks:
+            self.assertTrue(t.get("scope_uncertain"), t)
+            self.assertTrue(
+                any(
+                    "UNCERTAIN" in str(c) and "no discussion supplied" in str(c)
+                    for c in t["criteria"]
+                ),
+                t,
+            )
+
     def test_synthesize_autonomous_skills_mapping_heuristics_and_blast_radius(self):
         code, res = self.api(
             "/api/task/synthesize",
