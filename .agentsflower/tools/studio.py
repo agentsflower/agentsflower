@@ -916,7 +916,7 @@ def _assess_task_complexity(item_text: str, allowed_files: list[str]) -> dict:
 def _extract_discussion_items(text: str) -> list[str]:
     inline_parts = [seg.strip() for seg in re.split(r"(?:^|\s+)[0-9]+[.)]\s+", (text or "").strip()) if seg.strip()]
     if len(inline_parts) >= 2:
-        return inline_parts[:6]
+        return inline_parts
     raw_lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
     numbered = []
     for ln in raw_lines:
@@ -924,9 +924,9 @@ def _extract_discussion_items(text: str) -> list[str]:
         if m:
             numbered.append(m.group(1).strip())
     if len(numbered) >= 2:
-        return numbered[:6]
+        return numbered
     if len(raw_lines) >= 2:
-        return [re.sub(r"^(?:[0-9]+[.)]|[-*]) +", "", ln).strip() for ln in raw_lines[:6]]
+        return [re.sub(r"^(?:[0-9]+[.)]|[-*]) +", "", ln).strip() for ln in raw_lines]
     single = (text or "").strip() or "Implement conversational feature and verification suite"
     clean = re.sub(r"^(?:[0-9]+[.)]|[-*]) +", "", single).strip()
     return [
