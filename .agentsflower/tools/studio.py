@@ -3109,7 +3109,7 @@ def probe_capacity(force: bool = False, platform: str = "", flow_root: Path = No
         data["project_state"] = project_state_view(project_root)
     with _capacity_probe_lock:
         _capacity_probe_cache["at"] = time.time()
-        _capacity_probe_cache["data"] = data
+        _capacity_probe_cache["data"] = copy.deepcopy(data)
         _capacity_probe_cache["scope"] = scope
     return data
 
