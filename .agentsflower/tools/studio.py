@@ -54,6 +54,7 @@ try:
 except ImportError:
     graft = None
 
+import route  # noqa: E402
 import route_report  # noqa: E402
 
 STUDIO_DIR = FLOW_ROOT / "studio"
@@ -468,6 +469,19 @@ def get_tasks_data(project_path: str = None) -> dict:
                         task_entry["planned_output_tokens"] = int(plan_meta["planned_output_tokens"])
                     if planned_cost_usd is not None:
                         task_entry["planned_cost_usd"] = float(planned_cost_usd)
+                    # Draft vs real Jev: the only confirmed assessment is a persisted
+                    # route.py record that still binds this contract (same check the
+                    # launch admission runs); everything else is a draft estimate.
+                    evidence = None
+                    if tf is not None and tf.is_file():
+                        _problems, evidence = route.assessment_problems(
+                            {"id": tid, "file": str(tf)},
+                            rt_dir=tasks_dir / ".runtime",
+                        )
+                    task_entry["assessment"] = "confirmed" if evidence else "draft"
+                    if evidence:
+                        task_entry["assessment_band"] = evidence.get("band")
+                        task_entry["assessed_at"] = evidence.get("assessedAt")
                     tasks_list.append(task_entry)
         except Exception as e:
             return {
@@ -1040,6 +1054,7 @@ def synthesize_tasks_from_chat(root: Path, body: dict) -> dict:
             "effort": task_effort,
             "complexity": assess["complexity"],
             "tier": assess["tier"],
+            "assessment": "draft",
             "model": task_model,
             "model_warning": model_warn,
             "skills": skills,
@@ -1210,6 +1225,7 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             f"Tool: {tool}",
             f"Model: {model}, effort={effort}",
             f"Effort: {effort}",
+            f"Assessment: draft (heuristic estimate; a persisted route.py assessment is required before launch)",
             f"Stage: {stage}",
             f"Depends on: {depends}",
             f"Skills: {skills_str}",
@@ -1273,6 +1289,7 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             "model_warning": model_warn,
             "effort": effort,
             "complexity": complexity_val,
+            "assessment": "draft",
             "planned_input_tokens": planned_input_tokens,
             "planned_output_tokens": planned_output_tokens,
             "planned_tokens": planned_tokens,
@@ -1293,7 +1310,7 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
         row[cols.index("Tool")] = tool
         row[cols.index("Status")] = "ready"
         row[cols.index("Depends on")] = "" if depends == "none" else depends
-        notes_str = f"model={model}; effort={effort}"
+        notes_str = f"model={model}; effort={effort}; assessment=draft"
         if skills_list:
             notes_str += f"; skills={','.join(skills_list)}"
         row[cols.index("Notes")] = notes_str
@@ -1320,6 +1337,7 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             "model": model,
             "model_warning": model_warn,
             "effort": effort,
+            "assessment": "draft",
             "skills": skills_list,
             "planned_input_tokens": planned_input_tokens,
             "planned_output_tokens": planned_output_tokens,
