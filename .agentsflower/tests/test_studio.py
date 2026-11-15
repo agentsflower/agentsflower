@@ -18,6 +18,7 @@ sys.path.insert(0, str(TOOLS_DIR))
 import studio
 import gate
 import ledger
+import route
 
 
 def _pin_repo_project_state(test):
@@ -1482,6 +1483,126 @@ class TestTaskSynthesisAndPool(StudioApiCase):
             text = next((flow / "tasks").glob("T-201-*.md")).read_text(encoding="utf-8")
             self.assertEqual(gate.commands(gate.section(text, "Checks")),
                              ["python -m unittest discover -s .agentsflower/tests"])
+
+    @staticmethod
+    def _usable_assessment(tid, task_text):
+        """A persisted assessment record that binds this contract (route.py schemaVersion 1)."""
+        return {"event": "assessment", "schemaVersion": 1, "task": tid,
+                "at": "2026-11-15T00:00:00Z", "source": "jev", "status": "ok",
+                "band": "high", "requirementsHash": gate.requirements_hash(task_text),
+                "requestId": "req_0123456789abcdef0123456789abcdef",
+                "required": {"effort": "medium", "complexity": 0.4},
+                "selected": {"option": "devin-swe-2", "tool": "devin",
+                             "model": "swe-2-high", "effort": "high"}}
+
+    def test_synthesized_tasks_label_heuristic_estimate_as_draft(self):
+        """T-245 D-01: every artifact of the synthesis/registration path marks the
+        heuristic complexity/model/effort values as a draft, never as a confirmed
+        Jev assessment, and registration fabricates no routing evidence."""
+        code, res = self.api("/api/task/synthesize", method="POST", body={
+            "project": str(studio.REPO_ROOT),
+            "messages": [{"role": "user", "content": (
+                "1. Fix a minor css badge label in studio.css. "
+                "2. Verify synthesized pool in test_studio.py."
+            )}],
+        })
+        self.assertEqual(code, 200, res)
+        self.assertTrue(res["tasks"], res)
+        for t in res["tasks"]:
+            self.assertEqual(t.get("assessment"), "draft", t)
+
+        with tempfile.TemporaryDirectory() as td:
+            proj, flow = self._pool_project(td, "draft_marker_proj")
+            reg = self._register_pool(proj, [{
+                "id": "T-801", "title": "Scoped draft fix",
+                "role": "developer", "tool": "devin", "model": "gemini-4-argon-high",
+                "effort": "high", "goal": "Apply a scoped fix.",
+                "allowed_files": [".agentsflower/tools/studio.py"],
+                "criteria": ["C-01: Fix applied."],
+            }])
+            self.assertEqual(reg["tasks"][0].get("assessment"), "draft")
+
+            tf = next((flow / "tasks").glob("T-801-*.md"))
+            text = tf.read_text(encoding="utf-8")
+            self.assertIn("Assessment: draft", text)
+            self.assertIn("Model: gemini-4-argon-high", text)
+
+            plan = json.loads((flow / "tasks" / "T-801.plan.json").read_text(encoding="utf-8"))
+            self.assertEqual(plan["assessment"], "draft")
+
+            ledger_text = (flow / "state" / "tasks.md").read_text(encoding="utf-8")
+            self.assertIn("assessment=draft", ledger_text)
+
+            # registration must not mint a persisted assessment record
+            self.assertFalse((flow / "tasks" / ".runtime" / "T-801.route.json").exists())
+
+    def test_generated_task_still_requires_persisted_assessment(self):
+        """T-245 D-02: launch admission keeps refusing a generated task without a
+        real route.py record, and accepts one bound to the current contract."""
+        with tempfile.TemporaryDirectory() as td:
+            proj, flow = self._pool_project(td, "draft_admission_proj")
+            self._register_pool(proj, [{
+                "id": "T-802", "title": "Scoped draft fix",
+                "role": "developer", "tool": "devin", "model": "swe-2-high",
+                "effort": "medium", "goal": "Apply a scoped fix.",
+                "allowed_files": [".agentsflower/tools/studio.py"],
+                "criteria": ["C-01: Fix applied."],
+            }])
+            tf = next((flow / "tasks").glob("T-802-*.md"))
+            rt_dir = flow / "tasks" / ".runtime"
+            t_stub = {"id": "T-802", "file": str(tf)}
+
+            problems, evidence = route.assessment_problems(t_stub, rt_dir=rt_dir)
+            self.assertIsNone(evidence)
+            self.assertTrue(
+                any("no recorded routing assessment" in p for p in problems), problems)
+
+            rt_dir.mkdir(parents=True, exist_ok=True)
+            (rt_dir / "T-802.route.json").write_text(
+                json.dumps([self._usable_assessment("T-802", tf.read_text(encoding="utf-8"))]),
+                encoding="utf-8")
+            problems, evidence = route.assessment_problems(t_stub, rt_dir=rt_dir)
+            self.assertEqual(problems, [])
+            self.assertEqual(evidence["source"], "jev")
+            self.assertEqual(evidence["jevRequestId"], "req_0123456789abcdef0123456789abcdef")
+
+    def test_task_list_distinguishes_draft_from_confirmed_assessment(self):
+        """T-245 D-03/D-04: the tasks API reports 'draft' while only the heuristic
+        estimate exists and 'confirmed' with the real record's data once a usable
+        persisted assessment binds the contract; a stale record falls back to draft."""
+        with tempfile.TemporaryDirectory() as td:
+            proj, flow = self._pool_project(td, "draft_display_proj")
+            self._register_pool(proj, [{
+                "id": "T-803", "title": "Scoped draft fix",
+                "role": "developer", "tool": "devin", "model": "swe-2-high",
+                "effort": "medium", "goal": "Apply a scoped fix.",
+                "allowed_files": [".agentsflower/tools/studio.py"],
+                "criteria": ["C-01: Fix applied."],
+            }])
+            entry = studio.get_tasks_data(str(proj))["tasks"][0]
+            self.assertEqual(entry["assessment"], "draft")
+            self.assertNotIn("assessment_band", entry)
+
+            rt_dir = flow / "tasks" / ".runtime"
+            rt_dir.mkdir(parents=True, exist_ok=True)
+            tf = next((flow / "tasks").glob("T-803-*.md"))
+            (rt_dir / "T-803.route.json").write_text(
+                json.dumps([self._usable_assessment("T-803", tf.read_text(encoding="utf-8"))]),
+                encoding="utf-8")
+
+            entry = studio.get_tasks_data(str(proj))["tasks"][0]
+            self.assertEqual(entry["assessment"], "confirmed")
+            self.assertEqual(entry["assessment_band"], "high")
+            self.assertEqual(entry["assessed_at"], "2026-11-15T00:00:00Z")
+            ctx = studio.get_task_context(proj, "T-803")
+            self.assertEqual(ctx["task"]["assessment"], "confirmed")
+
+            # a contract change makes the recorded assessment stale: the task is a
+            # draft again until route.py assesses the new contract
+            tf.write_text(tf.read_text(encoding="utf-8").replace(
+                "## Goal", "## Read me first"), encoding="utf-8")
+            entry = studio.get_tasks_data(str(proj))["tasks"][0]
+            self.assertEqual(entry["assessment"], "draft")
 
 
 DEVIN_MODELS_OUT = """\
