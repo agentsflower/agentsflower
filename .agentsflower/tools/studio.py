@@ -1348,6 +1348,24 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
             "plan_file": rel_plan_path,
         })
 
+    duplicate_ids: list[str] = []
+    seen_ids: set[str] = set()
+    for item in prepared:
+        tid = item["tid"]
+        if tid in seen_ids and tid not in duplicate_ids:
+            duplicate_ids.append(tid)
+        seen_ids.add(tid)
+    if duplicate_ids:
+        return {
+            "ok": False,
+            "error": "Task pool refused: duplicate task IDs in batch: " + ", ".join(duplicate_ids),
+            "conflicts": duplicate_ids,
+            "registered": [],
+            "files": [],
+            "plan_files": [],
+            "tasks": [],
+        }
+
     conflicting_ids: list[str] = []
     for item in prepared:
         tid = item["tid"]
@@ -1380,31 +1398,45 @@ def register_task_pool(target_root: Path, tasks_payload: list[dict], default_sta
         }
 
     ledger_changed = False
-    for idx, item in enumerate(prepared):
-        tid = item["tid"]
-        identical_to = item.get("identical_to")
-        if identical_to is None:
-            item["file_path"].write_text(item["task_text"], encoding="utf-8")
-            item["plan_path"].write_text(item["plan_text"], encoding="utf-8")
-            file_ref = item["rel_path"]
-        else:
-            file_ref = (
-                identical_to.relative_to(target_root).as_posix()
-                if identical_to.is_relative_to(target_root)
-                else str(identical_to)
-            )
-        if tid in idx_map:
+    written_paths: list[Path] = []
+    try:
+        for idx, item in enumerate(prepared):
+            tid = item["tid"]
+            identical_to = item.get("identical_to")
             if identical_to is None:
-                rows[idx_map[tid]] = item["row"]
+                for path, text in (
+                    (item["file_path"], item["task_text"]),
+                    (item["plan_path"], item["plan_text"]),
+                ):
+                    if not path.exists():
+                        written_paths.append(path)
+                    path.write_text(text, encoding="utf-8")
+                file_ref = item["rel_path"]
+            else:
+                file_ref = (
+                    identical_to.relative_to(target_root).as_posix()
+                    if identical_to.is_relative_to(target_root)
+                    else str(identical_to)
+                )
+            if tid in idx_map:
+                if identical_to is None:
+                    rows[idx_map[tid]] = item["row"]
+                    ledger_changed = True
+            else:
+                idx_map[tid] = len(rows)
+                rows.append(item["row"])
                 ledger_changed = True
-        else:
-            idx_map[tid] = len(rows)
-            rows.append(item["row"])
-            ledger_changed = True
-        registered_ids.append(tid)
-        created_files.append(file_ref)
-        created_plan_files.append(item["rel_plan_path"])
-        normalized_tasks[idx]["file"] = file_ref
+            registered_ids.append(tid)
+            created_files.append(file_ref)
+            created_plan_files.append(item["rel_plan_path"])
+            normalized_tasks[idx]["file"] = file_ref
+    except Exception:
+        for path in written_paths:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
     if ledger_changed:
         ledger.save(ledger_file, lines, head, end, rows)

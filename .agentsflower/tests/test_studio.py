@@ -1025,6 +1025,125 @@ class TestTaskSynthesisAndPool(StudioApiCase):
                 except Exception:
                     pass
 
+    def test_register_pool_write_failure_rolls_back_created_files(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / "atomic_pool_proj"
+            flow = proj / ".agentsflower"
+            tasks_dir = flow / "tasks"
+            tasks_dir.mkdir(parents=True)
+            ledger_file = flow / "state" / "tasks.md"
+
+            def pool_item(tid):
+                return {
+                    "id": tid,
+                    "title": f"Atomic pool task {tid}",
+                    "stage": "7",
+                    "role": "developer",
+                    "tool": "devin",
+                    "model": "swe-2-high",
+                    "effort": "medium",
+                    "goal": f"Goal for {tid}.",
+                    "allowed_files": [".agentsflower/tools/studio.py"],
+                    "criteria": ["C-01: Atomic criterion."],
+                }
+
+            res = studio.register_task_pool(proj, [pool_item("T-201")])
+            self.assertTrue(res.get("ok"), res)
+            ledger_bytes = ledger_file.read_bytes()
+            before = {p.name for p in tasks_dir.glob("T-*") if p.is_file()}
+
+            pool = [pool_item(f"T-{n}") for n in range(202, 207)]
+            real_write_text = Path.write_text
+            writes = []
+
+            def flaky_write_text(self, *args, **kwargs):
+                if self.parent == tasks_dir:
+                    writes.append(self.name)
+                    if len(writes) == 5:  # third item's Task File write
+                        raise OSError("simulated mid-batch write failure")
+                return real_write_text(self, *args, **kwargs)
+
+            with patch.object(Path, "write_text", flaky_write_text):
+                with self.assertRaises(OSError):
+                    studio.register_task_pool(proj, pool)
+
+            after = {p.name for p in tasks_dir.glob("T-*") if p.is_file()}
+            self.assertEqual(before, after)
+            self.assertEqual(ledger_file.read_bytes(), ledger_bytes)
+            self.assertNotIn("T-202", ledger_file.read_text(encoding="utf-8"))
+
+    def test_register_pool_refuses_duplicate_ids_within_batch(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / "dup_pool_proj"
+            flow = proj / ".agentsflower"
+            tasks_dir = flow / "tasks"
+            tasks_dir.mkdir(parents=True)
+            ledger_file = flow / "state" / "tasks.md"
+
+            def pool_item(tid, title):
+                return {
+                    "id": tid,
+                    "title": title,
+                    "stage": "7",
+                    "role": "developer",
+                    "tool": "devin",
+                    "model": "swe-2-high",
+                    "effort": "medium",
+                    "goal": f"Goal for {title}.",
+                    "allowed_files": [".agentsflower/tools/studio.py"],
+                    "criteria": ["C-01: Duplicate criterion."],
+                }
+
+            res = studio.register_task_pool(
+                proj,
+                [
+                    pool_item("T-201", "First duplicate task"),
+                    pool_item("T-201", "Second duplicate task"),
+                ],
+            )
+            self.assertFalse(res.get("ok", True), res)
+            self.assertIn("T-201", res.get("error", ""))
+            self.assertFalse([p for p in tasks_dir.glob("T-*") if p.is_file()])
+            self.assertNotIn("T-201", ledger_file.read_text(encoding="utf-8"))
+
+    def test_register_pool_refuses_explicit_id_colliding_with_minted(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / "mint_dup_pool_proj"
+            flow = proj / ".agentsflower"
+            tasks_dir = flow / "tasks"
+            tasks_dir.mkdir(parents=True)
+
+            minted = f"T-{studio._next_task_number(flow):03d}"
+
+            def pool_item(tid, title):
+                item = {
+                    "title": title,
+                    "stage": "7",
+                    "role": "developer",
+                    "tool": "devin",
+                    "model": "swe-2-high",
+                    "effort": "medium",
+                    "goal": f"Goal for {title}.",
+                    "allowed_files": [".agentsflower/tools/studio.py"],
+                    "criteria": ["C-01: Collision criterion."],
+                }
+                if tid is not None:
+                    item["id"] = tid
+                return item
+
+            res = studio.register_task_pool(
+                proj,
+                [
+                    pool_item(minted, "Explicit id task"),
+                    pool_item(None, "Auto-minted task"),
+                ],
+            )
+            self.assertFalse(res.get("ok", True), res)
+            self.assertIn(minted, res.get("error", ""))
+            self.assertFalse([p for p in tasks_dir.glob("T-*") if p.is_file()])
+
     def test_task_context_endpoint_returns_contract_files_log_and_diff(self):
         code, tasks_res = self.api("/api/tasks?" + self.q({"project": str(studio.REPO_ROOT)}))
         self.assertTrue(tasks_res.get("ok"))
