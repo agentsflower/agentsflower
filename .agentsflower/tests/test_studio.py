@@ -3054,6 +3054,134 @@ class TestStudioChatEngine(StudioApiCase):
             self.assertIn(marker, css)
 
 
+class TestChatModelAdmission(StudioApiCase):
+    """T-247: execute_chat_query refuses a project-deactivated platform or
+    model before any external call; the refusal lands in thread history as an
+    error entry, never as success or a silent fallback to another model."""
+
+    def setUp(self):
+        super().setUp()
+        self._attached = (studio.ATTACHED_FILE.read_text(encoding="utf-8")
+                          if studio.ATTACHED_FILE.is_file() else None)
+
+    def tearDown(self):
+        if self._attached is None:
+            studio.ATTACHED_FILE.unlink(missing_ok=True)
+        else:
+            studio.ATTACHED_FILE.write_text(self._attached, encoding="utf-8")
+
+    @staticmethod
+    def _attach(td, name):
+        proj = Path(td) / name
+        (proj / ".agentsflower" / "state").mkdir(parents=True)
+        studio.save_attached_project(str(proj))
+        return proj
+
+    @staticmethod
+    def _research_rec(proj, rid):
+        path = proj / ".agentsflower" / "state" / "research" / f"{rid}.json"
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_disabled_model_refused_before_external_call(self):
+        """R-01/R-02: a deactivated model returns an error before any
+        subprocess or HTTP call; the persisted history records an error turn."""
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "chat_model_off")
+            studio.save_project_state(proj, {
+                "platforms": {},
+                "models": {"devin": {"swe-2-high": {"enabled": False}}},
+                "providers": {}})
+            with patch.object(studio.shutil, "which", return_value="/fake/bin/devin") as which_mock, \
+                    patch.object(studio, "_chat_run", return_value=(0, "unexpected reply", False)) as run_mock, \
+                    patch.object(studio.subprocess, "Popen") as popen_mock, \
+                    patch.object(studio.local_adapter, "chat_completion",
+                                 return_value={"ok": True, "content": "x", "raw": {}}) as ollama_mock:
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "devin", "model": "swe-2-high",
+                    "thread": "research-001", "persist": True,
+                    "messages": [{"role": "user", "content": "Explain the gate"}],
+                })
+            self.assertEqual(code, 403, res)
+            self.assertFalse(res.get("ok", True))
+            self.assertIn("swe-2-high", res.get("error", ""))
+            self.assertIn("deactivated", res.get("error", ""))
+            self.assertEqual(res.get("model"), "swe-2-high")
+            self.assertNotIn("reply", res)
+            which_mock.assert_not_called()
+            run_mock.assert_not_called()
+            popen_mock.assert_not_called()
+            ollama_mock.assert_not_called()
+            rec = self._research_rec(proj, "research-001")
+            self.assertEqual([m["role"] for m in rec["messages"]], ["user", "assistant"])
+            last = rec["messages"][-1]
+            self.assertTrue(last.get("error"), rec["messages"])
+            self.assertIn("swe-2-high", last["content"])
+            self.assertIn("deactivated", last["content"])
+
+    def test_disabled_platform_refused_including_ollama(self):
+        """R-01: a deactivated platform refuses both a CLI tool and the local
+        ollama adapter before their backends are touched."""
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "chat_plat_off")
+            studio.save_project_state(proj, {
+                "platforms": {"claude": {"enabled": False},
+                              "ollama": {"enabled": False}},
+                "models": {}, "providers": {}})
+            with patch.object(studio.shutil, "which", side_effect=lambda n: f"/fake/bin/{n}") as which_mock, \
+                    patch.object(studio, "_chat_run", return_value=(0, "unexpected reply", False)) as run_mock, \
+                    patch.object(studio.local_adapter, "chat_completion",
+                                 return_value={"ok": True, "content": "x", "raw": {}}) as cc_mock, \
+                    patch.object(studio.local_adapter, "select_best_coding_model",
+                                 return_value=None) as sel_mock:
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "claude", "model": "claude-sonnet-4",
+                    "messages": [{"role": "user", "content": "hi"}],
+                })
+                self.assertEqual(code, 403, res)
+                self.assertIn("claude", res.get("error", ""))
+                self.assertIn("deactivated", res.get("error", ""))
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "ollama", "model": "qwen2.5-coder:7b",
+                    "messages": [{"role": "user", "content": "hi"}],
+                })
+                self.assertEqual(code, 403, res)
+                self.assertIn("deactivated", res.get("error", ""))
+            which_mock.assert_not_called()
+            run_mock.assert_not_called()
+            cc_mock.assert_not_called()
+            sel_mock.assert_not_called()
+
+    def test_enabled_model_proceeds_normally(self):
+        """R-03: an activated model still dispatches to its CLI and persists a
+        normal success turn while a sibling model stays refused."""
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._attach(td, "chat_model_on")
+            studio.save_project_state(proj, {
+                "platforms": {},
+                "models": {"devin": {"swe-2-high": {"enabled": True},
+                                     "gpt-5-5-high": {"enabled": False}}},
+                "providers": {}})
+            with patch.object(studio.shutil, "which", return_value="/fake/bin/devin"), \
+                    patch.object(studio, "_chat_run", return_value=(0, "Enabled reply", False)) as run_mock:
+                code, res = self.api("/api/chat", method="POST", body={
+                    "project": str(proj), "tool": "devin", "model": "swe-2-high",
+                    "thread": "research-002", "persist": True,
+                    "messages": [{"role": "user", "content": "hi"}],
+                })
+            self.assertEqual(code, 200, res)
+            self.assertTrue(res.get("ok"), res)
+            self.assertEqual(res.get("reply"), "Enabled reply")
+            run_mock.assert_called_once()
+            rec = self._research_rec(proj, "research-002")
+            last = rec["messages"][-1]
+            self.assertEqual(last["role"], "assistant")
+            self.assertEqual(last["content"], "Enabled reply")
+            self.assertNotIn("error", last)
+
+
 class TestStructuredThreadSwitcher(StudioApiCase):
     """T-175: two-section thread switcher - Researches (folders) above
     stage-grouped Implementations, under one instant search bar."""
