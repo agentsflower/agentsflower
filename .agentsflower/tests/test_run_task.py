@@ -2039,6 +2039,85 @@ class RoutingAdmissionTests(unittest.TestCase):
         self.assertNotIn("overrode", last)  # nothing was overridden - the evidence admitted
         self.assertEqual(self.launch("T-001", "--mark-finished").returncode, 0)
 
+    def flags(self, **kw):
+        state = {"platforms": {}, "models": {}, "providers": {}, **kw}
+        state_dir = self.flow / "state"
+        state_dir.mkdir(exist_ok=True)
+        (state_dir / "project-models.json").write_text(json.dumps(state), encoding="utf-8")
+
+    def test_project_flags_refuse_and_admit_launch_identically(self):
+        """T-248 U-01/U-02/U-04: launch applies the same project admission policy chat and
+        routing enforce - a deactivated model or platform is refused before CLI, lease or
+        spawn; under the identical flags the Jev backup check gives the identical verdict."""
+        self.strip_exception()
+        self.task_file.write_text(self.task_file.read_text(encoding="utf-8")
+                                  .replace("Tool: devin", "Tool: devin\nModel: swe-2-high"),
+                                  encoding="utf-8")
+        self.record()
+        self.flags(models={"devin": {"swe-2-high": {"enabled": False}}})
+        for state in ({"platforms": {}, "models": {"devin": {"swe-2-high": {"enabled": False}}},
+                       "providers": {}},
+                      {"platforms": {"devin": {"enabled": False}}, "models": {}, "providers": {}}):
+            with self.subTest(state=state), \
+                    patch.object(run_task.route, "project_state", return_value=state), \
+                    patch.object(run_task.route.machine_capacity, "limit_until",
+                                 return_value=None), \
+                    patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": ""}):
+                ok, why = run_task.route.backup_ok("T-001", "devin", "swe-2-high", None,
+                                                   rt_dir=self.rt_dir)
+            self.assertFalse(ok, "the backup check refuses what launch refuses")
+            self.assertIn("deactivated", why)
+            self.flags(**{k: v for k, v in state.items() if v})
+            r = self.launch("T-001", "devin")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("deactivated", r.stdout + r.stderr)
+            self.assertFalse(self.rt_file.exists())
+        # under clean flags the identical verdict is admission: the Jev backup stays usable
+        with patch.object(run_task.route, "project_state",
+                          return_value={"platforms": {}, "models": {}, "providers": {}}), \
+                patch.object(run_task.route.machine_capacity, "limit_until", return_value=None), \
+                patch.dict(os.environ, {"AGENTFLOW_DEVIN_ARGS": ""}):
+            ok, why = run_task.route.backup_ok("T-001", "devin", "swe-2-high", None,
+                                               rt_dir=self.rt_dir)
+        self.assertTrue(ok, why)
+
+    def test_project_activated_model_launch_proceeds(self):
+        """T-248 U-03: allowed models keep working - an activated model passes the flag
+        check, the resource probe and the launch."""
+        self.strip_exception()
+        self.task_file.write_text(self.task_file.read_text(encoding="utf-8")
+                                  .replace("Tool: devin", "Tool: devin\nModel: swe-2-high"),
+                                  encoding="utf-8")
+        self.record()
+        self.flags(models={"devin": {"swe-2-high": {"enabled": True}}})
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
+        r = self.launch("T-001", "devin")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.wait_state("exited")
+
+    def test_project_flags_bind_the_resolved_cli_default(self):
+        """T-248 R-02 residual: a launch whose empty Model line resolves to the
+        catalogue-declared CLI default is refused when the project deactivated
+        that model - before the CLI is touched, a lease taken or a worker spawned."""
+        self.strip_exception()
+        (self.flow / "docs" / "model-options.json").write_text(json.dumps({"options": {
+            "devin": {"tool": "devin", "model": "swe-2-high", "tier": "high"}}}),
+            encoding="utf-8")
+        self.record()
+        self.flags(models={"devin": {"swe-2-high": {"enabled": False}}})
+        r = self.launch("T-001", "devin")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("swe-2-high", r.stdout + r.stderr)
+        self.assertIn("deactivated", r.stdout + r.stderr)
+        self.assertFalse(self.rt_file.exists())
+        self.flags(models={})
+        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\nexit /b 0',
+                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\nexit 0')
+        r = self.launch("T-001", "devin")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.wait_state("exited")
+
 
 def clean_tool_args(**update):
     """Deterministic AGENTFLOW_<TOOL>_ARGS: clear the machine's real values, then apply the test's."""

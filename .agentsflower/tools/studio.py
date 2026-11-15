@@ -3335,15 +3335,12 @@ def toggle_project_model(project_root: Path, body: dict) -> tuple[int, dict]:
 
 
 def project_model_allowed(state: dict, tool: str, model: str) -> bool:
-    """A (platform, model) pair is activated for the project unless a stored flag
-    disables it; a disabled platform disables all of its models (same semantics
-    as _apply_project_state)."""
-    state = state or {}
-    plat = (state.get("platforms") or {}).get(str(tool or "")) or {}
-    if plat.get("enabled") is False:
-        return False
-    flag = ((state.get("models") or {}).get(str(tool or "")) or {}).get(str(model or ""))
-    return not (isinstance(flag, dict) and flag.get("enabled") is False)
+    """A (platform, model) pair is admitted for the project unless a stored flag
+    disables it or the backend is outside the supported set; a disabled platform
+    disables all of its models (same semantics as _apply_project_state). Delegates
+    to route.project_model_admission - the one policy launch, routing selection,
+    the Jev backup and this chat entry share."""
+    return route.project_model_admission(state, tool, model)[0]
 
 
 def project_model_fallback(project_root: Path, tool: str = "", model: str = "") -> tuple[str, str]:
@@ -3394,27 +3391,25 @@ def enforce_project_model_whitelist(project_root: Path, tool: str, model: str) -
     project. Returns (tool, model, warning); a deactivated pick is substituted
     with the nearest activated fallback, or kept with a warning when none exists."""
     state = load_project_state(Path(project_root))
-    if project_model_allowed(state, tool, model):
+    admissible, why = route.project_model_admission(state, tool, model)
+    if admissible:
         return tool, model, ""
     fb_tool, fb_model = project_model_fallback(Path(project_root), tool, model)
     if not fb_model:
-        return tool, model, (f"model '{model}' on '{tool}' is deactivated for this "
-                             "project and no activated fallback is configured")
-    return fb_tool, fb_model, (f"model '{model}' on '{tool}' is deactivated for this "
-                               f"project; substituted nearest activated fallback "
+        return tool, model, f"{why} and no activated fallback is configured"
+    return fb_tool, fb_model, (f"{why}; substituted nearest activated fallback "
                                f"'{fb_model}' ({fb_tool})")
 
 
 def _executable_backend(state: dict, tool: str) -> bool:
     """A backend the project can in principle execute: a managed CLI/local
-    platform (_PLATFORM_PROBES) or a configured provider whose last live probe
-    succeeded - a catalogue-only provider holds only stale stored models, so it
-    is not an executable backend (the same boundary project_model_fallback
-    draws for providers)."""
-    if tool in _PLATFORM_PROBES:
-        return True
-    conf = (state.get("providers") or {}).get(tool)
-    return isinstance(conf, dict) and conf.get("reachable") is not False
+    platform or a configured provider whose last live probe succeeded - a
+    catalogue-only provider holds only stale stored models, so it is not an
+    executable backend (the same boundary project_model_fallback draws for
+    providers). Delegates to route.executable_backend - the supported-backend
+    set every entry enforces (_PLATFORM_PROBES and MANAGED_BACKENDS name the
+    same platforms)."""
+    return route.executable_backend(state, tool)
 
 
 def resolve_task_worker_model(target_root: Path, flow_root: Path, tool, model) -> tuple[str, str, str]:
@@ -3966,9 +3961,9 @@ def execute_chat_query(target_root: Path, body: dict) -> tuple[int, dict]:
     prompt = format_chat_prompt(target_root, thread, messages, refs=refs)
     persist_turn = bool(body.get("persist"))
 
-    if not project_model_allowed(load_project_state(target_root), tool, raw_model):
-        err = (f"model '{raw_model}' on '{tool}' is deactivated for this project"
-               if raw_model else f"platform '{tool}' is deactivated for this project")
+    state = load_project_state(target_root)
+    admissible, err = route.project_model_admission(state, tool, raw_model)
+    if not admissible:
         maybe_persist_research_turn(target_root, thread, messages, err,
                                     refs, force=persist_turn, error=True)
         return 403, {
@@ -3994,6 +3989,13 @@ def execute_chat_query(target_root: Path, body: dict) -> tuple[int, dict]:
                 "base_url": OLLAMA_URL,
             }
             model_id = model_info["id"]
+        # the gate checked the request identity; the resolved pick is rechecked
+        # against the same policy - a model the check never saw must not execute
+        admissible, err = route.project_model_admission(state, "ollama", model_id)
+        if not admissible:
+            maybe_persist_research_turn(target_root, thread, messages, err,
+                                        refs, force=persist_turn, error=True)
+            return 403, {"ok": False, "error": err, "tool": "ollama", "model": model_id}
         ollama_msgs = [
             {
                 "role": "system",
@@ -4040,6 +4042,16 @@ def execute_chat_query(target_root: Path, body: dict) -> tuple[int, dict]:
         }
 
     model_for_cli = "" if raw_model in ("local-ollama",) else raw_model
+    if not model_for_cli:
+        # an omitted --model runs the CLI's own default: the catalogue's tool-named
+        # option resolves it so the same policy sees what will execute
+        resolved = route.cli_default_model(tool)
+        if resolved:
+            admissible, err = route.project_model_admission(state, tool, resolved)
+            if not admissible:
+                maybe_persist_research_turn(target_root, thread, messages, err,
+                                            refs, force=persist_turn, error=True)
+                return 403, {"ok": False, "error": err, "tool": tool, "model": resolved}
     argv = _build_chat_argv(tool, exe, prompt, model_for_cli)
     rc, out, timed_out = _chat_run(argv, cwd=target_root, timeout=CHAT_EXEC_TIMEOUT)
     if timed_out:
