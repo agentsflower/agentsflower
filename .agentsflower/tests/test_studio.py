@@ -2010,6 +2010,81 @@ class TestCapacityHub(StudioApiCase):
             self.assertTrue(res2.get("cached"))
             self.assertEqual(run_mock.call_count, calls)
 
+    def test_probe_payload_mutation_does_not_tear_shared_cache(self):
+        """T-344 R-04: mutating a returned probe payload (the handler annotates it
+        with `default_model` after probe_capacity returns) must not rewrite the
+        shared cached snapshot a concurrent reader deep-copies."""
+        pw, pr, po = self._probe_patches()
+        with pw, pr, po:
+            first = studio.probe_capacity(force=True, flow_root=studio.FLOW_ROOT,
+                                          project_root=studio.REPO_ROOT)
+            self.assertFalse(first.get("cached", True))
+            first["default_model"] = {"model": "torn-marker"}
+            first["platforms"].append({"key": "torn"})
+            second = studio.probe_capacity(flow_root=studio.FLOW_ROOT,
+                                           project_root=studio.REPO_ROOT)
+        self.assertTrue(second.get("cached"), second)
+        self.assertNotIn("default_model", second)
+        self.assertNotIn("torn", {p.get("key") for p in second["platforms"]})
+
+    def test_concurrent_get_never_sees_mid_update_cache_entry(self):
+        """T-344 R-01: while one request still mutates the payload it shares with
+        the cache, a concurrent GET must be served a complete snapshot."""
+        from unittest.mock import patch
+        mutated = threading.Event()
+        reader_done = threading.Event()
+        orig_send = studio.StudioHandler.send_json
+
+        def in_flight_send(handler, data, code=200):
+            # The refresh request's payload is still being updated at this point;
+            # pre-fix it is the same object the cache stores.
+            if isinstance(data, dict) and data.get("cached") is False \
+                    and "platforms" in data:
+                data["mid_update"] = "torn"
+                mutated.set()
+                reader_done.wait(15)
+            return orig_send(handler, data, code)
+
+        httpd = studio.ThreadingHTTPServer(("127.0.0.1", 0), studio.StudioHandler)
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+        def get(path):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}",
+                                        timeout=15) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+
+        pw, pr, po = self._probe_patches()
+        first = {}
+        t = None
+        try:
+            with pw, pr, po, \
+                    patch.object(studio.StudioHandler, "send_json", in_flight_send):
+                def refresh_get():
+                    try:
+                        first["status"], first["body"] = get(
+                            "/api/capacity/probe?refresh=1")
+                    except Exception as exc:
+                        first["error"] = exc
+
+                t = threading.Thread(target=refresh_get, daemon=True)
+                t.start()
+                self.assertTrue(mutated.wait(10),
+                                "refresh request never reached its mutation point")
+                status, second = get("/api/capacity/probe")
+                self.assertEqual(status, 200)
+                self.assertTrue(second.get("cached"), second)
+                self.assertNotIn("mid_update", second)
+        finally:
+            reader_done.set()
+            if t is not None:
+                t.join(15)
+            httpd.shutdown()
+            httpd.server_close()
+        self.assertNotIn("error", first)
+        self.assertEqual(first["status"], 200)
+        self.assertEqual(first["body"].get("mid_update"), "torn")
+
     def test_probe_marks_missing_platforms(self):
         from unittest.mock import patch
         with patch.object(studio.shutil, "which", return_value=None), \
