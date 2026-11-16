@@ -4231,20 +4231,28 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        allow_origin = self._cors_allow_origin()
+        if allow_origin:
+            self.send_header("Access-Control-Allow-Origin", allow_origin)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
         self.wfile.write(body)
 
     def do_OPTIONS(self):
+        if self._refuse_untrusted_host():
+            return
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        allow_origin = self._cors_allow_origin()
+        if allow_origin:
+            self.send_header("Access-Control-Allow-Origin", allow_origin)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
     def do_GET(self):
+        if self._refuse_untrusted_host():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
@@ -4457,7 +4465,30 @@ class StudioHandler(BaseHTTPRequestHandler):
             port = 443 if parsed.scheme == "https" else 80
         return port == self.server.server_address[1]
 
+    def _cors_allow_origin(self):
+        origin = (self.headers.get("Origin") or "").strip()
+        port = self.server.server_address[1]
+        if origin.lower() in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+            return origin
+        return None
+
+    def _refuse_untrusted_host(self):
+        host = (self.headers.get("Host") or "").strip().lower()
+        name, sep, port_s = host.partition(":")
+        allowed = name in ("127.0.0.1", "localhost") and (
+            not sep or port_s == str(self.server.server_address[1]))
+        if allowed:
+            return False
+        self.send_json(
+            {"ok": False,
+             "error": f"refused: Host {self.headers.get('Host')!r} is not the Studio's loopback bind"},
+            403,
+        )
+        return True
+
     def do_POST(self):
+        if self._refuse_untrusted_host():
+            return
         if not self._origin_allowed():
             self.send_json(
                 {"ok": False,
