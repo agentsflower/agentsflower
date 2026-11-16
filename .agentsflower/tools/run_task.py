@@ -146,6 +146,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import failover  # noqa: E402
 import gate  # noqa: E402
 import ledger  # noqa: E402
 import limit_detection  # noqa: E402
@@ -1580,15 +1581,25 @@ def capture_recovery(a, t, reason):
     return rec
 
 
-def handover_note(prev, fresh=False):
+def _attempt_label(a):
+    """'tool/model' for a handover line, from the attempt's recorded requested identity."""
+    tool, model = (a or {}).get("tool"), (a or {}).get("requestedModel")
+    return f"{tool}/{model}" if model else str(tool or "unknown")
+
+
+def handover_note(prev, fresh=False, to=None):
     """The recovery line appended to a successor's prompt: what ended the previous attempt and what draft
     state the worktree still holds (paths/counts only, never file contents). One line: the prompt travels
-    as a single command-line argument and cmd.exe ends a command at a newline."""
+    as a single command-line argument and cmd.exe ends a command at a newline. When `to` is a real
+    supported transition to a different candidate the line also names the switch that happened."""
     if not prev:
         return None
     rec = prev.get("recovery") or {}
     reason = rec.get("stopReason") or prev.get("stopReason") or "error"
     parts = [f"Recovery handover: attempt {prev.get('n')} of this task ended as '{reason}'."]
+    if to is not None and failover.is_candidate_switch(prev, to):
+        parts.append(f"The task was switched to a different candidate: "
+                     f"{_attempt_label(prev)} -> {_attempt_label(to)}.")
     if fresh:
         parts.append("The draft state was deliberately discarded (`Resume: start fresh`): the worktree "
                      "was reset to the branch HEAD before your start.")
@@ -2090,7 +2101,7 @@ def cmd_launch(tid, tool, manual, grant):
             a["resourceCheck"] = check
         if prev and (prev.get("recovery") or prev.get("stopReason")):
             fresh = (t.get("resume") or "").strip().lower() == "start fresh"
-            a["handover"] = handover_note(prev, fresh)
+            a["handover"] = handover_note(prev, fresh, to=a)
         rt["attempts"].append(a)
         write_rt(tid, rt)  # a running attempt = the task's lock for the worker's lifetime
 

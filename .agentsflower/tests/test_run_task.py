@@ -1148,9 +1148,24 @@ class RunTaskTests(unittest.TestCase):
         self.assertEqual(self.attempt()["status"], "exited")
 
     # --- recovery: classification, draft capture, takeover, Resume --------------------------------------------------
+    def fake_codex(self):
+        """A fake codex CLI admitted the same way as fake devin: catalog option, access probe, model probe."""
+        (self.flow / "docs" / "model-options.json").write_text(json.dumps({"options": {
+            "devin": {"tool": "devin", "model": "swe-2-high", "tier": "high"},
+            "codex": {"tool": "codex", "model": "gpt-x", "tier": "high"}}}), encoding="utf-8")
+        self.env["AGENTFLOW_CODEX"] = str(fake_tool(
+            self.tmp.name, "fake-codex",
+            'if "%~1"=="login" (echo ok & exit /b 0)\r\n'
+            'if "%~5"=="reply with the single word ok" (echo ok & exit /b 0)\r\necho args: %*\r\nexit /b 0',
+            'if [ "$1" = "login" ]; then echo ok; exit 0; fi\n'
+            'if [ "$5" = "reply with the single word ok" ]; then echo ok; exit 0; fi\necho "args: $*"\nexit 0'))
+        self.env["AGENTFLOW_CODEX_MODEL_PROBE"] = "on"
+
     def test_failed_attempt_captures_drafts_and_hands_over(self):
         """An implementation failure records its classified end plus the worktree's draft state (paths,
-        never contents); the next attempt's record and prompt carry the recovery handover."""
+        never contents). A retry on the SAME candidate is no switch and gets no handover; a real
+        supported transition to a different candidate carries the recovery handover on its record and
+        inside the prompt it receives."""
         (self.wt / "src").mkdir()
         (self.wt / "src" / "a.txt").write_text("base\n", encoding="utf-8")
         test_endcheck.git(self.wt, "add", "src/a.txt")
@@ -1169,21 +1184,29 @@ class RunTaskTests(unittest.TestCase):
         self.assertIn("src/a.txt", repo["modified"])
         self.assertIn("draft-note.txt", repo["untracked"])
         self.assertFalse(a["recovery"]["hasResult"])
-        # the successor sees the handover: on its record and inside the prompt it receives
-        self.fake_devin('if "%~1"=="auth" (echo ok & exit /b 0)\r\necho args: %*\r\nexit /b 0',
-                        'if [ "$1" = "auth" ]; then echo ok; exit 0; fi\necho "args: $*"\nexit 0')
+        # a same-candidate retry is not a switch: the handover still carries the saved
+        # context but names no candidate transition
         self.assertEqual(self.launch("T-001", "devin").returncode, 0)
+        a = self.wait_state("error")
+        self.assertEqual(a["stopReason"], "implementation")
+        self.assertIn("'implementation'", a["handover"])
+        self.assertIn("1 modified + 1 untracked", a["handover"])
+        self.assertNotIn("different candidate", a["handover"])
+        # a real supported transition to a different candidate names it and hands over the same context
+        self.fake_codex()
+        self.assertEqual(self.launch("T-001", "codex").returncode, 0)
         a = self.wait_state("exited")
         self.assertIn("Recovery handover", a["handover"])
         self.assertIn("'implementation'", a["handover"])
         self.assertIn("1 modified + 1 untracked", a["handover"])
+        self.assertIn("devin -> codex", a["handover"])
         self.assertIn("Recovery handover", Path(a["log"]).read_text(encoding="utf-8", errors="replace"))
         self.assertEqual(a["stopReason"], "completed")
         self.assertNotIn("recovery", a)  # a completed attempt carries no recovery record
 
     def test_a_dead_workers_attempt_recovers_and_the_successor_is_told(self):
         """A worker process that died without a final state is closed as 'dead' with a recovery record;
-        the draft is preserved and the next attempt is told what happened."""
+        the draft is preserved and a successor on a different candidate is told what happened."""
         p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         start = run_task.pid_start(p.pid)
         p.kill()
