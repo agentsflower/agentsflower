@@ -1,5 +1,6 @@
 """Unit tests for the AgentsFlower Studio local web UI backend (studio.py)."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -58,7 +59,16 @@ class StudioApiCase(unittest.TestCase):
     """HTTP-level tests against a real StudioHandler instance on an ephemeral port."""
 
     def setUp(self):
+        from unittest.mock import patch
         _pin_repo_project_state(self)
+        # an isolated, initially empty hold registry: quota probes must not
+        # read the machine's real AGENTFLOW_MACHINE_STATE_DIR registry
+        self._machine_tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._machine_tmp.cleanup)
+        self._machine_env = patch.dict(
+            os.environ, {"AGENTFLOW_MACHINE_STATE_DIR": self._machine_tmp.name})
+        self._machine_env.start()
+        self.addCleanup(self._machine_env.stop)
 
     @classmethod
     def setUpClass(cls):
@@ -72,11 +82,14 @@ class StudioApiCase(unittest.TestCase):
         cls.httpd.shutdown()
         cls.httpd.server_close()
 
-    def api(self, path, method="GET", body=None):
+    def api(self, path, method="GET", body=None, origin=None):
         url = f"http://127.0.0.1:{self.port}{path}"
         data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Content-Type": "application/json"}
+        if origin is not None:
+            headers["Origin"] = origin
         req = urllib.request.Request(
-            url, data=data, method=method, headers={"Content-Type": "application/json"}
+            url, data=data, method=method, headers=headers
         )
         try:
             with urllib.request.urlopen(req) as resp:
@@ -293,6 +306,63 @@ class TestAuthorizationGate(StudioApiCase):
             self.assertFalse(res.get("ok", True), res)
             self.assertFalse((target / ".git").exists(),
                              "update on a plain folder must not run git init")
+
+
+class TestOriginEnforcement(StudioApiCase):
+    """Drive-by CSRF guard: a POST carrying a foreign Origin is refused
+    before StudioHandler mutates anything; same-origin and curl-style
+    (no Origin) requests keep working."""
+
+    def test_post_foreign_origin_refused_before_mutation(self):
+        with tempfile.TemporaryDirectory() as td:
+            target = Path(td) / "proj"
+            target.mkdir()
+            code, res = self.api(
+                "/api/project/create",
+                method="POST",
+                body={"path": str(target), "authorized": True},
+                origin="https://drive-by.example",
+            )
+            self.assertEqual(code, 403, res)
+            self.assertFalse(res.get("ok", True), res)
+            self.assertIn("origin", res.get("error", "").lower(), res)
+            self.assertFalse(
+                (target / ".agentsflower").exists(),
+                "a refused request must not reach the mutating handler",
+            )
+
+    def test_post_other_loopback_port_refused(self):
+        code, res = self.api(
+            "/api/status", method="POST", body={},
+            origin=f"http://127.0.0.1:{self.port + 1}",
+        )
+        self.assertEqual(code, 403, res)
+        self.assertIn("origin", res.get("error", "").lower(), res)
+
+    def test_post_null_origin_refused(self):
+        code, res = self.api(
+            "/api/status", method="POST", body={}, origin="null",
+        )
+        self.assertEqual(code, 403, res)
+        self.assertIn("origin", res.get("error", "").lower(), res)
+
+    def test_post_same_loopback_origin_reaches_dispatch(self):
+        for host in ("127.0.0.1", "localhost"):
+            with self.subTest(host=host):
+                code, res = self.api(
+                    "/api/definitely-not-an-endpoint",
+                    method="POST", body={},
+                    origin=f"http://{host}:{self.port}",
+                )
+                self.assertEqual(code, 404, res)
+                self.assertIn("Unknown API endpoint", res.get("error", ""), res)
+
+    def test_post_without_origin_reaches_dispatch(self):
+        code, res = self.api(
+            "/api/definitely-not-an-endpoint", method="POST", body={},
+        )
+        self.assertEqual(code, 404, res)
+        self.assertIn("Unknown API endpoint", res.get("error", ""), res)
 
 
 class TestTasksPayload(StudioApiCase):

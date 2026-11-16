@@ -4442,7 +4442,29 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _origin_allowed(self):
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return True
+        try:
+            parsed = urllib.parse.urlparse(origin)
+            port = parsed.port
+        except ValueError:
+            return False
+        if (parsed.hostname or "").lower() not in ("127.0.0.1", "localhost", "::1"):
+            return False
+        if port is None:
+            port = 443 if parsed.scheme == "https" else 80
+        return port == self.server.server_address[1]
+
     def do_POST(self):
+        if not self._origin_allowed():
+            self.send_json(
+                {"ok": False,
+                 "error": f"refused: Origin {self.headers.get('Origin')!r} is not the Studio's loopback origin"},
+                403,
+            )
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         length = int(self.headers.get("Content-Length", 0))
