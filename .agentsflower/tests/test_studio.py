@@ -100,6 +100,18 @@ class StudioApiCase(unittest.TestCase):
             except Exception:
                 return e.code, {}
 
+    def raw(self, path, method="GET", body=None, headers=None):
+        url = f"http://127.0.0.1:{self.port}{path}"
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(
+            url, data=data, method=method, headers=dict(headers or {})
+        )
+        try:
+            with urllib.request.urlopen(req) as resp:
+                return resp.status, resp.headers, resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
     def q(self, params):
         return urllib.parse.urlencode(params)
 
@@ -363,6 +375,116 @@ class TestOriginEnforcement(StudioApiCase):
         )
         self.assertEqual(code, 404, res)
         self.assertIn("Unknown API endpoint", res.get("error", ""), res)
+
+
+class TestHostEnforcement(StudioApiCase):
+    """DNS-rebinding guard: a request whose Host is not the loopback bind
+    (127.0.0.1/localhost on the bound port) is refused before any handler
+    runs; the real loopback Host values keep working."""
+
+    def test_get_foreign_host_refused(self):
+        for host in ("evil.example", "rebind.attacker.tld", "127.0.0.1.evil.com"):
+            with self.subTest(host=host):
+                code, _, body = self.raw("/api/status", headers={"Host": host})
+                self.assertEqual(code, 403, (host, body))
+                res = json.loads(body.decode("utf-8"))
+                self.assertFalse(res.get("ok", True), res)
+                self.assertIn("host", res.get("error", "").lower(), res)
+
+    def test_get_loopback_host_wrong_port_refused(self):
+        for host in (f"127.0.0.1:{self.port + 1}", f"localhost:{self.port + 1}"):
+            with self.subTest(host=host):
+                code, _, _ = self.raw("/api/status", headers={"Host": host})
+                self.assertEqual(code, 403, host)
+
+    def test_post_foreign_host_refused_before_mutation(self):
+        with tempfile.TemporaryDirectory() as td:
+            target = Path(td) / "proj"
+            target.mkdir()
+            code, _, body = self.raw(
+                "/api/project/create", method="POST",
+                body={"path": str(target), "authorized": True},
+                headers={"Host": "evil.example",
+                         "Content-Type": "application/json"},
+            )
+            self.assertEqual(code, 403, body)
+            self.assertFalse(
+                (target / ".agentsflower").exists(),
+                "a refused request must not reach the mutating handler",
+            )
+
+    def test_options_foreign_host_refused(self):
+        code, _, _ = self.raw(
+            "/api/status", method="OPTIONS", headers={"Host": "evil.example"})
+        self.assertEqual(code, 403)
+
+    def test_loopback_hosts_reach_dispatch(self):
+        for host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}",
+                     "127.0.0.1", f"LOCALHOST:{self.port}"):
+            with self.subTest(host=host):
+                code, _, body = self.raw("/api/status", headers={"Host": host})
+                self.assertEqual(code, 200, (host, body))
+
+
+class TestCorsPolicy(StudioApiCase):
+    """Access-Control-Allow-Origin is never '*': it echoes only the Studio's
+    own http://127.0.0.1:<port> / http://localhost:<port> origin and is
+    omitted otherwise, on responses and on OPTIONS preflights."""
+
+    def _acao(self, headers):
+        return headers.get("Access-Control-Allow-Origin")
+
+    def test_response_without_origin_has_no_acao(self):
+        code, headers, _ = self.raw("/api/status")
+        self.assertEqual(code, 200)
+        self.assertIsNone(self._acao(headers))
+
+    def test_response_foreign_origin_has_no_acao(self):
+        for origin in ("https://evil.example",
+                       f"http://127.0.0.1:{self.port + 1}", "null"):
+            with self.subTest(origin=origin):
+                code, headers, _ = self.raw("/api/status",
+                                            headers={"Origin": origin})
+                self.assertEqual(code, 200)
+                self.assertIsNone(self._acao(headers))
+
+    def test_response_studio_origin_echoed(self):
+        for origin in (f"http://127.0.0.1:{self.port}",
+                       f"http://localhost:{self.port}"):
+            with self.subTest(origin=origin):
+                code, headers, _ = self.raw("/api/status",
+                                            headers={"Origin": origin})
+                self.assertEqual(code, 200)
+                self.assertEqual(self._acao(headers), origin)
+
+    def test_options_preflight_echoes_studio_origin(self):
+        origin = f"http://127.0.0.1:{self.port}"
+        code, headers, _ = self.raw(
+            "/api/project/create", method="OPTIONS",
+            headers={"Origin": origin})
+        self.assertEqual(code, 204)
+        self.assertEqual(self._acao(headers), origin)
+
+    def test_options_preflight_foreign_origin_not_echoed(self):
+        code, headers, _ = self.raw(
+            "/api/project/create", method="OPTIONS",
+            headers={"Origin": "https://evil.example"})
+        self.assertEqual(code, 204)
+        self.assertIsNone(self._acao(headers))
+
+    def test_post_mutating_surface_never_star(self):
+        code, headers, body = self.raw(
+            "/api/definitely-not-an-endpoint", method="POST", body={},
+            headers={"Content-Type": "application/json"})
+        self.assertEqual(code, 404, body)
+        self.assertIsNone(self._acao(headers))
+
+        origin = f"http://localhost:{self.port}"
+        code, headers, body = self.raw(
+            "/api/definitely-not-an-endpoint", method="POST", body={},
+            headers={"Origin": origin, "Content-Type": "application/json"})
+        self.assertEqual(code, 404, body)
+        self.assertEqual(self._acao(headers), origin)
 
 
 class TestTasksPayload(StudioApiCase):
