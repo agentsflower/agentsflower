@@ -133,6 +133,97 @@ class GraftCommandTests(unittest.TestCase):
         self.assertEqual(files, ["src/a.py", "src/b.py", "src/c.py"])
 
 
+class GraftStatusTests(unittest.TestCase):
+    """T-260 (F12c): a missing/failing graft graph is never reported as a
+    genuinely empty analysis - nonzero and unavailable cases stay distinct."""
+
+    @patch("graft.run_graft_cmd")
+    def test_impact_empty_is_healthy_empty(self, mock_cmd):
+        mock_cmd.return_value = (0, json.dumps({"query": "sym", "matches": []}))
+        res = graft.graft_impact(Path("."), "sym")
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["status"], "empty")
+        self.assertIsNone(res["error"])
+
+    @patch("graft.run_graft_cmd")
+    def test_impact_nonzero_is_error_not_empty(self, mock_cmd):
+        mock_cmd.return_value = (1, "x no symbol sym")
+        res = graft.graft_impact(Path("."), "sym")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["status"], "error")
+        self.assertEqual(res["error"], "x no symbol sym")
+
+    @patch("graft.run_graft_cmd")
+    def test_impact_missing_binary_is_unavailable(self, mock_cmd):
+        mock_cmd.return_value = (1, "[graft error] graft executable not found (auto-install disabled)")
+        res = graft.graft_impact(Path("."), "sym")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["status"], "unavailable")
+        self.assertIn("not found", res["error"])
+
+    @patch("graft.run_graft_cmd")
+    def test_impact_non_json_output_is_error(self, mock_cmd):
+        mock_cmd.return_value = (0, "garbage not json")
+        res = graft.graft_impact(Path("."), "sym")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["status"], "error")
+        self.assertIsNone(res["data"])
+
+    @patch("graft.run_graft_cmd")
+    def test_query_and_symbols_status(self, mock_cmd):
+        mock_cmd.return_value = (1, "[graft error] missing")
+        res = graft.graft_query(Path("."), "q")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["status"], "unavailable")
+        self.assertIn("missing", res["error"])
+        res = graft.graft_symbols(Path("."), "f.py")
+        self.assertEqual(res["status"], "unavailable")
+        mock_cmd.return_value = (0, "results")
+        self.assertEqual(graft.graft_query(Path("."), "q")["status"], "ok")
+
+    @patch("graft.graft_impact")
+    def test_blast_detailed_error_is_not_empty(self, mock_impact):
+        mock_impact.return_value = {
+            "ok": False, "status": "error", "error": "boom", "data": None,
+        }
+        res = graft.graft_blast_radius_detailed(Path("."), ["sym"])
+        self.assertEqual(res["status"], "error")
+        self.assertFalse(res["ok"])
+        self.assertTrue(res["errors"])
+        self.assertEqual(res["files"], [])
+
+    @patch("graft.graft_impact")
+    def test_blast_detailed_unavailable(self, mock_impact):
+        mock_impact.return_value = {
+            "ok": False, "status": "unavailable", "error": "no binary", "data": None,
+        }
+        res = graft.graft_blast_radius_detailed(Path("."), ["sym"])
+        self.assertEqual(res["status"], "unavailable")
+
+    @patch("graft.graft_impact")
+    def test_blast_detailed_empty_and_compat_list(self, mock_impact):
+        mock_impact.return_value = {
+            "ok": True, "status": "empty", "data": {"matches": []}, "error": None,
+        }
+        res = graft.graft_blast_radius_detailed(Path("."), ["sym"])
+        self.assertEqual(res["status"], "empty")
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["files"], [])
+        self.assertEqual(graft.graft_blast_radius(Path("."), ["sym"]), [])
+
+    @patch("graft.graft_impact")
+    def test_blast_detailed_ok_collects_files(self, mock_impact):
+        mock_impact.return_value = {
+            "ok": True,
+            "status": "ok",
+            "data": {"matches": [{"symbol": {"path": "src/a.py"}, "hits": [{"path": "src/b.py"}]}]},
+            "error": None,
+        }
+        res = graft.graft_blast_radius_detailed(Path("."), ["sym"])
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["files"], ["src/a.py", "src/b.py"])
+
+
 class GraftMcpServerTests(unittest.TestCase):
     def test_mcp_functions_wrap_graft(self):
         with patch("graft.graft_query") as mq, patch("graft.graft_impact") as mi, patch("graft.graft_symbols") as ms:
