@@ -848,8 +848,13 @@ class TestTaskSynthesisAndPool(StudioApiCase):
 
         with patch.object(
             studio.graft,
-            "graft_blast_radius",
-            return_value=[".agentsflower/tools/graft.py", ".agentsflower/tools/studio.py"],
+            "graft_blast_radius_detailed",
+            return_value={
+                "status": "ok",
+                "files": [".agentsflower/tools/graft.py", ".agentsflower/tools/studio.py"],
+                "errors": [],
+                "error": None,
+            },
         ) as mock_br:
             code, res = self.api(
                 "/api/task/synthesize",
@@ -862,6 +867,105 @@ class TestTaskSynthesisAndPool(StudioApiCase):
             self.assertEqual(code, 200, res)
             self.assertTrue(mock_br.called)
             self.assertIn(".agentsflower/tools/graft.py", res["blast_radius"]["affected_files"])
+
+    def test_blast_radius_graft_unavailable_labelled_not_empty(self):
+        """T-260 S-01/S-03: a missing graft reports 'unavailable' + fallback
+        engine, never a healthy empty analysis."""
+        from unittest.mock import patch
+
+        with patch.object(studio, "graft", None):
+            res = studio.compute_conversation_blast_radius(
+                studio.REPO_ROOT,
+                "Refactor resolve_graft in graft.py",
+                invoke_graft=True,
+                fallback_defaults=False,
+            )
+        self.assertEqual(res["graft_status"], "unavailable")
+        self.assertEqual(res["engine"], "heuristic-fallback")
+        self.assertTrue(res["graft_error"])
+
+    def test_blast_radius_graft_error_labelled_fallback(self):
+        """T-260 S-01: an erroring graft reports 'error', never empty-but-healthy."""
+        from unittest.mock import patch
+
+        with patch.object(
+            studio.graft,
+            "graft_blast_radius_detailed",
+            return_value={
+                "status": "error",
+                "files": [],
+                "errors": ["resolve_graft: boom"],
+                "error": "resolve_graft: boom",
+            },
+        ):
+            res = studio.compute_conversation_blast_radius(
+                studio.REPO_ROOT,
+                "Refactor resolve_graft in graft.py",
+                invoke_graft=True,
+                fallback_defaults=False,
+            )
+        self.assertEqual(res["graft_status"], "error")
+        self.assertEqual(res["engine"], "heuristic-fallback")
+        self.assertEqual(res["graft_error"], "resolve_graft: boom")
+
+    def test_blast_radius_healthy_empty_keeps_graft_engine(self):
+        """T-260 S-02: a genuinely empty graft analysis still reports empty."""
+        from unittest.mock import patch
+
+        with patch.object(
+            studio.graft,
+            "graft_blast_radius_detailed",
+            return_value={"status": "empty", "files": [], "errors": [], "error": None},
+        ):
+            res = studio.compute_conversation_blast_radius(
+                studio.REPO_ROOT,
+                "Refactor resolve_graft in graft.py",
+                invoke_graft=True,
+                fallback_defaults=False,
+            )
+        self.assertEqual(res["graft_status"], "empty")
+        self.assertEqual(res["engine"], "graft-ast")
+        self.assertIsNone(res["graft_error"])
+
+    def test_blast_radius_fallback_defaults_labelled(self):
+        """T-260 S-03: injected default files are labelled as fallback output."""
+        res = studio.compute_conversation_blast_radius(
+            studio.REPO_ROOT,
+            "zzz qqq jjj",
+            invoke_graft=False,
+            fallback_defaults=True,
+        )
+        self.assertTrue(res["fallback_files"])
+        for f in res["fallback_files"]:
+            self.assertIn(f, res["affected_files"])
+
+    def test_synthesize_labels_graft_unavailable_fallback(self):
+        """T-260 S-03: the synthesized pool payload and summary label the
+        heuristic fallback instead of claiming an AST blast radius."""
+        from unittest.mock import patch
+
+        with patch.object(
+            studio.graft,
+            "graft_blast_radius_detailed",
+            return_value={
+                "status": "unavailable",
+                "files": [],
+                "errors": ["graft.py: no binary"],
+                "error": "graft.py: no binary",
+            },
+        ):
+            code, res = self.api(
+                "/api/task/synthesize",
+                method="POST",
+                body={
+                    "project": str(studio.REPO_ROOT),
+                    "messages": [{"role": "user", "content": "Refactor resolve_graft in graft.py"}],
+                },
+            )
+        self.assertEqual(code, 200, res)
+        self.assertEqual(res["blast_radius"]["graft_status"], "unavailable")
+        self.assertEqual(res["blast_radius"]["engine"], "heuristic-fallback")
+        self.assertIn("fallback", res["summary"].lower())
 
     def test_synthesize_rejects_unregistered_project(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1645,7 +1749,11 @@ class TestTaskSynthesisAndPool(StudioApiCase):
     def test_synthesize_unresolvable_selection_keeps_literal_and_marks_uncertainty(self):
         from unittest.mock import patch
 
-        with patch.object(studio.graft, "graft_blast_radius", return_value=[]):
+        with patch.object(
+            studio.graft,
+            "graft_blast_radius_detailed",
+            return_value={"status": "empty", "files": [], "errors": [], "error": None},
+        ):
             code, res = self.api(
                 "/api/task/synthesize",
                 method="POST",
@@ -1671,7 +1779,11 @@ class TestTaskSynthesisAndPool(StudioApiCase):
     def test_synthesize_unscoped_selection_does_not_fabricate_default_paths(self):
         from unittest.mock import patch
 
-        with patch.object(studio.graft, "graft_blast_radius", return_value=[]):
+        with patch.object(
+            studio.graft,
+            "graft_blast_radius_detailed",
+            return_value={"status": "empty", "files": [], "errors": [], "error": None},
+        ):
             code, res = self.api(
                 "/api/task/synthesize",
                 method="POST",
@@ -1695,7 +1807,11 @@ class TestTaskSynthesisAndPool(StudioApiCase):
     def test_synthesize_companion_task_carries_uncertainty_marker(self):
         from unittest.mock import patch
 
-        with patch.object(studio.graft, "graft_blast_radius", return_value=[]):
+        with patch.object(
+            studio.graft,
+            "graft_blast_radius_detailed",
+            return_value={"status": "empty", "files": [], "errors": [], "error": None},
+        ):
             code, res = self.api(
                 "/api/task/synthesize",
                 method="POST",
@@ -1784,8 +1900,13 @@ class TestTaskSynthesisAndPool(StudioApiCase):
         from unittest.mock import patch
         with patch.object(
             studio.graft,
-            "graft_blast_radius",
-            return_value=[".agentsflower/studio/studio.css", ".agentsflower/studio/index.html"],
+            "graft_blast_radius_detailed",
+            return_value={
+                "status": "ok",
+                "files": [".agentsflower/studio/studio.css", ".agentsflower/studio/index.html"],
+                "errors": [],
+                "error": None,
+            },
         ):
             code2, res2 = self.api(
                 "/api/task/synthesize",

@@ -152,6 +152,27 @@ def run_graft_cmd(
         return 1, f"[graft execution error] {e}"
 
 
+def _cmd_status(exit_code: int, output: str) -> str:
+    """Honest outcome of a graft CLI call for consumers:
+    'ok' on a clean exit, 'unavailable' when graft itself could not run
+    (missing binary or failed install, reported via the '[graft error]'
+    prefix of run_graft_cmd), 'error' when it ran and failed."""
+    if exit_code == 0:
+        return "ok"
+    return "unavailable" if output.startswith("[graft error]") else "error"
+
+
+def _impact_data_empty(parsed) -> bool:
+    """True when a parsed callers result names no matches or affected files."""
+    if not isinstance(parsed, dict):
+        return not parsed
+    return not (
+        parsed.get("matches")
+        or parsed.get("affected_files")
+        or parsed.get("files")
+    )
+
+
 def graft_build(repo_path: Path, runtime_dir: Path | None = None) -> dict:
     """Build the AST wiring graph cleanly in runtime directory."""
     code, out = run_graft_cmd(
@@ -159,7 +180,13 @@ def graft_build(repo_path: Path, runtime_dir: Path | None = None) -> dict:
         ["build", "--no-gitignore", "--no-ignore"],
         runtime_dir=runtime_dir,
     )
-    return {"ok": code == 0, "exit_code": code, "output": out}
+    return {
+        "ok": code == 0,
+        "status": _cmd_status(code, out),
+        "error": None if code == 0 else out,
+        "exit_code": code,
+        "output": out,
+    }
 
 
 def graft_query(
@@ -173,7 +200,14 @@ def graft_query(
     if path_scope:
         args.extend(["--in", path_scope])
     code, out = run_graft_cmd(repo_path, args, runtime_dir=runtime_dir)
-    return {"ok": code == 0, "exit_code": code, "question": question, "output": out}
+    return {
+        "ok": code == 0,
+        "status": _cmd_status(code, out),
+        "error": None if code == 0 else out,
+        "exit_code": code,
+        "question": question,
+        "output": out,
+    }
 
 
 def graft_impact(
@@ -186,17 +220,37 @@ def graft_impact(
     `graft callers` resolves file paths to file nodes as well as symbol names,
     and `graft blast` is diff-only (no file target), so both target kinds go
     through callers to keep the result scoped to the requested target.
+
+    `status` keeps the outcome honest: 'ok' (callers found), 'empty' (healthy
+    run, nothing found), 'error' (graft failed or returned unusable output),
+    'unavailable' (graft itself could not run). A missing or failing graph is
+    never reported as an empty analysis.
     """
     args = ["callers", target, "--depth", "all", "--json"]
 
     code, out = run_graft_cmd(repo_path, args, runtime_dir=runtime_dir)
     parsed = None
+    error = None
     if code == 0:
         try:
             parsed = json.loads(out)
         except json.JSONDecodeError:
-            pass
-    return {"ok": code == 0, "exit_code": code, "target": target, "data": parsed, "raw": out}
+            status = "error"
+            error = f"graft returned non-JSON output for {target!r}"
+        else:
+            status = "empty" if _impact_data_empty(parsed) else "ok"
+    else:
+        status = _cmd_status(code, out)
+        error = out
+    return {
+        "ok": status in ("ok", "empty"),
+        "status": status,
+        "error": error,
+        "exit_code": code,
+        "target": target,
+        "data": parsed,
+        "raw": out,
+    }
 
 
 def graft_symbols(
@@ -207,18 +261,37 @@ def graft_symbols(
     """Get API skeleton (signatures and spans) for a given file."""
     args = ["skeleton", file_path]
     code, out = run_graft_cmd(repo_path, args, runtime_dir=runtime_dir)
-    return {"ok": code == 0, "exit_code": code, "file": file_path, "output": out}
+    return {
+        "ok": code == 0,
+        "status": _cmd_status(code, out),
+        "error": None if code == 0 else out,
+        "exit_code": code,
+        "file": file_path,
+        "output": out,
+    }
 
 
-def graft_blast_radius(
+def graft_blast_radius_detailed(
     repo_path: Path,
     targets: list[str],
     runtime_dir: Path | None = None,
-) -> list[str]:
-    """Helper for gate.py: extract affected file list for a set of changed symbols or files."""
+) -> dict:
+    """Affected file list plus an honest status, so consumers can tell a missing
+    or failing graft graph ('unavailable'/'error') from a genuinely empty
+    blast radius ('empty'); 'ok' means at least one affected file was found.
+    Any 'unavailable' or 'error' target marks the whole result degraded."""
     files = set()
+    errors = []
+    saw_unavailable = False
+    saw_error = False
     for t in targets:
         res = graft_impact(repo_path, t, runtime_dir=runtime_dir)
+        st = res.get("status") or ("ok" if res.get("ok") else "error")
+        if st not in ("ok", "empty"):
+            saw_unavailable = saw_unavailable or st == "unavailable"
+            saw_error = saw_error or st != "unavailable"
+            errors.append(f"{t}: {res.get('error') or res.get('raw') or st}")
+            continue
         data = res.get("data")
         if isinstance(data, dict):
             # parse matches from callers
@@ -237,7 +310,33 @@ def graft_blast_radius(
                     files.add(f)
                 elif isinstance(f, dict) and f.get("path"):
                     files.add(f["path"])
-    return sorted(files)
+    if saw_unavailable:
+        status = "unavailable"
+    elif saw_error:
+        status = "error"
+    else:
+        status = "ok" if files else "empty"
+    return {
+        "ok": status in ("ok", "empty"),
+        "status": status,
+        "files": sorted(files),
+        "errors": errors,
+        "error": "; ".join(errors) or None,
+        "targets": list(targets),
+    }
+
+
+def graft_blast_radius(
+    repo_path: Path,
+    targets: list[str],
+    runtime_dir: Path | None = None,
+) -> list[str]:
+    """Helper for gate.py: extract affected file list for a set of changed symbols or files.
+
+    Returns only the file list; [] whenever graft is missing or erroring.
+    Callers that must distinguish 'unavailable'/'error' from a genuinely
+    empty result use graft_blast_radius_detailed."""
+    return graft_blast_radius_detailed(repo_path, targets, runtime_dir=runtime_dir)["files"]
 
 
 def main(argv=None) -> int:

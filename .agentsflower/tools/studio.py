@@ -619,23 +619,32 @@ def compute_conversation_blast_radius(
             for imp_rel in sorted(module_importers.get(stem, ())):
                 _add_file(imp_rel)
 
-    if invoke_graft and graft and hasattr(graft, "graft_blast_radius"):
-        flow = get_project_flow_root(root) or (root / ".agentsflower")
-        graft_rt_root = flow / "tasks" / ".runtime" / "graft"
-        had_rt = graft_rt_root.exists()
-        probe_targets = targets[:1]
-        try:
-            g_files = graft.graft_blast_radius(root, probe_targets)
-            for gf in g_files or []:
-                _add_file(str(gf))
-        except Exception:
-            pass
-        finally:
-            if not had_rt and graft_rt_root.is_dir():
-                try:
-                    shutil.rmtree(graft_rt_root, ignore_errors=True)
-                except Exception:
-                    pass
+    graft_status = "skipped"
+    graft_error = None
+    if invoke_graft:
+        if graft and hasattr(graft, "graft_blast_radius_detailed"):
+            flow = get_project_flow_root(root) or (root / ".agentsflower")
+            graft_rt_root = flow / "tasks" / ".runtime" / "graft"
+            had_rt = graft_rt_root.exists()
+            probe_targets = targets[:1]
+            try:
+                g_res = graft.graft_blast_radius_detailed(root, probe_targets)
+                graft_status = g_res.get("status") or "error"
+                graft_error = g_res.get("error")
+                for gf in g_res.get("files") or []:
+                    _add_file(str(gf))
+            except Exception as e:
+                graft_status = "error"
+                graft_error = str(e)
+            finally:
+                if not had_rt and graft_rt_root.is_dir():
+                    try:
+                        shutil.rmtree(graft_rt_root, ignore_errors=True)
+                    except Exception:
+                        pass
+        else:
+            graft_status = "unavailable"
+            graft_error = "graft module or blast-radius helper unavailable"
 
     for f in list(affected):
         stem = Path(f).stem
@@ -644,17 +653,22 @@ def compute_conversation_blast_radius(
             if test_key in basename_to_rel:
                 _add_file(basename_to_rel[test_key])
 
+    fallback_files: list[str] = []
     if not affected and fallback_defaults:
         flow_name = (get_project_flow_root(root) or (root / ".agentsflower")).name
         for default_rel in (f"{flow_name}/tools/studio.py", f"{flow_name}/tests/test_studio.py"):
             _add_file(default_rel)
+            fallback_files.append(default_rel)
 
     return {
         "targets": targets[:8],
         "symbols": matched_symbols[:10],
         "affected_files": affected[:12],
         "unresolved": unresolved[:8],
-        "engine": "graft-ast",
+        "engine": "graft-ast" if graft_status in ("ok", "empty") else "heuristic-fallback",
+        "graft_status": graft_status,
+        "graft_error": graft_error,
+        "fallback_files": fallback_files,
     }
 
 
@@ -1080,11 +1094,16 @@ def synthesize_tasks_from_chat(root: Path, body: dict) -> dict:
     total_planned_tokens = sum(int(t.get("planned_tokens", 0)) for t in tasks)
     total_planned_cost = round(sum(float(t.get("planned_cost_usd", 0.0)) for t in tasks), 6)
 
+    blast_label = (
+        "AST blast radius"
+        if blast.get("engine") == "graft-ast"
+        else f"heuristic fallback blast radius (graft: {blast.get('graft_status', 'unavailable')})"
+    )
     result = {
         "ok": True,
         "project": str(root),
         "thread": thread,
-        "summary": f"Synthesized {len(tasks)} atomic task contracts across {len(stages_summary)} stages with AST blast radius ({len(blast['affected_files'])} affected files).",
+        "summary": f"Synthesized {len(tasks)} atomic task contracts across {len(stages_summary)} stages with {blast_label} ({len(blast['affected_files'])} affected files).",
         "symbols": blast["symbols"],
         "blast_radius": blast,
         "stages": stages_summary,
