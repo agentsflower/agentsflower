@@ -2694,6 +2694,7 @@ OLLAMA_URL = "http://127.0.0.1:11434"
 _capacity_probe_cache = {"at": 0.0, "data": None}
 _platform_probe_cache = {}
 _capacity_probe_lock = threading.Lock()
+_PLATFORM_PROBE_WAIT = CLI_PROBE_TIMEOUT + 15
 
 SUGGESTED_LOCAL_MODELS = [
     {"id": "qwen2.5-coder", "note": "Code-focused open-weight model for autonomous local runs",
@@ -2961,16 +2962,38 @@ def _apply_quota_hold(p: dict) -> dict:
 
 
 def _single_platform_probe(key: str, force: bool, flow_root: Path = None, scope: str = ""):
-    """Probe one platform on demand (?platform=<key>); each key has its own TTL cache entry."""
+    """Probe one platform on demand (?platform=<key>); each key has its own TTL cache entry.
+    Concurrent calls for one key share a single probe through a pending marker."""
     cache_key = f"{scope}|{key}" if scope else key
     now = time.time()
+    marker = None
     with _capacity_probe_lock:
         ent = _platform_probe_cache.get(cache_key)
-        if not force and ent and now - ent["at"] < CAPACITY_PROBE_TTL:
+        if ent and "event" in ent:
+            leader, event = False, ent["event"]
+        elif not force and ent and now - ent["at"] < CAPACITY_PROBE_TTL:
             return copy.deepcopy(ent["data"]), True
-    p = _apply_quota_hold(_PLATFORM_PROBES[key](flow_root))
+        else:
+            leader, event = True, threading.Event()
+            marker = {"event": event}
+            _platform_probe_cache[cache_key] = marker
+    if not leader and event.wait(_PLATFORM_PROBE_WAIT):
+        with _capacity_probe_lock:
+            ent = _platform_probe_cache.get(cache_key)
+            if ent and "data" in ent:
+                return copy.deepcopy(ent["data"]), False
+    try:
+        p = _apply_quota_hold(_PLATFORM_PROBES[key](flow_root))
+    except BaseException:
+        if marker is not None:
+            with _capacity_probe_lock:
+                if _platform_probe_cache.get(cache_key) is marker:
+                    del _platform_probe_cache[cache_key]
+                marker["event"].set()
+        raise
     with _capacity_probe_lock:
         _platform_probe_cache[cache_key] = {"at": time.time(), "data": copy.deepcopy(p)}
+        event.set()
     return p, False
 
 
@@ -2983,25 +3006,48 @@ def _provider_probe(pid: str, force: bool, project_root: Path, scope: str = ""):
     if not conf:
         return _platform(pid, pid, False, False, note="provider not configured"), False
     live_probe = ((state.get("platforms") or {}).get(pid) or {}).get("enabled") is not False
+    marker = None
     with _capacity_probe_lock:
         ent = _platform_probe_cache.get(cache_key)
-        if live_probe and not force and ent and now - ent["at"] < CAPACITY_PROBE_TTL:
+        if live_probe and ent and "event" in ent:
+            leader, event = False, ent["event"]
+        elif live_probe and not force and ent and now - ent["at"] < CAPACITY_PROBE_TTL:
             return copy.deepcopy(ent["data"]), True
-    secrets = load_project_secrets(project_root)
-    api_key = (secrets.get("providers") or {}).get(pid, {}).get("api_key", "")
-    p, live = _probe_provider(pid, dict(conf), api_key, live_probe=live_probe)
-    dirty = False
-    if live is not None and live != conf.get("models"):
-        state["providers"][pid]["models"] = live
-        dirty = True
-    if live_probe and conf.get("reachable") is not (live is not None):
-        state["providers"][pid]["reachable"] = live is not None
-        dirty = True
-    if dirty:
-        save_project_state(project_root, state)
+        elif live_probe:
+            leader, event = True, threading.Event()
+            marker = {"event": event}
+            _platform_probe_cache[cache_key] = marker
+        else:
+            leader, event = True, None
+    if not leader and event.wait(_PLATFORM_PROBE_WAIT):
+        with _capacity_probe_lock:
+            ent = _platform_probe_cache.get(cache_key)
+            if ent and "data" in ent:
+                return copy.deepcopy(ent["data"]), False
+    try:
+        secrets = load_project_secrets(project_root)
+        api_key = (secrets.get("providers") or {}).get(pid, {}).get("api_key", "")
+        p, live = _probe_provider(pid, dict(conf), api_key, live_probe=live_probe)
+        dirty = False
+        if live is not None and live != conf.get("models"):
+            state["providers"][pid]["models"] = live
+            dirty = True
+        if live_probe and conf.get("reachable") is not (live is not None):
+            state["providers"][pid]["reachable"] = live is not None
+            dirty = True
+        if dirty:
+            save_project_state(project_root, state)
+    except BaseException:
+        if marker is not None:
+            with _capacity_probe_lock:
+                if _platform_probe_cache.get(cache_key) is marker:
+                    del _platform_probe_cache[cache_key]
+                marker["event"].set()
+        raise
     if live_probe:
         with _capacity_probe_lock:
             _platform_probe_cache[cache_key] = {"at": time.time(), "data": copy.deepcopy(p)}
+            event.set()
     return p, False
 
 
