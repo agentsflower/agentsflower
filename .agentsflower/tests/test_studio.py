@@ -2085,6 +2085,205 @@ class TestCapacityHub(StudioApiCase):
         self.assertEqual(first["status"], 200)
         self.assertEqual(first["body"].get("mid_update"), "torn")
 
+    def test_concurrent_platform_probe_runs_once_per_key(self):
+        """T-348 Q-01/Q-04: two concurrent _single_platform_probe calls for the
+        same key run one probe - the follower waits on the pending marker and is
+        served the completed entry (pre-fix both callers probed, calls == 2)."""
+        from unittest.mock import patch
+        entered = threading.Event()
+        release = threading.Event()
+        calls = []
+
+        def gated(flow_root=None):
+            calls.append(1)
+            entered.set()
+            release.wait(15)
+            return {"key": "faketool", "status": "active", "models": []}
+
+        out = {}
+        with patch.dict(studio._PLATFORM_PROBES, {"faketool": gated}):
+            def call(i):
+                out[i] = studio._single_platform_probe("faketool", False)
+
+            t1 = threading.Thread(target=call, args=(1,), daemon=True)
+            t1.start()
+            self.assertTrue(entered.wait(10), "leader probe never started")
+            t2 = threading.Thread(target=call, args=(2,), daemon=True)
+            t2.start()
+            time.sleep(0.3)
+            try:
+                self.assertEqual(len(calls), 1, "second caller ran a duplicate probe")
+            finally:
+                release.set()
+            t1.join(15)
+            t2.join(15)
+            self.assertFalse(t1.is_alive() or t2.is_alive())
+        self.assertEqual(len(calls), 1)
+        leader_p, leader_cached = out[1]
+        follower_p, follower_cached = out[2]
+        self.assertEqual(leader_p["key"], "faketool")
+        self.assertFalse(leader_cached)
+        self.assertEqual(follower_p, leader_p)
+        self.assertIsNot(follower_p, leader_p)
+        self.assertFalse(follower_cached)
+
+    def test_platform_probe_other_key_not_blocked(self):
+        """T-348: a pending probe for key A must not block a probe for key B."""
+        from unittest.mock import patch
+        entered_a = threading.Event()
+        release_a = threading.Event()
+
+        def gated_a(flow_root=None):
+            entered_a.set()
+            release_a.wait(15)
+            return {"key": "ka", "status": "active", "models": []}
+
+        out = {}
+        with patch.dict(studio._PLATFORM_PROBES,
+                        {"ka": gated_a, "kb": lambda root=None: {"key": "kb", "status": "active", "models": []}}):
+            t1 = threading.Thread(
+                target=lambda: out.setdefault(
+                    "a", studio._single_platform_probe("ka", False)), daemon=True)
+            t1.start()
+            self.assertTrue(entered_a.wait(10), "key-A probe never started")
+            t2 = threading.Thread(
+                target=lambda: out.setdefault(
+                    "b", studio._single_platform_probe("kb", False)), daemon=True)
+            t2.start()
+            t2.join(10)
+            try:
+                self.assertFalse(t2.is_alive(), "key-B probe blocked behind key-A probe")
+            finally:
+                release_a.set()
+            t1.join(15)
+        self.assertEqual(out["a"][0]["key"], "ka")
+        self.assertEqual(out["b"], ({"key": "kb", "status": "active", "models": []}, False))
+
+    def test_platform_probe_failed_leader_releases_followers(self):
+        """T-348: a failed leader clears its marker so a follower is not stranded -
+        it falls back to its own probe and the error still reaches the leader."""
+        from unittest.mock import patch
+        entered = threading.Event()
+        allow_fail = threading.Event()
+        calls = []
+
+        def flaky(flow_root=None):
+            calls.append(1)
+            if len(calls) == 1:
+                entered.set()
+                allow_fail.wait(15)
+                raise RuntimeError("probe died")
+            return {"key": "fk", "status": "active", "models": []}
+
+        out = {}
+        with patch.dict(studio._PLATFORM_PROBES, {"fk": flaky}):
+            def leader():
+                try:
+                    studio._single_platform_probe("fk", False)
+                except RuntimeError as exc:
+                    out["err"] = exc
+
+            t1 = threading.Thread(target=leader, daemon=True)
+            t1.start()
+            self.assertTrue(entered.wait(10), "leader probe never started")
+            with studio._capacity_probe_lock:
+                self.assertIn("event", studio._platform_probe_cache["fk"])
+                t2 = threading.Thread(
+                    target=lambda: out.setdefault(
+                        "r", studio._single_platform_probe("fk", False)), daemon=True)
+                t2.start()
+            time.sleep(0.2)
+            allow_fail.set()
+            t1.join(15)
+            t2.join(15)
+            self.assertFalse(t1.is_alive() or t2.is_alive())
+        self.assertIsInstance(out.get("err"), RuntimeError)
+        self.assertEqual(len(calls), 2, "follower never ran its own fallback probe")
+        self.assertEqual(out["r"], ({"key": "fk", "status": "active", "models": []}, False))
+        self.assertIn("data", studio._platform_probe_cache["fk"])
+
+    def test_platform_probe_follower_timeout_runs_own_probe(self):
+        """T-348: the follower wait is bounded - on timeout it falls back to its
+        own probe path instead of waiting on the leader's event forever."""
+        from unittest.mock import patch
+        entered = threading.Event()
+        release = threading.Event()
+        calls = []
+
+        def gated(flow_root=None):
+            calls.append(1)
+            entered.set()
+            release.wait(15)
+            return {"key": "slow", "status": "active", "models": []}
+
+        out = {}
+        with patch.dict(studio._PLATFORM_PROBES, {"slow": gated}), \
+                patch.object(studio, "_PLATFORM_PROBE_WAIT", 0.05):
+            t1 = threading.Thread(
+                target=lambda: out.setdefault(
+                    "a", studio._single_platform_probe("slow", False)), daemon=True)
+            t1.start()
+            self.assertTrue(entered.wait(10), "leader probe never started")
+            t2 = threading.Thread(
+                target=lambda: out.setdefault(
+                    "b", studio._single_platform_probe("slow", False)), daemon=True)
+            t2.start()
+            for _ in range(100):
+                if len(calls) >= 2:
+                    break
+                time.sleep(0.05)
+            try:
+                self.assertEqual(len(calls), 2, "timed-out follower never probed")
+            finally:
+                release.set()
+            t1.join(15)
+            t2.join(15)
+            self.assertFalse(t1.is_alive() or t2.is_alive())
+        self.assertEqual(out["a"][0]["key"], "slow")
+        self.assertEqual(out["b"][0]["key"], "slow")
+
+    def test_concurrent_provider_probe_runs_once_per_key(self):
+        """T-348 Q-01: the provider probe path shares one in-flight probe per
+        provider key the same way - the follower is served the completed entry."""
+        from unittest.mock import patch
+        entered = threading.Event()
+        release = threading.Event()
+        calls = []
+        state = {"platforms": {"pv": {"enabled": True}},
+                 "providers": {"pv": {"id": "pv", "models": []}}}
+
+        def gated(pid, conf, api_key, live_probe=True):
+            calls.append(1)
+            entered.set()
+            release.wait(15)
+            return {"key": "pv", "status": "active", "models": []}, None
+
+        out = {}
+        with patch.object(studio, "load_project_state", return_value=state), \
+                patch.object(studio, "load_project_secrets", return_value={"providers": {}}), \
+                patch.object(studio, "_probe_provider", side_effect=gated), \
+                tempfile.TemporaryDirectory() as td:
+            def call(i):
+                out[i] = studio._provider_probe("pv", False, Path(td))
+
+            t1 = threading.Thread(target=call, args=(1,), daemon=True)
+            t1.start()
+            self.assertTrue(entered.wait(10), "leader probe never started")
+            t2 = threading.Thread(target=call, args=(2,), daemon=True)
+            t2.start()
+            time.sleep(0.3)
+            try:
+                self.assertEqual(len(calls), 1, "second caller ran a duplicate probe")
+            finally:
+                release.set()
+            t1.join(15)
+            t2.join(15)
+            self.assertFalse(t1.is_alive() or t2.is_alive())
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(out[1][0]["key"], "pv")
+        self.assertEqual(out[2], out[1])
+        self.assertIsNot(out[2][0], out[1][0])
+
     def test_probe_marks_missing_platforms(self):
         from unittest.mock import patch
         with patch.object(studio.shutil, "which", return_value=None), \
