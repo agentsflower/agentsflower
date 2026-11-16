@@ -1495,6 +1495,9 @@ class TestTaskSynthesisAndPool(StudioApiCase):
             patches = [
                 patch.object(studio, "_next_task_number", recording_next),
                 patch.object(Path, "write_text", gated_write_text),
+                # keep this test about _registration_lock alone: the studio-wide
+                # write mutex would serialize the race on its own
+                patch.object(studio, "_project_write_lock", contextlib.nullcontext()),
             ]
             if disable_lock:
                 patches.append(patch.object(studio, "_registration_lock", contextlib.nullcontext))
@@ -6010,6 +6013,152 @@ class TestConcurrentServer(StudioApiCase):
         self.assertTrue(built.get("served"))
         self.assertTrue(built.get("closed"))
         self.assertTrue(built["server"].daemon_threads)
+
+
+class TestSerializedStudioWrites(StudioApiCase):
+    """T-264: one module-level write mutex serializes every handler-reachable
+    project-state write, and each persisted write lands atomically
+    (tempfile + os.replace) so a mid-write reader sees only complete states."""
+
+    def _threading_server(self):
+        httpd = studio.ThreadingHTTPServer(("127.0.0.1", 0), studio.StudioHandler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        return httpd.server_address[1]
+
+    def _state_file(self):
+        return studio._project_state_dir(studio.REPO_ROOT) / studio.PROJECT_MODELS_FILE
+
+    def _seeded_state(self):
+        return {"version": 1,
+                "platforms": {k: {"enabled": True} for k in studio._PLATFORM_PROBES},
+                "models": {}, "providers": {}}
+
+    def test_two_concurrent_toggle_posts_serialize(self):
+        """S-01: a real 2-writer race - two simultaneous POST project-toggle
+        requests on one project must both persist. A barrier inside _write_json
+        forces both loads to precede either write, so with the mutex bypassed
+        exactly one update survives; under the mutex both do."""
+        import contextlib
+        from unittest.mock import patch
+
+        port = self._threading_server()
+        url = f"http://127.0.0.1:{port}/api/capacity/project-toggle"
+        state_file = self._state_file()
+        real_write_json = studio._write_json
+        write_gate = threading.Barrier(2)
+
+        def gated_write_json(path, data):
+            try:
+                write_gate.wait(timeout=3)
+            except threading.BrokenBarrierError:
+                pass
+            return real_write_json(path, data)
+
+        def post_toggle(platform):
+            body = json.dumps({"project": "", "platform": platform,
+                               "enabled": False}).encode("utf-8")
+            req = urllib.request.Request(url, data=body, method="POST",
+                                         headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return resp.status, json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                return e.code, {}
+
+        def race(disable_lock):
+            real_write_json(state_file, self._seeded_state())
+            patches = [patch.object(studio, "_write_json", gated_write_json)]
+            if disable_lock:
+                patches.append(patch.object(studio, "_project_write_lock",
+                                            contextlib.nullcontext()))
+            results = {}
+            with contextlib.ExitStack() as stack:
+                for p in patches:
+                    stack.enter_context(p)
+                threads = [threading.Thread(
+                    target=lambda p_=p_: results.__setitem__(p_, post_toggle(p_)),
+                    args=(p_,)) for p_ in ("devin", "codex")]
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join(30)
+                for t in threads:
+                    self.assertFalse(t.is_alive(), "toggle POST thread hung")
+            state = json.loads(state_file.read_text(encoding="utf-8"))
+            platforms = state.get("platforms") or {}
+            return results, {n: (platforms.get(n) or {}).get("enabled")
+                             for n in ("devin", "codex")}
+
+        # Mutex bypassed: both threads read the seeded state, then overwrite each
+        # other - the file keeps only the last writer's flag (pre-fix behavior).
+        res_off, flags_off = race(disable_lock=True)
+        for r in res_off.values():
+            self.assertEqual(200, r[0], res_off)
+        self.assertNotEqual(flags_off["devin"] is False, flags_off["codex"] is False,
+                            res_off)
+
+        # Mutex active: the second writer waits, then re-reads the first write -
+        # both flags persist.
+        res_on, flags_on = race(disable_lock=False)
+        for r in res_on.values():
+            self.assertEqual(200, r[0], res_on)
+        self.assertFalse(flags_on["devin"], res_on)
+        self.assertFalse(flags_on["codex"], res_on)
+
+    def test_reader_mid_write_observes_only_complete_state(self):
+        """S-02: while a writer loops on a state file, a concurrent reader never
+        observes a torn write - atomic tempfile + os.replace inside the mutex."""
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / "reader_proj"
+            rec = studio._new_research_record("research")
+            self.assertTrue(studio.save_research_thread(proj, rec))
+            rf = studio._research_file(proj, "research")
+            self.assertTrue(rf.is_file())
+
+            errors = []
+            reads = []
+            stop = threading.Event()
+            gate = threading.Barrier(2)
+
+            def writer():
+                gate.wait()
+                for i in range(200):
+                    upd = dict(rec)
+                    upd["messages"] = [{"role": "user", "content": f"m-{i}"}]
+                    upd["updated"] = f"turn-{i}"
+                    studio.save_research_thread(proj, upd)
+                stop.set()
+
+            def reader():
+                gate.wait()
+                while not stop.is_set():
+                    try:
+                        data = json.loads(rf.read_text(encoding="utf-8"))
+                    except OSError:
+                        # Windows: the destination is briefly unavailable mid-replace
+                        # (sharing violation) - that is no observation, keep polling
+                        continue
+                    except Exception as exc:
+                        errors.append(f"torn read: {exc!r}")
+                        return
+                    reads.append(1)
+                    msgs = data.get("messages")
+                    if data.get("id") != "research" or not isinstance(msgs, list) \
+                            or (msgs and msgs[-1].get("role") != "user"):
+                        errors.append(f"incomplete state: {str(data)[:120]}")
+                        return
+
+            threads = [threading.Thread(target=writer), threading.Thread(target=reader)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(30)
+            for t in threads:
+                self.assertFalse(t.is_alive(), "writer/reader thread hung")
+            self.assertEqual(errors, [])
+            self.assertTrue(reads, "reader never completed a mid-write read")
 
 
 if __name__ == "__main__":
