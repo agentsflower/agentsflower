@@ -236,5 +236,48 @@ class TestSharedFailoverResolution(_IsolatedEnv, unittest.TestCase):
         self.assertNotEqual(res["model"], "swe-2-high")
 
 
+class TestSwitchHandoverMessage(unittest.TestCase):
+    """T-257 H-01..H-03: the failover/switch message is produced only for a real
+    supported transition to a different candidate and carries the previous
+    attempt's saved context - a no-switch path appends nothing."""
+
+    def test_is_candidate_switch(self):
+        self.assertTrue(failover.is_candidate_switch({"tool": "devin"}, {"tool": "codex"}))
+        self.assertTrue(failover.is_candidate_switch({"tool": "devin"}, {"tool": "manual"}))
+        self.assertFalse(failover.is_candidate_switch({"tool": "devin"}, {"tool": "devin"}))
+        self.assertFalse(failover.is_candidate_switch({"tool": "devin"}, None))
+        self.assertFalse(failover.is_candidate_switch(None, {"tool": "codex"}))
+        self.assertFalse(failover.is_candidate_switch({}, {"tool": "codex"}))
+
+    def test_no_switch_returns_the_history_unchanged(self):
+        hist = [{"role": "user", "content": "do T"}]
+        for to in ({"tool": "devin", "model": "swe-2-high"}, {"tool": "devin"}, None, {}):
+            with self.subTest(to=to):
+                out = failover.transfer_session_context(hist, "devin", to)
+                self.assertEqual(out, hist)
+                self.assertIsNot(out, hist)  # a copy, not a mutated original
+        self.assertEqual(len(hist), 1)
+
+    def test_a_real_switch_appends_the_notice_with_saved_context(self):
+        hist = [{"role": "user", "content": "do T"}]
+        saved = "attempt 1 ended 'limit'; drafts preserved: 1 modified + 2 untracked"
+        out = failover.transfer_session_context(
+            hist, "devin", {"tool": "codex", "model": "gpt-x"}, saved=saved)
+        self.assertEqual(len(out), 2)
+        notice = out[-1]
+        self.assertEqual(notice["role"], "system")
+        self.assertIn("devin", notice["content"])
+        self.assertIn("codex", notice["content"])
+        self.assertIn(saved, notice["content"])
+        self.assertNotIn("seamlessly migrated", notice["content"])
+        self.assertNotIn("Full conversation and task contract preserved", notice["content"])
+
+    def test_failover_notice_is_empty_without_a_real_transition(self):
+        self.assertEqual(failover.failover_notice({"tool": "devin"}, {"tool": "devin"}), "")
+        notice = failover.failover_notice({"tool": "devin"}, {"tool": "agy", "model": "gem-x"})
+        self.assertIn("devin", notice)
+        self.assertIn("agy/gem-x", notice)
+
+
 if __name__ == "__main__":
     unittest.main()

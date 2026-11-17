@@ -221,20 +221,45 @@ def resolve_failover_candidate(
     }
 
 
+def is_candidate_switch(from_candidate: dict, to_candidate: dict) -> bool:
+    """Whether from -> to is a real supported transition to a DIFFERENT candidate:
+    the recorded executor changed - another tool, or the human's own 'manual'
+    session. A retry on the same tool is no switch, and an end without a recorded
+    executor proves nothing, so neither produces a switch message."""
+    a, b = (from_candidate or {}).get("tool"), (to_candidate or {}).get("tool")
+    return bool(a and b) and a != b
+
+
+def failover_notice(from_candidate: dict, to_candidate: dict, saved: str = "") -> str:
+    """The failover/switch notice line for a real supported transition to a different
+    candidate, or an empty string when the candidates are not provably different.
+    `saved` is the context the previous attempt actually left; the notice carries it
+    verbatim and never claims a seamless migration or preservation that did not happen."""
+    if not is_candidate_switch(from_candidate, to_candidate):
+        return ""
+    def _label(c):
+        return f"{c.get('tool')}/{c['model']}" if c.get("model") else str(c.get("tool"))
+    notice = (f"[AgentsFlower Failover Protocol]: a real candidate switch occurred - "
+              f"{_label(from_candidate)} handed the task to {_label(to_candidate)}.")
+    if saved:
+        notice += f" Saved context from the previous attempt: {saved}"
+    return notice
+
+
 def transfer_session_context(
     messages: list[dict],
     from_tool: str,
     to_candidate: dict,
+    saved: str = "",
 ) -> list[dict]:
-    """Inject failover continuity notice into conversation history."""
-    notice = (
-        f"[AgentsFlower Failover Protocol]: Cloud model '{from_tool}' reached quota or limit. "
-        f"Session seamlessly migrated to Tier {to_candidate['tier']} ({to_candidate['tool']}: {to_candidate['model']}). "
-        f"Full conversation and task contract preserved."
-    )
-    migrated = list(messages)
-    migrated.append({"role": "system", "content": notice})
-    return migrated
+    """Inject the failover continuity notice into conversation history - only for a real
+    supported transition to a different candidate: a call that cannot prove one returns the
+    history unchanged instead of appending a canned migration claim. `from_tool` is all that
+    is known about the previous candidate, so a same-tool call never proves a switch."""
+    notice = failover_notice({"tool": from_tool}, to_candidate, saved)
+    if not notice:
+        return list(messages)
+    return [*messages, {"role": "system", "content": notice}]
 
 
 def main(argv=None) -> int:
