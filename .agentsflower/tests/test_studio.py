@@ -6160,6 +6160,100 @@ class TestSerializedStudioWrites(StudioApiCase):
             self.assertEqual(errors, [])
             self.assertTrue(reads, "reader never completed a mid-write read")
 
+    def _seed_probe_provider(self):
+        state = {"version": 1, "platforms": {}, "models": {},
+                 "providers": {"pvx": {"id": "pvx", "name": "PVX",
+                                       "models": [{"id": "m0"}], "reachable": True}}}
+        studio.save_project_state(studio.REPO_ROOT, state)
+
+    def _post_project_toggle(self, port, platform, enabled):
+        body = json.dumps({"project": "", "platform": platform,
+                           "enabled": enabled}).encode("utf-8")
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/capacity/project-toggle",
+            data=body, method="POST", headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status
+
+    def _gated_probe_provider(self, entered, release, live):
+        def gated(pid, conf, api_key, live_probe=True):
+            entered.set()
+            release.wait(15)
+            # the p entry's models are overlaid in place by _apply_project_state;
+            # keep `live` a distinct object so the persisted payload is untouched
+            return {"key": pid, "status": "active",
+                    "models": [dict(m) for m in live]}, live
+        return gated
+
+    def _assert_probe_race_result(self, live):
+        state = studio.load_project_state(studio.REPO_ROOT)
+        codex = (state.get("platforms") or {}).get("codex") or {}
+        self.assertEqual(codex.get("enabled"), False,
+                         "mid-probe toggle was reverted by the probe's stale save")
+        pvx = (state.get("providers") or {}).get("pvx") or {}
+        self.assertEqual(pvx.get("models"), live,
+                         "probe's own provider update did not persist")
+
+    def test_provider_probe_save_keeps_mid_probe_mutation(self):
+        """S-05: a mutation committed while _provider_probe is in flight survives
+        the probe's later save - the probe merges its fields onto a state re-read
+        inside _project_write_lock (pre-fix the stale snapshot reverted it)."""
+        from unittest.mock import patch
+
+        self._seed_probe_provider()
+        entered, release = threading.Event(), threading.Event()
+        live = [{"id": "m9"}]
+        port = self._threading_server()
+        out = {}
+        with patch.object(studio, "_probe_provider",
+                          side_effect=self._gated_probe_provider(entered, release, live)):
+            t = threading.Thread(
+                target=lambda: out.setdefault(
+                    "r", studio._provider_probe("pvx", True, studio.REPO_ROOT)),
+                daemon=True)
+            t.start()
+            try:
+                self.assertTrue(entered.wait(10), "provider probe never started")
+                self.assertEqual(200, self._post_project_toggle(port, "codex", False))
+            finally:
+                release.set()
+            t.join(30)
+            self.assertFalse(t.is_alive(), "provider probe thread hung")
+        self.assertIn("r", out)
+        self._assert_probe_race_result(live)
+
+    def test_probe_capacity_save_keeps_mid_probe_mutation(self):
+        """S-05: the same guarantee on probe_capacity's whole-scan provider save -
+        it merges the probe results onto fresh state under the write mutex."""
+        from unittest.mock import patch
+
+        self._seed_probe_provider()
+        entered, release = threading.Event(), threading.Event()
+        live = [{"id": "m9"}]
+        port = self._threading_server()
+        out = {}
+        fakes = {k: (lambda flow_root=None, _k=k: {"key": _k, "status": "active", "models": []})
+                 for k in studio._PLATFORM_PROBES}
+        with patch.dict(studio._capacity_probe_cache, {"data": None, "at": 0.0}), \
+                patch.dict(studio._PLATFORM_PROBES, fakes), \
+                patch.object(studio, "_probe_provider",
+                             side_effect=self._gated_probe_provider(entered, release, live)):
+            t = threading.Thread(
+                target=lambda: out.setdefault(
+                    "r", studio.probe_capacity(force=True, flow_root=studio.FLOW_ROOT,
+                                               project_root=studio.REPO_ROOT)),
+                daemon=True)
+            t.start()
+            try:
+                self.assertTrue(entered.wait(10), "capacity probe never reached provider scan")
+                self.assertEqual(200, self._post_project_toggle(port, "codex", False))
+            finally:
+                release.set()
+            t.join(30)
+            self.assertFalse(t.is_alive(), "probe_capacity thread hung")
+        self.assertTrue(out.get("r", {}).get("ok"), out.get("r"))
+        self._assert_probe_race_result(live)
+
 
 if __name__ == "__main__":
     unittest.main()

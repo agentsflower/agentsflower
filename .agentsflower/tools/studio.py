@@ -3053,16 +3053,20 @@ def _provider_probe(pid: str, force: bool, project_root: Path, scope: str = ""):
         secrets = load_project_secrets(project_root)
         api_key = (secrets.get("providers") or {}).get(pid, {}).get("api_key", "")
         p, live = _probe_provider(pid, dict(conf), api_key, live_probe=live_probe)
-        dirty = False
+        updates = {}
         if live is not None and live != conf.get("models"):
-            state["providers"][pid]["models"] = live
-            dirty = True
+            updates["models"] = live
         if live_probe and conf.get("reachable") is not (live is not None):
-            state["providers"][pid]["reachable"] = live is not None
-            dirty = True
-        if dirty:
+            updates["reachable"] = live is not None
+        if updates:
+            # `state` predates the probe: re-read under the lock and merge only
+            # this probe's fields, so a mid-probe mutation is never reverted.
             with _project_write_lock:
-                save_project_state(project_root, state)
+                fresh = load_project_state(project_root)
+                target = (fresh.get("providers") or {}).get(pid)
+                if target is not None:
+                    target.update(updates)
+                    save_project_state(project_root, fresh)
     except BaseException:
         if marker is not None:
             with _capacity_probe_lock:
@@ -3148,21 +3152,32 @@ def probe_capacity(force: bool = False, platform: str = "", flow_root: Path = No
 
     if project_root:
         secrets = load_project_secrets(project_root)
-        dirty = False
+        updates = {}
         for pid, conf in list(state.get("providers", {}).items()):
             api_key = (secrets.get("providers") or {}).get(pid, {}).get("api_key", "")
             live_probe = (plat_flags.get(pid) or {}).get("enabled") is not False
             p, live = _probe_provider(pid, dict(conf), api_key, live_probe=live_probe)
+            upd = {}
             if live is not None and live != conf.get("models"):
-                state["providers"][pid]["models"] = live
-                dirty = True
+                upd["models"] = live
             if live_probe and conf.get("reachable") is not (live is not None):
-                state["providers"][pid]["reachable"] = live is not None
-                dirty = True
+                upd["reachable"] = live is not None
+            if upd:
+                updates[pid] = upd
             platforms.append(p)
-        if dirty:
+        if updates:
+            # `state` predates the scan: re-read under the lock and merge only
+            # the probe results, so a mid-scan mutation is never reverted.
             with _project_write_lock:
-                save_project_state(project_root, state)
+                fresh = load_project_state(project_root)
+                providers = fresh.get("providers") or {}
+                merged = False
+                for pid, upd in updates.items():
+                    if pid in providers:
+                        providers[pid].update(upd)
+                        merged = True
+                if merged:
+                    save_project_state(project_root, fresh)
 
     _apply_project_state(platforms, state)
 
