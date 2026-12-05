@@ -1,5 +1,28 @@
 # Session Handoff
 
+## Background session devin, 2026-12-05 14:00-15:35Z: T-264 chain resumed, probe-path fix landed, held for pair decision
+
+- As of: 2026-12-05, main @ chore commit (session-end); Stage 10 in progress.
+- Did: T-264 attempt-3 relaunched on devin (Nov-16 limit long expired,
+  assessment still valid) -> exited clean on committed artifact c90676c.
+  Review tester T-447 Verdict: partial (probe paths lock save but load state
+  unlocked -> stale-save clobber) -> T-264 rejected. Successor T-449 authored
+  + routed medium (swe-2-max); attempt 1 died `dead`, attempt 2 resumed the
+  draft, landed e77ebae. Re-verify T-452 pass + accepted (done) after T-451
+  was rejected on an evidence-format defect only.
+- Waits on the human (questions.md 2026-12-05): T-449 is `blocked`
+  deliberately - gate-satisfiable on the single review leg but Stage-10
+  authorization runs testing+review pairs; functional leg T-450 is `blocked`
+  on a systemic Jev low-confidence tie (`devin` vs `devin-swe-2`, ~0.32-0.44,
+  8 low runs total across two tasks) - needs an auditable human exception, a
+  lucky medium+ route, or a catalog fix.
+- Preserved: branches t-264-serialized-studio-writes (c90676c, rejected) and
+  t-449-serialized-studio-writes-probe-fix (e77ebae, awaiting merge call) +
+  their worktrees; tester checkouts T-447/T-451/T-452. T-446 contract
+  (integrated-check Setup-links defect) registered blocked/awaiting approval.
+- Read first: .agentsflower/state/questions.md (2026-12-05 entry),
+  .agentsflower/state/current-step.md, ledger rows T-449/T-450.
+
 ## FINAL checkpoint - 2026-11-11 ~17:10Z: STAGE 9 COMPLETE (Devin Orchestrator, solid-aardvark)
 
 - `python .agentsflower/tools/gate.py stage 9` = PASS (7 tasks;

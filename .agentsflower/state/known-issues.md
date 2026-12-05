@@ -421,3 +421,15 @@ Errors, dead ends, and constraints of the AgentFlow template. Each entry: date, 
   atomic state writes (T-264/T-449 `_write_text_atomic`); the established
   mitigation `machine_capacity._replace_retry` is applied there. T-264 Result,
   "Proposed memory updates".
+- 2026-12-05 - Evidence-format trap behind the T-451 verify failure (from the
+  T-452 worker): gate.py `evidence_tokens` treats every path-looking token
+  after an `evidence:`/`evidence=` marker on a criterion line as a claimed
+  path - a bare `N/N` count token or any slashed/dotted word there fails
+  scope ("outside the task's scope"). Keep `evidence:` last on the line with
+  only claimed path(s) after it, and name `.runtime` evidence files
+  `<task-id>.*`. Tester Task Files should state both rules in Allowed files.
+- 2026-12-05 - test_dashboard.test_demo_task_fields_match_pre_roadmap_build
+  TZ fixture flake is reproducible under winter (DST-off) local TZ on this
+  box (createdAt +02:00 vs +03:00, same instant), not only intermittent;
+  fails identically on the c90676c baseline. Consider normalizing the
+  fixture to instant comparison (T-449 Result, "Proposed memory updates").

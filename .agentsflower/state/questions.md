@@ -105,24 +105,31 @@ No additional plan approval is needed for the completed local task pool.
 - What was unblocked: `gate.py stage 7` passed cleanly (`Stage 7: PASS (12 tasks)`). Stage 7 closed.
 
 
-## 2026-12-05 - DECISION NEEDED: Jev low-confidence blocks functional-tester launches; pair-vs-single for T-449
 
-- What happened: T-449 (probe-path fix on serialized Studio writes) completed
-  and verified clean except the independent check; its tester pair was
-  authored. Review tester T-451 routed medium on first try and is running.
-  Functional tester T-450 scored Jev low-confidence 3x (~0.32-0.44): at
-  max-complexity (2.00/2) Jev splits between catalog options `devin` and
-  `devin-swe-2` (a structural tie - swe-2-high default vs the swe-2 family
-  option). The admission gate refuses a low band; `Routing exception:` and
-  legacy `human-exception` records admit nothing. Same wall hit T-448
-  (cancelled) 5x - it is systematic for max-effort functional testers.
+## 2026-12-05 - DECISION NEEDED: functional leg of T-449 blocked on Jev low-confidence; pair-vs-single acceptance
+
+- Where things stand (as of 15:31Z): T-449 artifact e77ebae (probe-path
+  stale-state fix on top of T-264's serialized writes) is gate-verified and
+  the review leg is DONE - T-452 delivered Verdict: pass on the exact SHA.
+  The functional leg T-450 (live-server race verification) cannot launch:
+  `route.py` scored low-confidence 3x (~0.32-0.44) - at max complexity Jev
+  splits between catalog options `devin` and `devin-swe-2` (structural tie;
+  same wall hit T-448 5x before its cancellation). Under the admission gate
+  and your routing policy (project-rules: low-confidence blocks the launch,
+  only an explicit auditable human exception may replace it) T-450 stays
+  blocked.
+- T-449 is kept `blocked` deliberately: the gate would already accept it on
+  the single review tester, but the Stage-10 authorization runs
+  "independent testing, separate review on the exact SHA" as a pair, and a
+  `review` row would let the conductor auto-accept on one leg.
 - Options:
-  - A: accept on the review tester alone if T-451 passes - the gate requires
-    ONE done tester with Verdict: pass; this lowers the established pair
-    convention. Cancel T-450.
-  - B: keep the pair - you launch T-450 yourself (direct human launch, or a
-    fresh Jev retry that lands medium+), then I resume the flow.
-  - C: fix the catalog (model-options.json) so `devin` vs `devin-swe-2` is not
-    an ambiguous pair for Jev at the max tier - template change.
-- Waiting on: your choice. T-449 stays `review` meanwhile (artifact e77ebae
-  verified by gate except the tester requirement).
+  - A: approve single-leg acceptance - I move T-449 back to `review`, the
+    mechanical accept merges e77ebae; T-450 cancelled.
+  - B: keep the pair - you record the routing exception / launch T-450
+    yourself (devin swe-2-max), or land a medium+ Jev assessment; then the
+    normal flow resumes.
+  - C: fix the catalog (model-options.json) so `devin` and `devin-swe-2` are
+    not an ambiguous pair for Jev at the max tier - template change; then I
+    re-route T-450.
+- Also preserved and awaiting cleanup approval: rejected branches
+  t-264-serialized-studio-writes (c90676c) and t-451-review-t449's checkout.
