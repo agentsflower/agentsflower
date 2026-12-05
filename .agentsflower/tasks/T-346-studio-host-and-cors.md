@@ -75,3 +75,21 @@ T-345's Origin refusal.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: 9759bc4f7f84db9cdb9a42f9a08c81c2dde6dc92 on t-346-studio-host-cors
+Files:
+- .agentsflower/tools/studio.py - added `_refuse_untrusted_host()` (single Host allowlist: `127.0.0.1`/`localhost`, bare or with the bound port, case-insensitive; 403+JSON otherwise) called first from do_GET/do_POST/do_OPTIONS; added `_cors_allow_origin()` echoing Origin only for `http://127.0.0.1:<port>`/`http://localhost:<port>`; `send_json`/`do_OPTIONS` emit `Access-Control-Allow-Origin` only via that helper, never `*`
+- .agentsflower/tests/test_studio.py - added `StudioApiCase.raw()` returning response headers; new `TestHostEnforcement` (5 tests) and `TestCorsPolicy` (6 tests)
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_studio.py"` -> pass (195 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> pass (928 passed / 0 failed, 6 skipped)
+- `git diff --check` -> pass
+Criteria:
+- O-04: pass - foreign Host (`evil.example`, `rebind.attacker.tld`, `127.0.0.1.evil.com`, wrong bound port) refused 403 before dispatch on GET/POST/OPTIONS; mutating POST leaves no `.agentsflower` behind: evidence .agentsflower/tests/test_studio.py (TestHostEnforcement), .agentsflower/tools/studio.py (`_refuse_untrusted_host`)
+- O-05: pass - no response or preflight emits `Access-Control-Allow-Origin: *`; ACAO echoes only `http://127.0.0.1:<port>`/`http://localhost:<port>` and is omitted for absent/foreign/wrong-port Origin: evidence .agentsflower/tests/test_studio.py (TestCorsPolicy), .agentsflower/tools/studio.py (`_cors_allow_origin`, `send_json`, `do_OPTIONS`)
+- O-06: pass - Origin-less POST/GET requests and the Studio's own loopback Origin still reach dispatch (404 `Unknown API endpoint` / 200); T-345's `_origin_allowed` refusal untouched, its 5 TestOriginEnforcement tests still green in the 195-test run: evidence .agentsflower/tests/test_studio.py
+- O-07: pass - 11 new nonzero regression cases execute under TestHostEnforcement/TestCorsPolicy in the checked suite run: evidence .agentsflower/tests/test_studio.py
+Found, not fixed:
+- none
+Proposed memory updates:
+- none

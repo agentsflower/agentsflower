@@ -47,11 +47,11 @@ internals (T-341) except as strictly required.
 
 ## Acceptance criteria
 
-- [ ] M-01d: Failure at `rmdir`/leftover then re-run: converges;
+- [ ] M-05: Failure at `rmdir`/leftover then re-run: converges;
   leftover handling completes; no duplicate `*-migrated-leftover*`
   dirs on successive re-runs; parked or unmigrated content is never
   silently deleted.
-- [ ] M-04: Regression coverage executes M-01d via the pinned
+- [ ] M-04: Regression coverage executes M-05 via the pinned
   rmdir/rename injection, not only happy paths.
 
 ## Checks
@@ -60,3 +60,18 @@ internals (T-341) except as strictly required.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: 0413685 on t-342-migration-interrupt-leftover
+Files:
+- .agentsflower/tools/install.py - a failed `legacy_flow.rmdir()` now re-raises when the merge left `.agentflow` empty: nothing remains to preserve, so the run aborts and a re-run removes the remnant cleanly instead of fabricating an empty `.agentflow-migrated-leftover*`; the non-empty path (unique leftover name + note) is unchanged.
+- .agentsflower/tests/test_install.py - `rmdir_failing_on` injection fixture plus three pinned-injection retry tests covering the rmdir/leftover windows.
+Checks:
+- `python -m unittest discover -s .agentsflower/tests` -> pass (852 passed / 0 failed, 6 skipped)
+- `git diff --check` -> pass
+Criteria:
+- M-05: pass - test_interrupted_leftover_rmdir_empty_dir_aborts_and_recovers (rmdir failure on a merge-emptied `.agentflow`: run aborts, no fabricated leftover, re-run converges to reference), test_interrupted_leftover_rmdir_nonempty_keeps_leftover (injected rmdir failure on a remnant holding losers takes the same leftover path as a natural non-empty rmdir), test_interrupted_leftover_rename_retry_converges (two successive injected leftover-rename failures keep the remnant; the clean re-run creates exactly `.agentflow-migrated-leftover` and a committed re-run adds no `-1` duplicate; losers are preserved in the leftover, never deleted).
+- M-04: pass - the three tests drive failures through the pinned `rmdir_failing_on`/`rename_failing_on` monkeypatches of `Path.rmdir`/`Path.rename` at the rmdir and leftover-rename calls, not happy paths.
+Found, not fixed:
+- none new; the already-tracked plain non-update install ignoring a docs-less `.agentflow` remnant still stands (known-issues 2026-11-14, Orchestrator decision pending).
+Proposed memory updates:
+- the 2026-11-14 known-issues entry's "remaining migration-interruption surfaces (steps 3-4) are owned by T-341/T-342" can be marked covered once this lands: the rmdir/leftover rename step now converges under injected failure.

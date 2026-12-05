@@ -158,3 +158,11 @@ progress; rationale and scoped routing exceptions are in state/decisions.md.
 - Modifying, writing, or hacking production/project code directly in this chat session is STRICTLY FORBIDDEN.
 - All code implementation, refactoring, and bug fixes MUST be executed exclusively by autonomous AgentsFlower worker roles (`developer`, `tester`, etc.) dispatched via `.agentsflower/tools/run_task.py` or `.agentsflower/tools/dispatch.py` in isolated task worktrees.
 - No task can be marked done without independent verification by the `tester` role and gate validation.
+
+## 2026-11-25 ACP_* environment poison (recurring, always apply)
+
+Shells spawned inside Devin Desktop / the IDE inherit `ACP_BACKEND=windsurf`, `ACP_CLIENT`, `ACP_SESSION_ID`, `ACP_TOOL_VERSION`, `ACP_AGENT`. Under that env the `devin` CLI reports "Not logged in" and `devin -p` worker/orchestrator launches die at startup even with a valid `credentials.toml`; `run_task.py` pre-flight probes break the same way. This has repeatedly been misdiagnosed as a real logout and has repeatedly stalled the fleet.
+
+- Verify before any auth conclusion: `env -u ACP_BACKEND -u ACP_CLIENT -u ACP_SESSION_ID -u ACP_TOOL_VERSION -u ACP_AGENT devin auth status` (clean env), plus `credentials.toml` mtime. Only if clean-env status still fails may a human re-login be requested (TUI needs a live TTY, or `--force-manual-token-flow`).
+- Launch nothing detached from a poisoned env - conductor.ps1, run_task.py workers and orchestrator sessions inherit `ACP_*` through the spawn call and die on auth. Strip `ACP_*` inside the launched process before spawning anything (`Get-ChildItem env: | ? Name -like 'ACP_*' | % { Remove-Item "env:$($_.Name)" }`).
+- Mass-casualty signature: every `in progress` attempt dead at once + dead conductor + "Not logged in" in session logs = poisoned spawner, not an outage. Recovery used on 2026-11-25: clean-env conductor restart, then `python .agentsflower/tools/run_task.py T-NNN <tool>` relaunches (the launcher finalizes the dead attempt with a recovery record and starts the next attempt).

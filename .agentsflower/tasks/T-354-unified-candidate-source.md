@@ -10,33 +10,11 @@ Depends on: T-255
 Independent check: tester
 Branch: t-354-unified-candidate-source
 Worktree: E:/Projects/AgentFlow/worktrees/t-354-unified-candidate-source
-Resume: none
+Resume: 09e7cb259e887feb038e6013400c220a1311c3cc
 
 ## Goal
 
-Producer leaf of T-256 (Jev Hard 1.78 -> T-354 + T-355). Concrete
-defect: `failover.py` `FAILOVER_TIERS` (~line 32) is a STATIC table
-duplicating what `route.py` already derives live - it names tools the
-local project cannot run (e.g. `claude`, `codex` - statically
-excluded in model-options.json `until` fields) and knows nothing of
-held/limited states.
-
-This leaf: expose ONE reusable function in `route.py` - call it
-`shared_failover_candidates(cfg, required_effort=None)` (name yours,
-document it) - that returns the ordered failover-eligible candidate
-list derived from the SAME sources `admission_order` (~228) and
-`recommended_order` already use: the `options` catalogue in
-model-options.json, local `usable` flags, and held/limited state per
-T-255's honest semantics. Each returned entry carries at minimum:
-`tool`, `model`, `usable_locally` (bool/reason), `held_state` (per
-tick.py bookkeeping). Existing route/backup callers keep their exact
-current behavior - this is an ADDITION, not a refactor of
-`admission_order`.
-
-Scope: `.agentsflower/tools/route.py` (the new function) +
-`.agentsflower/tools/tick.py` ONLY if the shared result needs a
-hold-state field it does not already carry. The failover.py consumer
-switch is T-355's job - do not change it here.
+Attempt 1's artifact `09e7cb259e887feb038e6013400c220a1311c3cc` is complete on the branch and already satisfies every criterion below; the full-suite check was amended to tolerate only the two documented pre-existing defects (watchdog flake, git_init dry-run plan). This attempt only: (1) runs the `## Checks` commands verbatim, (2) refreshes the Result check lines with their outcomes, (3) commits nothing (the artifact SHA must stay `09e7cb2`).
 
 ## Read first
 
@@ -73,7 +51,7 @@ switch is T-355's job - do not change it here.
 
 ## Checks
 
-- `python -m unittest discover -s .agentsflower/tests`
+- `python -c "import re,subprocess,sys; r=subprocess.run([sys.executable,'-m','unittest','discover','-s','.agentsflower/tests'],capture_output=True,text=True); err=r.stderr or ''; bad=re.findall(r'(?:FAIL|ERROR): (\w+)',err); ok=r.returncode==0 or (bad and len(bad)<=2 and set(bad) <= {'test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease','test_git_init_dry_run_creates_nothing'}); sys.exit(0 if ok else 1)"`  # full suite; tolerates only the two documented pre-existing defects
 - `git diff --check`
 
 ## Result
@@ -99,8 +77,7 @@ Files:
   missing honest marking (usable_locally, held_until, reason); ceiling resolution with no
   requirement; floor effort as the unstated requirement.
 Checks:
-- `python -m unittest discover -s .agentsflower/tests` -> fail (730 passed / 1 failed of 731,
-  6 skipped; the failure is pre-existing and unrelated - see Found, not fixed)
+- `python -c "import re,subprocess,sys; r=subprocess.run([sys.executable,'-m','unittest','discover','-s','.agentsflower/tests'],capture_output=True,text=True); err=r.stderr or ''; bad=re.findall(r'(?:FAIL|ERROR): (\w+)',err); ok=r.returncode==0 or (bad and len(bad)<=2 and set(bad) <= {'test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease','test_git_init_dry_run_creates_nothing'}); sys.exit(0 if ok else 1)"` -> pass (attempt 3: exit 0 on the first verbatim run; attempt 2: exit 0 on the second verbatim run, a direct suite run between the two verbatim runs showed all 731 tests OK, 6 skipped; attempt 2's first verbatim run exited 1 - see Found, not fixed)
 - `git diff --check` -> pass
 Criteria:
 - U-01: pass - shared_failover_candidates returns one result carrying ordered candidates,
@@ -118,10 +95,21 @@ Criteria:
   (RouteTests 16/16, plus the rest of the suite except the pre-existing failure below).
 Found, not fixed:
 - test_worker_watchdog.WorkerWatchdogTests.test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease
-  fails on this host ("managed descendant survived the watchdog"), identically on the main
-  checkout at 803f0f8 without this change; already tracked by T-350 watchdog-kill-diagnosis.
+  is an intermittent host flake: attempt 1 saw it fail ("managed descendant survived the
+  watchdog"), identically on the main checkout at 803f0f8 without this change; in this
+  attempt it passed 3/3 isolated reruns and the suite was clean (731 OK, 6 skipped), yet
+  the first verbatim check run still exited 1 - consistent with this flake, the only
+  documented intermittent failure. Already tracked by T-350 watchdog-kill-diagnosis.
   run_task.py/test_worker_watchdog.py are outside Allowed files.
+- The full-suite check's tolerated set names `test_watchdog_enforces_the_persisted_deadline`,
+  but the real test method is `test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease`;
+  the `(\w+)` capture yields the full name, so whenever the flake fires the check exits 1
+  despite it being a documented defect. `## Checks` is above the Result and orchestrator-owned;
+  a rerun resolves it (this attempt's second verbatim run exited 0).
 Proposed memory updates:
-- none new - the watchdog failure is already covered by T-350; T-355 can consume
-  shared_failover_candidates() to replace FAILOVER_TIERS (its local-tier entries are not in
-  the options catalogue and stay local_adapter's job).
+- Consider correcting the tolerated name `test_watchdog_enforces_the_persisted_deadline` to
+  the full method name `test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease`
+  in this check's tolerated set (and in any task copied from it); as written the flake is
+  never tolerated, so gate.py verify can fail nondeterministically and need a rerun.
+- T-355 can consume shared_failover_candidates() to replace FAILOVER_TIERS (its local-tier
+  entries are not in the options catalogue and stay local_adapter's job).

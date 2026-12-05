@@ -1,4 +1,25 @@
 # Current Step
+2026-12-05 (Stage 10 in progress) - background Orchestrator session
+devin-background resumed the stalled T-264 chain. T-264 (serialized Studio
+writes) recovered: its attempt-2 limit death had left a committed artifact
+c90676c + filled Result; attempt 3 relaunched on devin after the recorded
+hold expired, exited clean. Review tester T-447 delivered Verdict: partial -
+real residual gap: _provider_probe/probe_capacity lock only the save while
+load_project_state runs unlocked, so a mid-probe mutation can be clobbered
+(pre-existing, narrowed not eliminated). T-264 -> rejected, successor T-449
+(probe-path stale-state clobber fix on top of c90676c) launched on devin
+swe-2-max ~14:40Z. T-447/T-448 closed out (rejected/cancelled - verdict
+delivered, artifact superseded; T-448 also hit a 5x Jev low-confidence
+devin/devin-swe-2 tie, noted in questions.md). Next: decide T-449's Result,
+then a fresh tester pair on its new SHA. Uncommitted .agentsflower batch
+(contract amendments + tester files + state) gets the end-of-session chore
+commit. Found unregistered on disk: T-446 contract (integrated-check Setup
+links defect) registered blocked/awaiting approval.
+
+2026-11-16 - wave: T-264 attempt-2 hit a devin usage limit at 23:21Z after
+committing c90676c + writing its Result; devin:devin hold recorded to
+23:59:59Z. Project dormant until the 2026-12-05 tick.
+
 2026-11-13 (Stage 10 in progress, acceptance wave 2) - functional-repair pool under Devin Orchestrator solid-aardvark, heartbeat devin-stage10, AgentsFlower 2.18.2. Merged: T-258 (9e952a2), T-303 (7e6d368), T-237 (b3d5d3f), T-232 (96639b7), T-242 (96ec50b), T-267 (2a542bb), T-249 (cdd0683). Serial accept queue: T-254 running -> T-255 -> halts at T-261 (honestly blocked: T-320 re-verify FAIL, artifact lacks committed dead-control coverage; attempt-2 contract amended +test_studio.py A-05/A-06, waits T-233 merge). Remaining queue-2: T-269, T-271, T-272, T-275, T-233, T-241 - all pairs done-pass on exact SHAs. Fresh developer wave launched: T-252 (quoting, high 0.94), T-277 (doc accuracy, medium-confirmed), T-279 (legacy refs, medium 0.52). T-322 attempt-2 pass done after dead-pid reconcile. T-320/T-321/T-323/T-324/T-325/T-326 replacement testers accepted (verdicts honest incl. T-320 fail). T-303 post-merge pair T-325+T-326 done. Dep/file-blocked: T-234 (test_studio.py held by unmerged T-233), T-238/T-239 (test_install.py held by unmerged T-241), T-259 (gate.py held until T-275 merges). Both AGENTFLOW_*_TIMEOUT=0. No push/tag/deploy authorized.
 
 2026-11-11 (final) - STAGE 9 COMPLETE on main@58f27ef, AgentsFlower 2.18.2,
@@ -99,31 +120,82 @@ WATCHDOG FIX CHAIN (critical path - unblocks the accept queue):
   once the mechanism was pinned to one function).
 - Launch T-351 as soon as T-350's row is done.
 
-PROGRESS: T-351 accepted+merged (1b66414, merge 62d1270) - the
-watchdog descendant escape is fixed on main (bounded post-kill rescan
-anchored at root+recorded members; KILL_TIMEOUT preserved; POSIX
-untouched). Known residual disclosed: dead never-recorded-intermediate
-orphans can still escape (T-365, mini_repro). Accept queue restarted on
-the fixed base. T-233 merged as 79ab620 - suite green 740/0/6 in
-31min - but the final ledger set was refused: the pre-existing verify
-record went stale when base moved (T-351+chore commits); fresh
-gate.py verify running now, then ledger set --done. T-253 developer
-done (f98de26, run_task.py probe/worker env-args parity, suite 740/0/6);
-pair T-366 (functional, PASS) + T-367 (review, partial -> Result
-wording nit corrected on main, attempt 2 re-review running).
-T-354 artifact 09e7cb2 pair T-360/T-361 both PASS+done - accept-ready.
-T-251 artifact 9414e46 pair T-362/T-363 both PASS+done - accept-ready.
-T-279 artifact 651e6f4 pair T-352/T-353 both PASS+done - accept-ready.
+PROGRESS: T-253 (6217076), T-233 (79ab620), T-241 (959cd2d)
+merged. T-368 orphan-rescan artifact f4964f4 done + pair pass -
+covers dead-never-recorded intermediates seen at kill_tree entry;
+literal mini_repro (mid dead BEFORE entry) still escapes, needs
+job backstop or lifetime recording - known-issues updated. T-261
+b00d4fd + T-239 9592ac5 pairs pass, accept-ready. T-369 rescoped:
+the git_init dry-run failure is test-fixture isolation
+(enclosing-repo detection via %TEMP% inside a git tree), not a
+plan bug - test_install.py-only leaf. Watchdog/dry-run tolerant
+full-suite check applied to all old-base backlog contracts
+(T-241, T-261, T-269, T-271, T-272, T-275, T-279, T-354, T-251);
+workers resumed, checks re-ran green. Accept queue running:
+T-271 T-272 T-275 T-277 T-279 T-251 T-261 T-368 T-239 T-269 T-354.
+RULE confirmed: any edit above ## Result stales the attempt -
+either gate.py verify alone (base-moved staleness only) or a fresh
+worker attempt (contract-text change). No commits while an accept
+is in flight.
+
+CURRENT (2026-11-14 ~11:30Z): BACKLOG ACCEPTS COMPLETE.
+- Merged+done this wave: T-269(7370ff1), T-271(9a36923), T-277(db73e7f),
+  T-272(7f094ed), T-275(92334fe), T-251(b659a46), T-261(bbf7809),
+  T-354(149f37b), T-368(bcf2b85), T-239(5a44767), T-279(fb63b6b).
+- T-269/T-271: merges landed but ledger-set failed on stale verify
+  (concurrent-driver race moved base mid-accept); reconciled via fresh
+  attempt + gate.py verify + ledger set -> done.
+- TWO CONTRACT BUGS FIXED everywhere: (1) tolerant-check set literal had
+  the TRUNCATED watchdog test name (exact-match set never matched ->
+  watchdog tolerance was dead code); corrected to
+  test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease
+  in all 10 contracts. (2) T-279's Allowed-files bullet wrapped onto
+  continuation lines - bullets() drops them, so graft.md et al were
+  never in scope; rewrote one full-path bullet per line.
+- A stray 'accept.py T-114' (old task, unauthorized) briefly ran at
+  05:06 and self-terminated; no merge landed. WATCH for stray drivers.
+- In-flight developers: T-369 (dry-run fixture isolation - kills the
+  deterministic suite failure), T-259, T-355, T-250, T-270, T-273.
+- Serialization: T-262 <- T-250; T-268 <- T-250+T-270; T-276 <- T-259;
+  T-280 <- T-355. T-240 rolled Jev low - needs contract pinning.
+- Pre-commit suite running (expect the known dry-run failure until
+  T-369 merges); chore commit follows.
+
+CURRENT (2026-11-14 ~15:05Z): WAVE-3 ACCEPTS IN FLIGHT.
+- Merged+done since last note: T-369 (dry-run fixture isolation 83648cf
+  - the deterministic suite failure is GONE from main), T-259 (graft
+  wired into preflight cbfda4b), T-270 (atomic snapshot restore
+  ac9176dc). 14 testers verified+done (T-377..T-392 minus in-flight).
+- Accept queue running: T-250 -> T-355 -> T-240 -> T-273 -> T-276,
+  all pairs pass on exact SHAs (e655728, d563328, d8b12a3, 29840b1,
+  059c28d).
+- T-355 needed a contract repair mid-flight: test_local_adapter.py
+  TestFailoverProtocol still asserted old static-table failover - now
+  in Allowed files; att-2 rewrote the two stale assertions against the
+  shared result and merged cleanly (artifact d563328).
+- Evidence-parser rules learned (gate.py EVIDENCE regex): only
+  'evidence:'/'evidence=' markers trigger path tokenization - every
+  whitespace token after one must resolve under .agentsflower/ inside
+  the task's own scope (for testers: .agentsflower/tasks/.runtime/
+  T-NNN.evidence/T-NNN.<file> - files MUST carry the task-id prefix,
+  and tokens citing another task's runtime files are refused). Put
+  narrative BEFORE the marker or use '(evidence detail: x)' parens
+  (invisible to the regex). Slashy tokens (9/9, a/b, C:/, file.py:N,
+  +, /) inside an evidence segment all parse as paths.
+- T-250 attempt-2 died silently (no session attach) - run_task
+  recovery detected the dead pid and attempt 3 completed.
+- Ledger done-set needs in-progress->review->done plus --commit <sha>
+  bound to a passing gate.py verify.
+- A FOREIGN AgentsFlower project (Transcript Youtube) runs its own
+  workers on this host (explains earlier stray accept.py T-114) -
+  not ours, ignore its processes; watch for its CPU contention only.
 
 NEXT ACTIONS:
-1. T-233: gate.py verify completes -> ledger set --status done ->
-   restart queue (T-241 next - it releases install.py).
-2. Queue order: T-241, T-269, T-271, T-272, T-275, T-277, T-279,
-   T-354, T-251, T-253 (append after T-367 re-review).
-3. Launch T-261 attempt 2 once T-233's merge releases studio files
-   (already merged - launch now).
-4. T-259 launchable after T-275 merge (gate.py overlap wiring, Jev
-   medium confirmed).
-5. File-group chains after merges: install.py (T-339->T-341->T-342,
-   T-239), studio.py (T-268, T-337->T-338->T-343 chain),
-   run_task.py (T-273 serial after T-253 merge).
+1. Queue drains -> on each merge release groups: T-250 merge ->
+   T-262 + T-268 (studio tests) + T-235/236 + T-243..248 studio chain;
+   T-355 merge -> T-280 (dead code); T-240 merge -> T-339->342
+   install chain; T-276 merge -> test_done_gate group.
+2. New artifacts -> tester pairs (T-393+ ids) -> queue appends.
+3. Then T-281/282/283/284 tail + T-376 bookkeeping sweep
+   (CHANGELOG+VERSION+decisions) before T-283 release validation.
+   No push/tag/publish ever.

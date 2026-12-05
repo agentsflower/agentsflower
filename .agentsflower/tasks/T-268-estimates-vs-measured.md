@@ -66,3 +66,22 @@ value is rendered/aggregated as 0 or as measured.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: 801c2c34f4358eddb1143d78c35845060295b8a5 on t-268-estimates-vs-measured
+Files:
+- .agentsflower/tools/studio.py - byte-size log estimates no longer folded into measured out_tokens/actual_tokens; execution_time_seconds is None when no duration is recorded (extractor, per-task, stage, by-model/platform, summary); summary/stage model_calls null when zero telemetry; stage tasks_with_telemetry now actually incremented
+- .agentsflower/dashboard/build.py - usage_metrics: executionSeconds and per-model/platform seconds emit None when no attempt recorded a duration (was fabricated 0.0)
+- .agentsflower/tests/test_studio.py - T-268 regression: Jev-explicit + log-size estimate stays out of actual_* and lands in estimated_tokens; missing telemetry emits null time/calls while recorded counts stay exact
+- .agentsflower/tests/test_dashboard.py - T-268 regression: unrecorded duration is null not zero; partial duration records sum only what was recorded
+Checks:
+- `python -m unittest discover -s .agentsflower/tests` -> pass (836 passed / 0 failed, 6 skipped)
+- `git diff --check` -> pass
+Criteria:
+- E-01: pass - byte-size log estimate only ever reaches `estimated_tokens`; measured `actual_*`/`fact` fields carry explicit or computed sources only (studio.py:2027-2033)
+- E-02: pass - unrecorded duration/call aggregates emit null at task, stage, by-model/platform, summary and dashboard usage levels; stage tasks_with_telemetry no longer stuck at 0 (studio.py:2388-2392, 2484, 2538-2539; build.py:1092, 1100)
+- E-03: pass - recorded values unchanged: existing suite asserts T-501/502/503 costs, 405.0s/6 calls summary, 900.0s dashboard executionSeconds all still pass
+- E-04: pass - 4 new tests cover estimate (200 est tokens), measure (jev explicit, recorded durations, model_calls) and missing (null seconds/calls/costs) cases
+Found, not fixed:
+- .agentsflower/studio/studio.js renders `|| 0` fallbacks (e.g. `summary.model_calls || 0`, `Number(x.planned_cost_usd) || 0`), so null API values still display as 0 in the Studio cost UI - outside Allowed files
+Proposed memory updates:
+- none

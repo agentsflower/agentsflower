@@ -40,3 +40,12 @@ Workflow and instruction authority: `.agentsflower/docs/ai-handoff-protocol.md`.
   installed project must do.
 - Keep `.agentsflower/tools/install.py` and these entry points in step: `.agentsflower/tests/test_install.py` checks it.
 - Before a commit: `python -m unittest discover -s .agentsflower/tests`.
+
+## Tool environment: ACP_* env poison (always apply)
+
+Every shell spawned inside Devin Desktop / the IDE inherits `ACP_BACKEND=windsurf` plus `ACP_CLIENT`, `ACP_SESSION_ID`, `ACP_TOOL_VERSION`, `ACP_AGENT`. That env makes the `devin` CLI report "Not logged in" and kills `devin -p` worker/orchestrator launches at startup even when `credentials.toml` is valid. It also breaks `run_task.py` pre-flight probes.
+
+- Never trust `devin auth status` from an IDE shell. Re-check under a clean env first: `env -u ACP_BACKEND -u ACP_CLIENT -u ACP_SESSION_ID -u ACP_TOOL_VERSION -u ACP_AGENT devin auth status`. Check `credentials.toml` mtime before ever asking the human to log in again.
+- Never launch background machinery (conductor.ps1, run_task.py workers, orchestrator sessions) from a poisoned env: spawned children inherit `ACP_*` and die on auth. Strip it inside the launched process first: `Get-ChildItem env: | ? Name -like 'ACP_*' | % { Remove-Item "env:$($_.Name)" }` (PowerShell) or `env -u ...` (bash).
+- Mass-casualty signature: all `in progress` attempts dead at once + dead conductor + "Not logged in" in session logs = a poisoned spawner, not a real outage. Confirm via the clean-env check, then relaunch under a clean env.
+- If a real login is ever needed: the TUI requires a live TTY, or use `devin auth login --force-manual-token-flow`.

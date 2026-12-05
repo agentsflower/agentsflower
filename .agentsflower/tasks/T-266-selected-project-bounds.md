@@ -4,7 +4,7 @@ Role: developer
 Tool: devin
 Model: swe-2-high, effort=high
 Stage: 10
-Depends on: T-265
+Depends on: T-346
 Independent check: tester
 Branch: t-266-selected-project-bounds
 Worktree: E:/Projects/AgentFlow/worktrees/t-266-selected-project-bounds

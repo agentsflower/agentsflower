@@ -103,3 +103,26 @@ No additional plan approval is needed for the completed local task pool.
 - Resolution: Human chose Option A on 2026-10-24 — skeletal Task Files reconstructed for
   T-121, T-123, T-124, T-126, T-127, T-128, T-129 in `.agentsflower/tasks/` matching merged diffs.
 - What was unblocked: `gate.py stage 7` passed cleanly (`Stage 7: PASS (12 tasks)`). Stage 7 closed.
+
+
+## 2026-12-05 - DECISION NEEDED: Jev low-confidence blocks functional-tester launches; pair-vs-single for T-449
+
+- What happened: T-449 (probe-path fix on serialized Studio writes) completed
+  and verified clean except the independent check; its tester pair was
+  authored. Review tester T-451 routed medium on first try and is running.
+  Functional tester T-450 scored Jev low-confidence 3x (~0.32-0.44): at
+  max-complexity (2.00/2) Jev splits between catalog options `devin` and
+  `devin-swe-2` (a structural tie - swe-2-high default vs the swe-2 family
+  option). The admission gate refuses a low band; `Routing exception:` and
+  legacy `human-exception` records admit nothing. Same wall hit T-448
+  (cancelled) 5x - it is systematic for max-effort functional testers.
+- Options:
+  - A: accept on the review tester alone if T-451 passes - the gate requires
+    ONE done tester with Verdict: pass; this lowers the established pair
+    convention. Cancel T-450.
+  - B: keep the pair - you launch T-450 yourself (direct human launch, or a
+    fresh Jev retry that lands medium+), then I resume the flow.
+  - C: fix the catalog (model-options.json) so `devin` vs `devin-swe-2` is not
+    an ambiguous pair for Jev at the max tier - template change.
+- Waiting on: your choice. T-449 stays `review` meanwhile (artifact e77ebae
+  verified by gate except the tester requirement).

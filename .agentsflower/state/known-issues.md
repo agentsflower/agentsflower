@@ -1,5 +1,36 @@
 # Known Issues
 
+- 2026-11-14 - `/api/task/create` (studio.py) still emits non-backticked
+  `## Checks` bullets while `register_task_pool` emits the parseable form
+  (T-235); the endpoint is synthesis-gated today but a task written through
+  it would now fail verify under the zero-executable rule. Follow-up:
+  unify the emission or deprecate the endpoint. Also `_template.md`'s
+  "a check without a command ... give the task a Tester" hint predates the
+  C-03 refusal - a developer task with all-manual Checks now refuses
+  verify even with a done tester; the hint needs the consequence noted.
+- 2026-11-14 - `test_wall_clock_timeout_kills_the_tree_and_records_an_error`
+  is a load-dependent timing flake (T-297 class): wait_state can observe
+  the error record before machine_capacity.release runs, so the registry
+  assertion races; passes in isolation. Added to the tolerated-failure set
+  in T-274's check until a dedicated repair lands.
+
+- 2026-11-14 - An interrupted `.agentflow` -> `.agentsflower` migration left a
+  docs-less remnant that made the `--update` re-run refuse on "uncommitted
+  changes" and orphan real state/tasks. Fixed by T-339 (resume detection +
+  canonical-side check); verified by T-395 with byte-for-byte convergence
+  repro. Remaining migration-interruption surfaces (steps 3-4:
+  `_merge_protected` parked losers, rmdir/leftover rename) are owned by
+  T-341/T-342. All three surfaces now merged: T-339 (resume detection),
+  T-341 (`_merge_protected` parked losers), T-342 (rmdir/leftover rename).
+  Plain non-update install still ignores a docs-less remnant -
+  pre-existing, needs an Orchestrator decision (refuse vs merge).
+
+- 2026-11-14 - `invalidateTreeCache` (.agentsflower/studio/studio.js) was
+  defined-but-uncalled after T-262 removed the five retired DOM bindings: its
+  only call site sat inside the removed `if (btnChatRefresh)` block, and
+  btnChatRefresh always resolved null, so it was already unreachable. Removed
+  by T-280's dead-code sweep (flagged by T-393 and T-394). Closed.
+
 - 2026-10-17 - Codex CLI Windows sandbox denies every write outside the task
   checkout: T-029 attempt 1 on codex completed a real review of 2c58157
   (verdict fail, per-criterion evidence in .runtime/T-029.1.log) but could not
@@ -217,3 +248,176 @@ Errors, dead ends, and constraints of the AgentFlow template. Each entry: date, 
   T-350 mini_repro still prints ESCAPED at f4964f4. Fixing that last shape needs
   the Windows job backstop (absent on this host) or recording during the worker's
   life.
+- 2026-11-14 - The two-name tolerant full-suite check originally shipped with the
+  TRUNCATED test name `test_watchdog_enforces_the_persisted_deadline` in its
+  exact-match set; the `(\w+)` capture yields the full method name
+  `test_watchdog_enforces_the_persisted_deadline_and_releases_the_lease`, so the
+  watchdog tolerance was dead code (dry-run tolerance still worked). Corrected in
+  all contracts on 2026-11-14; substring-style checks (`in err`, the T-252 form)
+  were never affected.
+- 2026-11-14 - gate.py `paths()` parses only `-`-bulleted lines: an Allowed files
+  (or Do not touch) bullet wrapped onto continuation lines silently drops the
+  wrapped paths from scope (T-279 was the live case - graft.md + graft-integration-spec.md
+  flagged outside Allowed). Write one full-path bullet per line.
+- 2026-11-14 - Concurrent accept drivers stale each other's verify records: a merge
+  landing between another accept's verify and its ledger-set invalidates the
+  base binding (own-merge exception covers only same-task merges). One driver at
+  a time; also watch for stray manual `accept.py` invocations (an unauthorized
+  `accept.py T-114` briefly ran 05:06 and self-terminated, no merge).
+- 2026-11-14 - T-259 (cbfda4b): graft blast-radius preflight is inert for
+  `.agentsflower/` paths - `graft build` cannot index dot-dirs ("dot-dirs are
+  never overridable"). The check fires in installed projects whose tasks name
+  ordinary source paths; the template's own dogfooding gains nothing from it.
+  Graft CLI limitation, not a defect in the wiring. Also: each preflight probe
+  costs one `graft callers` subprocess per allowed path per open task - watch
+  for latency on warm-graph repos with many open tasks.
+- 2026-11-14 - Contract-authoring pitfall: Allowed-files paths must be real repo
+  paths - T-270's contract said `.agentsflower/tools/dashboard/snapshot.py` but
+  the file lives at `.agentsflower/dashboard/snapshot.py`; the artifact then
+  reads as outside scope at verify. Corrected in place.
+- 2026-11-14 - T-408's verbatim suite rerun hit `test_dispatch_grant_becomes_worker_lease`
+  once (PermissionError on a temp .runtime file in test_launcher_lifecycle.py); passes
+  in isolated rerun. Same Windows temp-fixture flake class as the documented
+  test_run_task.py/test_scenarios entries; watch frequency before tasking a fix.
+- 2026-11-15 - T-274 disclosed: a recorded-running attempt with no pid still
+  reports dead at --status but retains its task lock (attempt_held path,
+  deliberately not reconciled - a pid-less record can never be confirmed dead).
+  Ledger/dashboard consumers read the reconciled record rather than running
+  their own liveness checks.
+- 2026-11-15 - /api/task/synthesize residuals flagged by T-413/T-414 (verified,
+  bounded): (a) the canned empty-body demo discussion (studio.py since T-136)
+  still yields studio.py/test_studio.py Allowed paths - now flagged
+  scope_uncertain rather than silently asserted; consider emitting empty
+  allowed_files for demo tasks. (b) an item with no file token in a
+  partially-scoped discussion inherits the whole-discussion blast with
+  scope_uncertain=false (the `or blast["affected_files"]` fallback), so pools
+  can still carry a confidently wrong Allowed scope.
+- 2026-11-15 - T-245 disclosures: studio.js pool/task cards do not render the
+  new `assessment` field (UI outside T-245's Allowed files; the API carries it).
+  `/api/task/create` still writes a bare `Model:` line without a draft marker
+  (legacy guarded path, same class as the checks-emission gap already tracked).
+- 2026-11-15 - T-246 disclosures: (a) project_model_fallback.executable() treats
+  any non-provider platform key as executable, so an unknown-platform default is
+  offered back as its own fallback; resolve_task_worker_model detects the
+  identity and reports no-activated-fallback (T-248 owns unifying admission).
+  (b) /api/task/create bypasses register_task_pool's normalization (no
+  plan.json, no model_warning in the file) - pre-existing shape, only model
+  resolution was unified.
+- 2026-11-15 - T-247 disclosure: studio.js reload path drops the persisted
+  `error` flag when rebuilding thread items, so a persisted refusal replays as a
+  normal assistant bubble and can re-enter later prompt bodies. Outside T-247's
+  Allowed files; candidate for the studio.js cleanup scope.
+- 2026-11-15 - T-247/T-420 finding: chat admission (studio.py execute_chat_query)
+  runs AFTER format_chat_prompt, which issues local read-only git subprocesses
+  (get_task_context/inspect_worktree_status) for thread=T-NNN or Ref: T-NNN
+  inputs before a disabled model is refused. All model-backend paths are gated;
+  hoisting admission above prompt assembly is deferred to T-248 unification.
+- 2026-11-15 - T-248 disclosures: (a) route.shared_failover_candidates (failover
+  consumer, not a named entry) still ignores project flags - extending it needs
+  test_failover.py, outside T-248's Allowed files. (b) state/project-models.json
+  is ambient local state: tests exercising project_state-dependent code must
+  pin the state explicitly, or a real deactivated platform on the host can leak
+  into verdicts.
+- 2026-11-15 - Memory: route.py owns the model-admission vocabulary
+  (project_model_admission + project_state + executable_backend); new model
+  entries should call these rather than re-reading project-models.json.
+- 2026-11-15 - T-248/T-422 finding: empty-Model launches/chats on a managed CLI
+  run the CLI's internal default under platform-check only while the catalogue
+  declares no 'model' on any tool-named option (cli_default_model -> '' for
+  devin/claude/codex/agy). A deactivated model id equal to that internal default
+  can still execute on this path. Close by declaring a 'model' on tool-named
+  catalogue options or refusing empty-Model execution whose resolved default is
+  flag-deactivated. Bounded, disclosed.
+- 2026-11-15 - T-423 disclosures: (a) ollama empty-Model paths stay
+  platform-checked only - a local runtime's default resolves at run time, so no
+  honest catalogue default exists; studio's post-gate recheck covers chat, a
+  launch-side equivalent would need run_task.py scope. (b) --manual empty-Model
+  launches on an undeclared default warn + record rather than refuse, because
+  run_task.py's RoutingAdmissionTests fixture catalogue deliberately lacks a
+  tool-named devin option (T-076 era) - if --manual should refuse, that fixture
+  needs "devin": {"model": "swe-2-high"} via a follow-up with test_run_task.py
+  in scope. (c) Windows flake sighting: test_dispatch_grant_becomes_worker_lease
+  flaked once under load, passed standalone - same timing class as knowns.
+- 2026-11-15 - Memory: model-options.json convention - the option named exactly
+  after a managed CLI declares the CLI's own default via flat "model";
+  cli_default_model, admission, studio chat and group_for(tool, None) resolve
+  through it. New managed CLIs must declare a tool-named default or empty-Model
+  launches refuse.
+- 2026-11-15 - T-337/T-426 finding: register_task_pool still leaves orphan
+  task/plan files if ledger.save raises AFTER the write loop (rollback covers
+  only write-loop exceptions) - the same files-without-rows inconsistency,
+  narrowed to the save window. Candidate hardening for a follow-up.
+- 2026-11-15 - T-337 disclosure: a stale pre-existing T-NNN.plan.json is
+  overwritten by a new batch and not restored on a later item's write failure
+  (rollback only removes files absent before the call) - same exposure as
+  before the change.
+- 2026-11-15 - T-338 disclosures: (a) ledger._write_atomic writes a shared
+  tasks.md.tmp name, so two concurrent savers outside the registration path can
+  collide on Windows (observed FileNotFoundError/PermissionError in the
+  lock-disabled race phase); the T-338 lock serializes the registration path's
+  writers but other concurrent ledger.save callers remain exposed. (b)
+  synthesize_tasks_from_chat computes a speculative _next_task_number outside
+  the lock for draft stage topology - display numbering only, the real mint
+  stays under the lock.
+- 2026-11-15 - T-344 disclosures: (a) `save_project_state` (called from
+  `_provider_probe` and `probe_capacity`) and `save_attached_project` do
+  read-modify-write on JSON state files; concurrent mutating requests can
+  interleave a lost update - write atomicity is T-264's scope. (b) the
+  `data["local_free"]["suggested"]` payload still aliases the module constant
+  `SUGGESTED_LOCAL_MODELS`; nothing mutates it and the cache now holds a
+  private deepcopy - awareness only.
+- 2026-11-16 - T-348/T-435 disclosures: (a) a `force` caller now joins an
+  already in-flight same-key probe rather than launching a second one, and a
+  force marker displaces a still-fresh entry while it leads - bounded wait,
+  pinned singleflight design. (b) two TestCapacityHub tests
+  (failed_leader_releases, follower_timeout) discriminate partly via
+  white-box internals (the `event` marker shape and `_PLATFORM_PROBE_WAIT`);
+  an equally-correct future refactor could break them without a behavior
+  regression - test-strength note only.
+- 2026-11-16 - new load-sensitive flake candidate:
+  `test_scenario_quota_limit_recovery_simulated`
+  (test_scenarios.ScenarioTests) failed once during T-348's integrated
+  accept check - the fake-worker attempt stayed 'running' past the 30s
+  wait_done window while the host was ~18x slower than normal (179-test
+  studio suite took 2220s vs ~125s). Passed on the idle-machine retry;
+  not yet added to the documented tolerant set, observed once.
+- 2026-11-16 - test hermeticity gap (worker disclosure, T-345 att-2):
+  `test_route.py` and `test_plan_route.py` read the REAL machine quota
+  registry like pre-fix test_studio.py did - 6 tests failed while a real
+  codex hold was active (all pass against an empty registry). They need the
+  same AGENTFLOW_MACHINE_STATE_DIR isolation pattern. Not yet fixed.
+- 2026-11-16 - studio.js UI caption gap (worker disclosure, T-260):
+  `.agentsflower/studio/studio.js` still prints the static 'Graft local
+  blast-radius active' caption and renderGraftOutput only shows
+  res.output/res.error; backend payloads now carry graft_status/graft_error/
+  fallback_files, so failures surface via res.error, but the caption itself
+  does not label fallback. UI file outside T-260 Allowed files.
+- 2026-11-16 - flake candidate: TestOriginEnforcement
+  .test_post_null_origin_refused erred once with WinError 10053 (connection
+  aborted) in a pre-change suite run; passed standalone and in the final
+  suite. Single observation, load-related.
+- 2026-11-16 - new fixture flake: test_studio.py
+  ::test_register_pool_serializes_concurrent_mint (added by T-338) errored
+  with FileNotFoundError on the temp project's state/tasks.md during
+  T-257's full suite (931/1/6); passes in isolation and the file is
+  unrelated to T-257's diff - a Windows temp-dir/concurrency race in the
+  fixture. Added to the documented tolerant set; if it recurs on main it
+  needs a fixture-isolation repair task.
+
+- 2026-11-17 - IDE-spawned shells poison `devin` CLI auth checks: the IDE
+  exports `ACP_BACKEND=windsurf` (+ `ACP_CLIENT`, `ACP_SESSION_ID`,
+  `ACP_TOOL_VERSION`, `ACP_AGENT`), which makes `devin auth status` print
+  "Not logged in" and fails `run_task.py` pre-flight inference probes even
+  with a valid `credentials.toml`. Fix: launch all devin CLI / run_task.py
+  calls with a clean env (`env -u ACP_BACKEND -u ACP_CLIENT
+  -u ACP_SESSION_ID -u ACP_TOOL_VERSION -u ACP_AGENT ...`) or from a
+  console outside the IDE; do not reflexively re-login. Details in
+  `runbook/worker-recovery.md`.
+- 2026-11-17 - `gate.py` preflight parses only the FIRST SHA of a Result
+  `Change:` field (parse_shas): a comma-separated multi-commit `Change:`
+  silently verifies only the first SHA and rejects a tester pinned to the
+  tip. Keep `Change:` to the branch tip; list earlier commits in prose.
+- 2026-12-05 - The WinError-5/32 os.replace flake class also applies to studio
+  atomic state writes (T-264/T-449 `_write_text_atomic`); the established
+  mitigation `machine_capacity._replace_retry` is applied there. T-264 Result,
+  "Proposed memory updates".

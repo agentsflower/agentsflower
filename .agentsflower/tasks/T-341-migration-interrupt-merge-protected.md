@@ -48,13 +48,13 @@ strictly required.
 
 ## Acceptance criteria
 
-- [ ] M-01c: Failure inside `_merge_protected` (incl. the parked-loser
+- [ ] M-01: Failure inside `_merge_protected` (incl. the parked-loser
   window after `dst.rename(parked)` and before `item.rename(dst)`)
   then re-run: converges; the richer side and any parked canonical
   loser are both preserved; no file is silently dropped.
 - [ ] M-02: No path produces an empty ledger where a populated legacy
   ledger existed.
-- [ ] M-04: Regression coverage executes M-01c via the pinned rename
+- [ ] M-04: Regression coverage executes M-01 via the pinned rename
   injection at at least two distinct mid-merge windows, not only
   happy paths.
 
@@ -64,3 +64,20 @@ strictly required.
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: a5797eb on t-341-migration-interrupt-protected
+Files:
+- .agentsflower/tools/install.py - `_merge_protected` now treats a `*.loser`/`*.loser-N` file in the legacy tree as a canonical loser parked by an unfinished swap: it rejoins its legacy slot (when free) for the leftover instead of being carried into `.agentsflower` as a stray marker file; docstring records the resume rule.
+- .agentsflower/tests/test_install.py - two pinned-injection retry tests covering the mid-swap windows.
+Checks:
+- `python -m unittest discover -s .agentsflower/tests` -> pass (837 passed / 0 failed, 6 skipped)
+- `git diff --check` -> pass
+Criteria:
+- M-01: pass - test_interrupted_merge_swap_parked_loser_retry (failure after `dst.rename(parked)`, before `item.rename(dst)`: real file and parked stub side by side) and test_interrupted_merge_swap_loser_return_retry (failure on `parked.rename(item)`: winner in place, loser still parked); after a plain re-run each tree equals an uninterrupted run's in a reference repo, and the parked stub lands in `.agentflow-migrated-leftover/state/tasks.md` - nothing dropped.
+- M-02: pass - both tests assert `.agentsflower/state/tasks.md` holds the stub + REAL_LEDGER_ROW after the retried run; the populated legacy ledger always wins its canonical slot.
+- M-04: pass - both tests drive the failure through the pinned `rename_failing_on` monkeypatch of `Path.rename` at two distinct swap renames inside `_merge_protected`, not happy paths.
+Found, not fixed:
+- The `.loser`/`.loser-N` name is now a reserved merge marker inside merge-protected legacy dirs: a genuine project file with such a name under `.agentflow/state|tasks/` is preserved via the leftover rather than moved into `.agentsflower` - no drop, different destination.
+- Interruption on the leftover rename itself (`legacy_flow.rename(leftover)` after a failed `rmdir`) remains T-342 scope.
+Proposed memory updates:
+- none

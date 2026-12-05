@@ -72,3 +72,26 @@ parsed).
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: 4335e0b4170320c497594355454c1dbf3b390fe8 on t-235-executable-checks-api-tasks
+Files:
+- .agentsflower/tools/studio.py - register_task_pool reads a payload `checks` list (or single string) and emits every check as a backticked bullet `- `cmd`` in the generated ## Checks section; an absent or empty payload keeps the unittest-discover default, now in the same parseable form
+- .agentsflower/tools/gate.py - evaluate() (shared by `verify` and `done`) adds a diagnosable problem for a developer task whose parsed ## Checks has zero executable commands, so it cannot pass as if checked
+- .agentsflower/tests/test_studio.py - TestTaskSynthesisAndPool gains three register-pool tests: default check parses via gate.commands(), a payload checks list reaches the file as executable bullets, an empty payload keeps the default
+- .agentsflower/tests/test_gate.py - new suite (disposable repos, .agentsflower layout): zero-command refusal for plain bullets and for an empty section, failing-check refusal, and a register -> parse -> verify walk on a pool-registered Task File
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p "test_studio.py"` -> pass (142 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests -p "test_gate.py"` -> pass (4 passed / 0 failed)
+- `python -m unittest discover -s .agentsflower/tests` -> pass (846 passed / 0 failed / 6 skipped)
+- `git diff --check` -> pass
+Criteria:
+- C-01: pass - generated ## Checks bullets are backticked; test_batch_register_pool_emits_executable_default_check asserts gate.commands(gate.section(text,"Checks")) == ["python -m unittest discover -s .agentsflower/tests"] on the API-created file evidence: .agentsflower/tools/studio.py
+- C-02: pass - payload checks are written as `- `cmd`` bullets each (test_batch_register_pool_writes_payload_checks, two commands incl. quoted args); checks:[] keeps the default (test_batch_register_pool_empty_checks_keeps_default) evidence: .agentsflower/tools/studio.py, .agentsflower/tests/test_studio.py
+- C-03: pass - evaluate() appends "## Checks gives no executable commands (a check bullet must wrap the command in backticks)"; test_zero_executable_commands_fails_verify and test_empty_checks_section_fails_verify assert verify exits nonzero naming the reason evidence: .agentsflower/tools/gate.py, .agentsflower/tests/test_gate.py
+- C-04: pass - test_failing_check_command_refuses: `python -c "import sys;sys.exit(3)"` check -> verify nonzero with "check failed (exit N)" on the existing path evidence: .agentsflower/tests/test_gate.py
+- C-05: pass - test_register_parse_verify_walk runs studio.register_task_pool on a disposable repo, gate.py task parses checks==['python -c "print(1)"'], worktree+commit+Result, gate.py verify exits 0 with "check exit 0"; C-01..C-04 each have nonzero executing coverage evidence: .agentsflower/tests/test_gate.py, .agentsflower/tests/test_studio.py
+Found, not fixed:
+- /api/task/create (studio.py ~4503) emits the same non-backticked Checks bullet - outside scope ("other studio endpoints"); the endpoint is synthesis-gated today, and a task written through it would now refuse verify under C-03
+- .agentsflower/tasks/_template.md documents "a check without a command ... give the task a Tester"; a developer task whose Checks are ALL manual lines (zero commands) now refuses verify even with a done tester - intended by C-03, but the template hint no longer mentions that consequence
+Proposed memory updates:
+- none beyond the two scope notes above (worker writes no Canonical Memory)
