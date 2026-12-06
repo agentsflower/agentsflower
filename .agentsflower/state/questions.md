@@ -138,7 +138,7 @@ No additional plan approval is needed for the completed local task pool.
   (c90676c) and t-451-review-t449's checkout stay as archive; no deletion
   approved. Final inventory belongs to T-282.
 
-## 2026-12-06 - T-446 review leg T-454 blocked on Jev low-confidence; pair-vs-single acceptance (OPEN)
+## 2026-12-06 - T-446 review leg T-454 blocked on Jev low-confidence; pair-vs-single acceptance (RESOLVED: human chose Option C - structural catalog fix mandated as T-456; T-454 stays blocked until re-route after the T-456 merge) (RESOLVED)
 
 - Where things stand (as of 14:33Z): T-446 artifact 510c07b (integrated check
   now materializes `## Setup: - link:` junctions in trial-merge trees) is
@@ -166,8 +166,13 @@ No additional plan approval is needed for the completed local task pool.
     re-route T-454.
 - What waits on it: T-446 acceptance. If T-453 finishes before you answer, I
   hold T-446 `blocked` so no mechanical tick accepts on one leg alone.
+- Resolution: human chose Option C on 2026-12-06. The structural catalog fix
+  is mandated, authored and approved as T-456 (depends on T-455; Stage 10).
+  After the T-456 merge the Orchestrator re-routes T-454 fresh; T-454 stays
+  `blocked` until then. T-446 acceptance continues to wait for the pair -
+  no single-leg acceptance.
 
-## 2026-12-06 - DECISION NEEDED: ambient dashboard TZ flake blocks every full-suite developer acceptance (OPEN)
+## 2026-12-06 - DECISION NEEDED: ambient dashboard TZ flake blocks every full-suite developer acceptance (RESOLVED: human chose Option A - flake-fix task mandated, authored and approved as T-455) (RESOLVED)
 
 - Where things stand (as of 14:47Z): T-449's acceptance stopped at
   `gate.py verify` #2 - the ONLY failing check is
@@ -193,3 +198,7 @@ No additional plan approval is needed for the completed local task pool.
     template behavior change, needs your decision).
 - What waits on it: T-449 merge (e77ebae + T-452 pass ready), T-446 merge
   (510c07b + T-453 pass ready), and implicitly every later full-suite task.
+- Resolution: human chose Option A on 2026-12-06. The flake-fix task is
+  mandated, authored and approved as T-455 (normalize the demo fixture to
+  instant comparison; Stage 10). After the T-455 merge the Orchestrator
+  re-runs `accept.py` on T-449 and T-446; no contract changes.
