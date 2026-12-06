@@ -106,7 +106,7 @@ No additional plan approval is needed for the completed local task pool.
 
 
 
-## 2026-12-05 - DECISION NEEDED: functional leg of T-449 blocked on Jev low-confidence; pair-vs-single acceptance
+## 2026-12-05 - DECISION NEEDED: functional leg of T-449 blocked on Jev low-confidence; pair-vs-single acceptance (RESOLVED: human chose Option A - single-leg acceptance on the T-452 pass; rejected branches preserved) (RESOLVED)
 
 - Where things stand (as of 15:31Z): T-449 artifact e77ebae (probe-path
   stale-state fix on top of T-264's serialized writes) is gate-verified and
@@ -131,5 +131,65 @@ No additional plan approval is needed for the completed local task pool.
   - C: fix the catalog (model-options.json) so `devin` and `devin-swe-2` are
     not an ambiguous pair for Jev at the max tier - template change; then I
     re-route T-450.
-- Also preserved and awaiting cleanup approval: rejected branches
-  t-264-serialized-studio-writes (c90676c) and t-451-review-t449's checkout.
+- Resolution: human chose Option A on 2026-12-06 - approve single-leg
+  acceptance. The Orchestrator moves T-449 back to `review` so the mechanical
+  accept merges e77ebae on the T-452 pass, and cancels T-450.
+- Cleanup decision: keep the rejected branches. t-264-serialized-studio-writes
+  (c90676c) and t-451-review-t449's checkout stay as archive; no deletion
+  approved. Final inventory belongs to T-282.
+
+## 2026-12-06 - T-446 review leg T-454 blocked on Jev low-confidence; pair-vs-single acceptance (OPEN)
+
+- Where things stand (as of 14:33Z): T-446 artifact 510c07b (integrated check
+  now materializes `## Setup: - link:` junctions in trial-merge trees) is
+  `review` with Outcome completed and all four criteria self-reported pass.
+  The functional leg T-453 launched on devin swe-2-max (Jev medium confirmed,
+  req_01a24bc178cf7aedaa1561b47ca486fb). The review leg T-454 cannot launch:
+  `route.py` scored low-confidence twice, deterministically (devin 0.49 /
+  devin-swe-2 0.47 at the high tier, overall 0.46, req_01a24bc17fc57982a577927b0532cb7e
+  and req_01a24bc223867da98ee712e3832af963) - the same devin/devin-swe-2
+  structural tie that blocked T-450. Under the admission gate and your routing
+  policy (low-confidence blocks; only an explicit auditable human exception
+  replaces it) T-454 stays blocked.
+- Same shape as the resolved T-449 decision, mirrored: this time the
+  FUNCTIONAL leg is running and the REVIEW leg is stuck, so a single-leg
+  acceptance would rest on functional evidence without an independent code
+  review of the diff.
+- Options:
+  - A: approve single-leg acceptance - if T-453 delivers Verdict pass on
+    510c07b, T-446 accepts on the functional leg; T-454 cancelled.
+  - B: keep the pair - you record the routing exception / launch T-454
+    yourself (devin swe-2-high) or land a medium+ Jev assessment; normal flow
+    resumes, T-446 waits for both legs.
+  - C: fix the catalog (model-options.json) so `devin` and `devin-swe-2` are
+    not an ambiguous pair for Jev at the high tier - template change; then I
+    re-route T-454.
+- What waits on it: T-446 acceptance. If T-453 finishes before you answer, I
+  hold T-446 `blocked` so no mechanical tick accepts on one leg alone.
+
+## 2026-12-06 - DECISION NEEDED: ambient dashboard TZ flake blocks every full-suite developer acceptance (OPEN)
+
+- Where things stand (as of 14:47Z): T-449's acceptance stopped at
+  `gate.py verify` #2 - the ONLY failing check is
+  `test_dashboard.test_demo_task_fields_match_pre_roadmap_build`
+  (`createdAt` `+02:00` vs `+03:00`, same instant), the ambient fixture flake
+  documented in known-issues 2026-12-05 and reproduced on the unfixed base by
+  T-446's worker (946/1) and T-453's scoped runs. Verify and the integrated
+  check see only the nonzero exit - a check failing identically on the base
+  still fails the gate - so EVERY developer task whose Checks are the
+  unscoped `python -m unittest discover -s .agentsflower/tests` is
+  unverifiable on this box while the fixture stays TZ-sensitive. Blocked
+  right now: T-449 (e77ebae, review leg done), and next T-446 (510c07b,
+  functional leg T-453 done) - both otherwise gate-clean.
+- Options:
+  - A (recommended): approve a small flake-fix developer task - normalize the
+    dashboard demo fixture to instant comparison (the fix T-449's Result
+    already proposed). After it merges, re-run `accept.py` on T-449 and
+    T-446; no contract changes needed.
+  - B: amend T-449's and T-446's `## Checks` to a scoped suite (contract
+    change on started tasks; weakens the evidence base - not recommended).
+  - C: change the gate semantics so a check failing identically on the
+    current base is non-blocking ("pre-existing" already detected in `done`;
+    template behavior change, needs your decision).
+- What waits on it: T-449 merge (e77ebae + T-452 pass ready), T-446 merge
+  (510c07b + T-453 pass ready), and implicitly every later full-suite task.

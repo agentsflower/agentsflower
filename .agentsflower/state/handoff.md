@@ -1,5 +1,35 @@
 # Session Handoff
 
+## Background session devin, 2026-12-06 ~14:00-14:55Z: T-446 implemented+functionally verified; ambient TZ flake now walls off both pending merges
+
+- As of: 2026-12-06, main @ 7a7b8de; Stage 10 in progress.
+- Did: claimed heartbeat as devin-background; re-routed T-446 (stale
+  requirementsHash -> fresh Jev assessment, medium confirmed, devin);
+  launched T-446 -> Outcome completed on 510c07b (gate.py materializes
+  `## Setup: - link:` junctions in detached trial-merge and base-comparison
+  trees, unlinked before worktree removal; "found not fixed": `Setup - copy:`
+  has the same gap). Authored tester pair T-453 (functional) + T-454 (review).
+  T-453 routed medium (swe-2-max), launched, delivered Verdict: pass on the
+  exact SHA with discrimination proven vs the pre-fix gate -> accepted, done.
+  Executed the resolved T-449 decision: T-450 cancelled, T-449 -> review,
+  `accept.py` run.
+- Acceptance wall (NEW, gates everything): T-449 verify #2 FAIL - the only
+  failing check is the documented ambient dashboard TZ fixture flake
+  (test_demo_task_fields_match_pre_roadmap_build, +02:00 vs +03:00, identical
+  on the base). `verify` and the integrated check see only the nonzero exit,
+  so EVERY developer task with unscoped full-suite Checks is unverifiable on
+  this box: T-449 (e77ebae) and T-446 (510c07b) both blocked with
+  merge-ready artifacts. Human decision asked in questions.md 2026-12-06:
+  flake-fix task (recommended), rescoped Checks, or gate-semantics change.
+- Second wall: T-454 (T-446's review leg) hit the same deterministic Jev
+  low-confidence tie as T-450 (devin/devin-swe-2, 0.46) -> blocked; the
+  pair-vs-single question for T-446 is in the same questions.md entry set.
+- Preserved: branches t-446-integrated-check-setup-links (510c07b),
+  t-449-serialized-studio-writes-probe-fix (e77ebae) + worktrees; T-453
+  evidence in .agentsflower/tasks/.runtime/T-453.evidence/.
+- Read first: .agentsflower/state/questions.md (two 2026-12-06 OPEN entries),
+  current-step.md, ledger rows T-446/T-449/T-454.
+
 ## Background session devin, 2026-12-05 14:00-15:35Z: T-264 chain resumed, probe-path fix landed, held for pair decision
 
 - As of: 2026-12-05, main @ chore commit (session-end); Stage 10 in progress.

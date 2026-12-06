@@ -433,3 +433,9 @@ Errors, dead ends, and constraints of the AgentFlow template. Each entry: date, 
   box (createdAt +02:00 vs +03:00, same instant), not only intermittent;
   fails identically on the c90676c baseline. Consider normalizing the
   fixture to instant comparison (T-449 Result, "Proposed memory updates").
+  2026-12-06 escalation: this is now a HARD acceptance wall - `gate.py
+  verify` and the integrated check fail on any nonzero check exit and the
+  "pre-existing" tag in `done` does not unblock, so every developer task
+  with unscoped full-suite Checks is unverifiable on this box. T-449's
+  accept stopped on it (verify #2, sole failure); T-446 is next. Human
+  decision pending in questions.md 2026-12-06.

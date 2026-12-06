@@ -1,20 +1,17 @@
 # Current Step
-2026-12-05 (Stage 10 in progress) - background Orchestrator session
-devin-background resumed the stalled T-264 chain. T-264 (serialized Studio
-writes) recovered: its attempt-2 limit death had left a committed artifact
-c90676c + filled Result; attempt 3 relaunched on devin after the recorded
-hold expired, exited clean. Review tester T-447 delivered Verdict: partial -
-real residual gap: _provider_probe/probe_capacity lock only the save while
-load_project_state runs unlocked, so a mid-probe mutation can be clobbered
-(pre-existing, narrowed not eliminated). T-264 -> rejected, successor T-449
-(probe-path stale-state clobber fix on top of c90676c) launched on devin
-swe-2-max ~14:40Z. T-447/T-448 closed out (rejected/cancelled - verdict
-delivered, artifact superseded; T-448 also hit a 5x Jev low-confidence
-devin/devin-swe-2 tie, noted in questions.md). Next: decide T-449's Result,
-then a fresh tester pair on its new SHA. Uncommitted .agentsflower batch
-(contract amendments + tester files + state) gets the end-of-session chore
-commit. Found unregistered on disk: T-446 contract (integrated-check Setup
-links defect) registered blocked/awaiting approval.
+2026-12-06 (Stage 10 in progress) - background Orchestrator session
+devin-background ran the T-446 chain and the resolved T-449 decision. T-446's
+stale routing was re-assessed (Jev medium, devin) and the task launched +
+completed on 510c07b (gate.py now materializes `Setup - link:` junctions in
+trial-merge trees). Functional tester T-453 verified the exact SHA end to end
+-> done. T-450 cancelled and T-449 re-accepted per human Option A - but its
+accept verify FAILed on the ambient dashboard TZ flake (documented, identical
+on base), which now walls off every full-suite developer acceptance.
+Next: the human answers two questions.md entries (2026-12-06): (1) approve a
+flake-fix task / rescope Checks / change gate semantics - unblocks T-449 AND
+T-446 merges; (2) pair-vs-single for T-446's review leg T-454 (Jev
+low-confidence tie) - on an answer, accept T-449 then T-446, or route/launch
+T-454 first. Both dev tasks are `blocked` with merge-ready artifacts.
 
 2026-11-16 - wave: T-264 attempt-2 hit a devin usage limit at 23:21Z after
 committing c90676c + writing its Result; devin:devin hold recorded to
