@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -852,6 +853,29 @@ GOLDEN_DEMO = json.loads(r"""{"commits": [["2026-10-10T12:00:00+03:00", "demo le
 GOLDEN_TASKS = json.loads(r"""[{"attemptsHint": 0, "blockedBy": [], "blocks": [], "body": "# T-001: Change something\nRole: developer\nTool: codex\nIndependent check: tester\n## Goal\nDemo goal.\n## Result\nOutcome: completed\nChange: 9f00dc1\n", "c0": 0, "chain": "T-001", "check": "Tester required, no report", "checkedBy": [], "commit": "9f00dc1", "created": "2026-10-16", "deps": [], "file": "T-001-dev.md", "fileHref": "../T-001-dev.md", "final": true, "goal": "Demo goal.", "goalFull": "Demo goal.", "id": "T-001", "ind": "tester", "notes": "", "origin": "Orchestrator", "originWhy": "default: the Task File is written by the Orchestrator", "outcomeRaw": "completed", "outcomeSrc": "Outcome", "reportCommit": {"label": "Change:", "line": "9f00dc1", "sha": "9f00dc1"}, "result": "Completed by worker", "resultFull": "Outcome: completed\nChange: 9f00dc1", "resultText": "Outcome: completed Change: 9f00dc1", "role": "Developer", "roleKey": "developer", "stage": "1", "status": "Done", "statusKey": "done", "title": "Change something", "tool": "not set", "toolRaw": "", "updated": "2026-10-16", "verdict": "", "verifies": null, "waitsOwner": false}, {"attemptsHint": 0, "blockedBy": [], "blocks": [], "body": "# T-002: Verify the delivery of T-001 by hand\nRole: tester\nTool: devin\nVerifies: T-003 @ deadbee\n## Goal\nDemo goal.\n## Result\nOutcome: completed\nVerdict: fail\n", "c0": 0, "chain": "T-002", "check": "—", "checkedBy": [], "commit": "", "created": "2026-10-16", "deps": [], "file": "T-002-check.md", "fileHref": "../T-002-check.md", "final": true, "goal": "Demo goal.", "goalFull": "Demo goal.", "id": "T-002", "ind": "", "notes": "", "origin": "Orchestrator", "originWhy": "default: the Task File is written by the Orchestrator", "outcomeRaw": "completed", "outcomeSrc": "Outcome", "reportCommit": null, "result": "Completed by worker", "resultFull": "Outcome: completed\nVerdict: fail", "resultText": "Outcome: completed Verdict: fail", "role": "Tester", "roleKey": "tester", "stage": "1", "status": "Done", "statusKey": "done", "title": "Verify the delivery of T-001 by hand", "tool": "not set", "toolRaw": "", "updated": "2026-10-16", "verdict": "fail", "verifies": {"sha": "deadbee", "stale": true, "task": "T-003"}, "waitsOwner": false}, {"attemptsHint": 0, "blockedBy": [], "blocks": [], "body": "# T-003: Another change\nRole: developer\nTool: codex\nIndependent check: none - local\n## Goal\nDemo goal.\n## Result\nOutcome: completed\nChange: abc1234\n", "c0": 0, "chain": "T-003", "check": "Tester: fail (stale link)", "checkedBy": [{"id": "T-002", "sha": "deadbee", "stale": true, "status": "Done", "verdict": "fail"}], "commit": "abc1234", "created": "2026-10-16", "deps": [], "file": "T-003-other.md", "fileHref": "../T-003-other.md", "final": true, "goal": "Demo goal.", "goalFull": "Demo goal.", "id": "T-003", "ind": "none", "notes": "", "origin": "Orchestrator", "originWhy": "default: the Task File is written by the Orchestrator", "outcomeRaw": "completed", "outcomeSrc": "Outcome", "reportCommit": {"label": "Change:", "line": "abc1234", "sha": "abc1234"}, "result": "Completed by worker", "resultFull": "Outcome: completed\nChange: abc1234", "resultText": "Outcome: completed Change: abc1234", "role": "Developer", "roleKey": "developer", "stage": "1", "status": "Done", "statusKey": "done", "title": "Another change", "tool": "not set", "toolRaw": "", "updated": "2026-10-16", "verdict": "", "verifies": null, "waitsOwner": false}]""")  # task payload of the pre-roadmap build on the fixed 3-task fixture above
 
 
+OFFSET_ISO = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$")
+
+
+def _instant(value):
+    """Offset-aware ISO strings -> epoch seconds; everything else verbatim.
+
+    demo_graph() renders fixture instants in the machine's local offset
+    (`fromtimestamp().astimezone()`), so the same instant serializes
+    differently across TZ/DST states; compare instants, not strings."""
+    if isinstance(value, str) and OFFSET_ISO.match(value):
+        return dashboard._iso_dt(value).timestamp()
+    if isinstance(value, list):
+        return [_instant(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _instant(v) for k, v in value.items()}
+    return value
+
+
+def _local_date(dt):
+    """The `YYYY-MM-DD` string `days(n)[:10]` yields for an instant on this machine."""
+    return datetime.fromtimestamp(dt.timestamp()).date().isoformat()
+
+
 class TaskFieldRegressionTests(unittest.TestCase):
     """P-08: existing task fields are unchanged vs the pre-change build on the same inputs."""
     def test_fixed_fixture_task_fields_match_pre_roadmap_build(self):
@@ -885,9 +909,15 @@ class TaskFieldRegressionTests(unittest.TestCase):
             for k, v in old.items():
                 if k == "stage":
                     continue  # fixture input changed, not a computed field regression
-                self.assertEqual(new.get(k), v, f"task {old['id']} field {k!r} changed")
+                if k == "created":     # local-rendered date of the createdAt instant
+                    v = _local_date(dashboard._iso_dt(old["createdAt"]))
+                elif k == "updated":   # local-rendered date of the endAt (else createdAt+2d) instant
+                    ref = dashboard._iso_dt(old["endAt"] or old["createdAt"])
+                    v = _local_date(ref if old["endAt"] else ref + timedelta(days=2))
+                self.assertEqual(_instant(new.get(k)), _instant(v),
+                                 f"task {old['id']} field {k!r} changed")
         for name in ("edges", "commits", "pings", "metrics"):
-            self.assertEqual(g[name], GOLDEN_DEMO[name], name)
+            self.assertEqual(_instant(g[name]), _instant(GOLDEN_DEMO[name]), name)
 
 
 LEDGER_V1 = """# Task Ledger
