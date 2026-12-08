@@ -130,7 +130,7 @@
       "tool": "devin", "model": "swe-2-high", "tier": "high",
       "roles": ["developer", "tester", "orchestrator"],
       "what": "The Devin CLI's own default model (swe-2-high): what a devin session consumes when a task names no model",
-      "not_for": "tasks that must bind a recorded concrete model or a non-default effort tier",
+      "not_for": "routing candidacy - the tool-named entry only describes the CLI's default model for quota/default resolution; tasks must bind a recorded concrete option's model or a non-default effort tier",
       "quota_group": "devin"
     },
     "codex-gpt-6.1-sol": {
