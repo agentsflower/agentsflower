@@ -16,6 +16,14 @@ assessment, decomposition rationale and current access/hold check. Their
 resources are severely limited; catalogue presence is not remaining quota.
 Do not silently substitute other platforms or other model families.
 
+Amendment (human, 2026-12-08): Devin-only is strict, not a preference - no
+gemini, claude or codex CLIs and no agy/Antigravity at all, completing the
+codex/claude exclusion. Inside the Devin CLI ALL available models stay
+eligible: Jev scores every live devin family rather than a narrowed subset,
+and among adequate options free models are preferred - the free tier reported
+by the human on 2026-12-08 is swe-2.1 high/max and swe-2-flash high/max (the
+live `devin models list` is authoritative, per the 2026-10-21 catalog rule).
+
 The Stage 9 human admission exception ended with Stage 9. Do not reuse it
 for this pool. Launch with `AGENTFLOW_WORKER_TIMEOUT=0` and
 `AGENTFLOW_TASK_TIMEOUT=0` so stale inherited positive values cannot impose

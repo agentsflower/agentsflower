@@ -1,6 +1,8 @@
 # T-456: Eliminate the devin default-alias / devin-swe-2 structural tie in the routing catalog
 
 Role: developer
+Backup Tool: agy
+Backup Model: gemini-3.8-flash-high
 Stage: 10
 Depends on: T-455
 Independent check: tester
