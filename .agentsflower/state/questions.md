@@ -235,3 +235,29 @@ No additional plan approval is needed for the completed local task pool.
   confirmed) and now runs as the functional leg, completing the pair. Left
   for the human: whether T-461's post-merge functional verify is still wanted
   or can be cancelled as redundant.
+
+## 2026-12-08 - DECISION NEEDED: T-463 (merge-only carrier for T-446) admission refused on the effort axis, not the option (OPEN)
+
+- Where things stand (as of 23:25Z): T-446's artifact 510c07b is pair-verified
+  (T-453 functional + T-454 review, both Verdict pass; T-454 accepted 23:19Z)
+  but its branch predates the T-455 ambient TZ fix - same stale-branch wall
+  as T-449. I authored merge-only carrier T-463 (clean merge-tree pre-check,
+  Independent check none - T-453+T-454) and rejected T-446 -> T-463.
+  Jev's option pick is decisive both times: devin-swe-2 at 0.98 (the floor
+  option itself). But required effort is floored to >= high while Jev scores
+  the trivial merge "low" effort (confidence 0.38/0.44) -> overall
+  0.38/0.44 low-confidence -> assessment status `low-confidence`, admission
+  refuses. The model identity is not in doubt; the band arithmetic is.
+- Options:
+  - A (recommended): human-exception launch of T-463 on devin swe-2-high -
+    both assessments agree on the option; the refusal is band arithmetic on a
+    floored axis, not a capability or identity question.
+  - B: hold T-463 until T-460's catalog refresh lands (its D-04 re-decides
+    floor/prefer for the swe-2.1 era); if the floor moves, re-route. The
+    effort mismatch may persist anyway - Jev will still call a merge trivial.
+  - C: accept the merge manually in your session (git merge
+    t-446-integrated-check-setup-links); T-463 then becomes moot and can be
+    cancelled.
+- What waits on it: T-446's artifact merge - the last unmerged piece of the
+  serialized-writes/integrated-check chain. Everything else in this wave is
+  either done (T-456, T-459, T-462, T-454) or running (T-460, T-458, T-461).

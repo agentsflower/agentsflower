@@ -1,0 +1,64 @@
+# T-463: Carrier - land T-446's integrated-check Setup links onto the post-T-455 mainline
+
+Role: developer
+Stage: 10
+Depends on: none
+Branch: t-463-integrated-check-setup-carrier
+Worktree: E:/Projects/AgentFlow/worktrees/t-463-integrated-check-setup-carrier
+Independent check: none - merge-only carrier of an artifact verified by the full pair T-453 (functional) + T-454 (review), both Verdict pass on 510c07b; the merge is conflict-free (verified by merge-tree pre-check) and changes nothing else
+Resume: none
+
+## Goal
+
+Successor of T-446: its artifact 510c07b6e969049e58cb7c639971a2263f2b3b98
+(integrated check applies `- link:` Setup entries in trial-merge trees) is
+complete and pair-verified, but its branch predates the ambient TZ-flake fix
+T-455 merged to main - the full-suite Check runs the branch's own old test
+code and the documented ambient flake can never pass in the worktree (T-454's
+run at this exact SHA recorded it as the sole failure). Branch from current
+main, `git merge t-446-integrated-check-setup-links`, change nothing else,
+write the Result. A merge-tree pre-check shows the merge is clean; if a
+conflict nevertheless appears, resolve it by keeping the T-446 side's content
+for `.agentsflower/tools/gate.py` and `.agentsflower/tests/test_gate.py` and
+the mainline side everywhere else. Reconcile - do not re-implement verified
+work.
+
+## Read first
+
+- `.agentsflower/tasks/T-446-integrated-check-setup-links.md` (blocked contract + Result - the artifact you inherit)
+
+## Allowed files
+
+- `.agentsflower/tools/gate.py`
+- `.agentsflower/tests/test_gate.py`
+
+## Do not touch
+
+- Task Files, ledger state, `.agentsflower/state/`, `questions.md`, `.agentsflower/tasks/.runtime/`
+- Everything else: other tools, CHANGELOG.md, `.agentsflower/VERSION`, remotes, pushes
+
+## Setup
+
+nothing
+
+## Port
+
+nothing
+
+## Rebuild together
+
+nothing
+
+## Acceptance criteria
+
+- [ ] C-01: the merge commit on `t-463-integrated-check-setup-carrier` has both parents (mainline start and 510c07b) and carries T-446's gate.py + test_gate.py content exactly; `git diff 510c07b..<merge SHA> -- .agentsflower/tools/gate.py .agentsflower/tests/test_gate.py` is empty.
+- [ ] C-02: the merge introduces no change outside T-446's two allowed files beyond what auto-merge produces; nothing hand-edited except a documented conflict resolution.
+- [ ] C-03: the full unittest suite passes on the merge SHA (the ambient TZ flake is fixed on this base) and `git diff --check` is clean.
+
+## Checks
+
+- `python -m unittest discover -s .agentsflower/tests` - C-03
+- `git diff --check` - C-03
+
+## Result
+
