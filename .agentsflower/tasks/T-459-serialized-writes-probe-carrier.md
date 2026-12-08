@@ -64,4 +64,21 @@ nothing
 - `git diff --check` - C-03
 
 ## Result
+Outcome: completed
+Change: 36560f5 on t-459-serialized-writes-probe-carrier
+Files:
+- .agentsflower/tools/studio.py - carried T-449's verified content via clean ort auto-merge; no hand edits
+- .agentsflower/tests/test_studio.py - carried T-449's verified content via clean ort auto-merge; no hand edits
+Checks:
+- `python -m unittest discover -s .agentsflower/tests` -> pass (950 ran / 0 failed / 6 skipped)
+- `git diff --check` -> pass (clean)
+Criteria:
+- C-01: pass - 36560f57d2e644417de69f36502b3b9e69c2a052 has parents 3d85ce5 (mainline start) and e77ebae (T-449); `git diff e77ebae..36560f5 -- .agentsflower/tools/studio.py .agentsflower/tests/test_studio.py` is empty
+- C-02: pass - `git diff 3d85ce5...36560f5 --stat` touches only the two allowed files; merge was conflict-free, zero hand edits
+- C-03: pass - full suite green on the merge SHA, including both mid-probe race tests and the previously-flaky dashboard TZ golden; diff-check clean
+Found, not fixed:
+- C-01 prose names the branch `t-459-serialized-studio-writes-probe-carrier`; the launcher-created branch (per this file's header) is `t-459-serialized-writes-probe-carrier` - naming typo in the criterion text only
+- untracked tool-artifact dir `graft/` present in the worktree; ignored via .git/info/exclude so the worktree reports clean
+Proposed memory updates:
+- none
 

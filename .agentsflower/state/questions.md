@@ -202,3 +202,30 @@ No additional plan approval is needed for the completed local task pool.
   mandated, authored and approved as T-455 (normalize the demo fixture to
   instant comparison; Stage 10). After the T-455 merge the Orchestrator
   re-runs `accept.py` on T-449 and T-446; no contract changes.
+
+## 2026-12-08 - DECISION NEEDED: T-461 (functional verify of T-456) hit the same devin/devin-swe-2 tie T-456 fixes (OPEN)
+
+- Where things stand (as of 21:05Z): T-456's artifact 89c32fd is complete
+  (Outcome completed, full suite 947/0 on the branch) and waits only on its
+  Independent check. The tester pair was authored (T-461 functional +
+  T-462 review). T-462 routed devin-swe-2 at 0.52 (medium, confirmed,
+  launched). T-461 hit the structural tie twice - 0.49 then 0.47
+  (devin ~0.50 / devin-swe-2 ~0.47 at required high tier) - admission
+  refuses. The tie exists on main because T-456's fix is not merged yet,
+  and T-456 cannot merge without a tester pass: chicken-and-egg.
+- Options:
+  - A (recommended): single-leg acceptance for T-456 on T-462's review pass
+    - the gate needs one done Tester with Verdict: pass; precedents: T-455
+    accepted on T-457's single leg, T-449 on T-452's. If T-462 passes I will
+    accept T-456 on that leg and cancel T-461 (its pre-merge verify becomes
+    moot once the branch merges; the invariant test itself is in the merged
+    suite, so the fix stays guarded post-merge).
+  - B: human-exception launch of T-461 on devin swe-2-high anyway (the tie
+    is a routing-confidence artifact, not a capability doubt - both tied
+    options resolve to the same model, so either admission is equivalent).
+  - C: keep T-461 blocked until a post-merge functional verify; T-456's
+    acceptance still proceeds on T-462 (option A) - T-461's task file would
+    then need re-tasking to a post-merge SHA.
+- What waits on it: T-456 merge (89c32fd), then T-460 launch (ready, depends
+  on T-456), re-routes of T-454 and T-458 under the fixed catalog, then
+  T-446 acceptance on the T-453+T-454 pair.
