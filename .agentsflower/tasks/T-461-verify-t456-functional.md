@@ -1,6 +1,10 @@
 # T-461: Verify routing-catalog devin tie elimination (functional tester)
 
 Role: tester
+Tool: devin
+Model: swe-2-high
+Backup Tool: agy
+Backup Model: gemini-3.8-flash-high
 Stage: 10
 Depends on: T-456
 Independent check: none

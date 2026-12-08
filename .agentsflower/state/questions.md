@@ -229,3 +229,9 @@ No additional plan approval is needed for the completed local task pool.
 - What waits on it: T-456 merge (89c32fd), then T-460 launch (ready, depends
   on T-456), re-routes of T-454 and T-458 under the fixed catalog, then
   T-446 acceptance on the T-453+T-454 pair.
+- Update 2026-12-08 23:05Z (orchestrator, devin-background): events overtook the
+  question. T-456 accepted and merged on T-462's review leg (option A). After
+  the merge the tie is gone: T-461 re-routed clean (devin-swe-2 0.98, medium,
+  confirmed) and now runs as the functional leg, completing the pair. Left
+  for the human: whether T-461's post-merge functional verify is still wanted
+  or can be cancelled as redundant.
