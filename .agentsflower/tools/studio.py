@@ -63,6 +63,12 @@ STUDIO_DIR = FLOW_ROOT / "studio"
 
 ATTACHED_FILE = FLOW_ROOT / "state" / "attached_projects.json"
 
+# One write mutex for every handler-reachable project-state write: mutation entry
+# points hold it for their whole read-modify-write cycle. The leaf save helpers
+# (_write_json/_write_text_atomic, save_project_*, save_research_thread) run inside
+# it and never acquire it themselves, so reader-path calls to them stay lock-free.
+_project_write_lock = threading.Lock()
+
 
 def get_version(target_flow: Path = None) -> str:
     flow = target_flow or FLOW_ROOT
@@ -83,11 +89,11 @@ def get_attached_projects() -> list[str]:
 
 def save_attached_project(folder_path: str):
     p = str(Path(folder_path).resolve())
-    attached = get_attached_projects()
-    if p not in attached:
-        attached.append(p)
-        ATTACHED_FILE.parent.mkdir(parents=True, exist_ok=True)
-        ATTACHED_FILE.write_text(json.dumps(attached, indent=2, ensure_ascii=False), encoding="utf-8")
+    with _project_write_lock:
+        attached = get_attached_projects()
+        if p not in attached:
+            attached.append(p)
+            _write_json(ATTACHED_FILE, attached)
 
 
 # Immediate children probed when a project lives one level below its parent
@@ -1163,7 +1169,7 @@ def _registration_lock(flow_root: Path):
 
 def register_task_pool(target_root: Path, tasks_payload: list[dict], default_stage: str = "7") -> dict:
     flow_root = get_project_flow_root(target_root) or (target_root / ".agentsflower")
-    with _registration_lock(flow_root):
+    with _project_write_lock, _registration_lock(flow_root):
         return _register_task_pool_locked(target_root, flow_root, tasks_payload, default_stage)
 
 
@@ -1472,7 +1478,7 @@ def _register_task_pool_locked(target_root: Path, flow_root: Path, tasks_payload
                 ):
                     if not path.exists():
                         written_paths.append(path)
-                    path.write_text(text, encoding="utf-8")
+                    _write_text_atomic(path, text)
                 file_ref = item["rel_path"]
             else:
                 file_ref = (
@@ -3047,15 +3053,20 @@ def _provider_probe(pid: str, force: bool, project_root: Path, scope: str = ""):
         secrets = load_project_secrets(project_root)
         api_key = (secrets.get("providers") or {}).get(pid, {}).get("api_key", "")
         p, live = _probe_provider(pid, dict(conf), api_key, live_probe=live_probe)
-        dirty = False
+        updates = {}
         if live is not None and live != conf.get("models"):
-            state["providers"][pid]["models"] = live
-            dirty = True
+            updates["models"] = live
         if live_probe and conf.get("reachable") is not (live is not None):
-            state["providers"][pid]["reachable"] = live is not None
-            dirty = True
-        if dirty:
-            save_project_state(project_root, state)
+            updates["reachable"] = live is not None
+        if updates:
+            # `state` predates the probe: re-read under the lock and merge only
+            # this probe's fields, so a mid-probe mutation is never reverted.
+            with _project_write_lock:
+                fresh = load_project_state(project_root)
+                target = (fresh.get("providers") or {}).get(pid)
+                if target is not None:
+                    target.update(updates)
+                    save_project_state(project_root, fresh)
     except BaseException:
         if marker is not None:
             with _capacity_probe_lock:
@@ -3141,20 +3152,32 @@ def probe_capacity(force: bool = False, platform: str = "", flow_root: Path = No
 
     if project_root:
         secrets = load_project_secrets(project_root)
-        dirty = False
+        updates = {}
         for pid, conf in list(state.get("providers", {}).items()):
             api_key = (secrets.get("providers") or {}).get(pid, {}).get("api_key", "")
             live_probe = (plat_flags.get(pid) or {}).get("enabled") is not False
             p, live = _probe_provider(pid, dict(conf), api_key, live_probe=live_probe)
+            upd = {}
             if live is not None and live != conf.get("models"):
-                state["providers"][pid]["models"] = live
-                dirty = True
+                upd["models"] = live
             if live_probe and conf.get("reachable") is not (live is not None):
-                state["providers"][pid]["reachable"] = live is not None
-                dirty = True
+                upd["reachable"] = live is not None
+            if upd:
+                updates[pid] = upd
             platforms.append(p)
-        if dirty:
-            save_project_state(project_root, state)
+        if updates:
+            # `state` predates the scan: re-read under the lock and merge only
+            # the probe results, so a mid-scan mutation is never reverted.
+            with _project_write_lock:
+                fresh = load_project_state(project_root)
+                providers = fresh.get("providers") or {}
+                merged = False
+                for pid, upd in updates.items():
+                    if pid in providers:
+                        providers[pid].update(upd)
+                        merged = True
+                if merged:
+                    save_project_state(project_root, fresh)
 
     _apply_project_state(platforms, state)
 
@@ -3193,21 +3216,22 @@ def set_default_worker_model(flow_root: Path, model: str, tool: str = "") -> dic
     """Persist the project's default worker model inside docs/model-options.json."""
     docs = flow_root / "docs"
     path = docs / "model-options.json"
-    if not docs.is_dir():
-        return {"ok": False, "error": "project has no docs/model-options.json location"}
-    try:
-        cfg = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
-        if not isinstance(cfg, dict):
-            cfg = {}
-    except ValueError:
-        return {"ok": False, "error": "model-options.json is not valid JSON"}
-    cfg["default_worker_model"] = {
-        "model": model, "tool": tool,
-        "set_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "source": "studio",
-    }
-    path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return {"ok": True, "default_model": cfg["default_worker_model"]}
+    with _project_write_lock:
+        if not docs.is_dir():
+            return {"ok": False, "error": "project has no docs/model-options.json location"}
+        try:
+            cfg = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+            if not isinstance(cfg, dict):
+                cfg = {}
+        except ValueError:
+            return {"ok": False, "error": "model-options.json is not valid JSON"}
+        cfg["default_worker_model"] = {
+            "model": model, "tool": tool,
+            "set_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "source": "studio",
+        }
+        _write_json(path, cfg)
+        return {"ok": True, "default_model": cfg["default_worker_model"]}
 
 
 # --- Per-project model state & third-party provider engine (Model Quota Hub) ---
@@ -3236,12 +3260,19 @@ def _read_json(path: Path) -> dict:
         return {}
 
 
-def _write_json(path: Path, data: dict):
+def _write_json(path: Path, data: dict | list):
+    _write_text_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def _write_text_atomic(path: Path, text: str):
+    """Persist `text` to `path` via tempfile + os.replace so readers only ever see a
+    complete file; the temp name is unique per thread, so a lock-free caller cannot
+    collide with a serialized writer's in-flight temp."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.parent / f"{path.name}.{os.getpid()}.tmp"
+    temp = path.parent / f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
     try:
-        temp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        os.replace(temp, path)
+        temp.write_text(text, encoding="utf-8")
+        machine_capacity._replace_retry(temp, path)
     finally:
         try:
             temp.unlink(missing_ok=True)
@@ -3427,35 +3458,37 @@ def add_provider(project_root: Path, body: dict) -> tuple[int, dict]:
     models, err = fetch_provider_models(base_url, api_key)
     if models is None:
         return 502, {"ok": False, "error": f"provider verification failed: {err}"}
-    state = load_project_state(project_root)
-    state["providers"][pid] = {
-        "id": pid, "name": name, "kind": kind, "base_url": base_url,
-        "api_key_masked": mask_api_key(api_key),
-        "models": models,
-        "reachable": True,  # add verified the live /models endpoint
-        "added_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-    }
-    save_project_state(project_root, state)
-    secrets = load_project_secrets(project_root)
-    secrets["providers"][pid] = {"api_key": api_key}
-    save_project_secrets(project_root, secrets)
-    return 200, {"ok": True, "provider": state["providers"][pid]}
+    with _project_write_lock:
+        state = load_project_state(project_root)
+        state["providers"][pid] = {
+            "id": pid, "name": name, "kind": kind, "base_url": base_url,
+            "api_key_masked": mask_api_key(api_key),
+            "models": models,
+            "reachable": True,  # add verified the live /models endpoint
+            "added_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+        save_project_state(project_root, state)
+        secrets = load_project_secrets(project_root)
+        secrets["providers"][pid] = {"api_key": api_key}
+        save_project_secrets(project_root, secrets)
+        return 200, {"ok": True, "provider": state["providers"][pid]}
 
 
 def remove_provider(project_root: Path, body: dict) -> tuple[int, dict]:
     """Drop a provider's config and purge its stored credential."""
     pid = _provider_id(body.get("id") or body.get("name") or "")
-    state = load_project_state(project_root)
-    if pid not in state["providers"]:
-        return 404, {"ok": False, "error": f"unknown provider: {pid}"}
-    state["providers"].pop(pid)
-    state["platforms"].pop(pid, None)
-    state["models"].pop(pid, None)
-    save_project_state(project_root, state)
-    secrets = load_project_secrets(project_root)
-    secrets["providers"].pop(pid, None)
-    save_project_secrets(project_root, secrets)
-    return 200, {"ok": True, "removed": pid}
+    with _project_write_lock:
+        state = load_project_state(project_root)
+        if pid not in state["providers"]:
+            return 404, {"ok": False, "error": f"unknown provider: {pid}"}
+        state["providers"].pop(pid)
+        state["platforms"].pop(pid, None)
+        state["models"].pop(pid, None)
+        save_project_state(project_root, state)
+        secrets = load_project_secrets(project_root)
+        secrets["providers"].pop(pid, None)
+        save_project_secrets(project_root, secrets)
+        return 200, {"ok": True, "removed": pid}
 
 
 def toggle_project_model(project_root: Path, body: dict) -> tuple[int, dict]:
@@ -3466,12 +3499,13 @@ def toggle_project_model(project_root: Path, body: dict) -> tuple[int, dict]:
         return 400, {"ok": False, "error": "valid platform key required"}
     if model and not re.fullmatch(r"[A-Za-z0-9][\w./:@-]{0,160}", model):
         return 400, {"ok": False, "error": "invalid model id"}
-    state = load_project_state(project_root)
-    target = (state["models"].setdefault(platform, {}).setdefault(model, {"enabled": True})
-              if model else state["platforms"].setdefault(platform, {"enabled": True}))
-    target["enabled"] = (not target.get("enabled", True)) if "enabled" not in body else bool(body["enabled"])
-    save_project_state(project_root, state)
-    return 200, {"ok": True, "state": project_state_view(project_root)}
+    with _project_write_lock:
+        state = load_project_state(project_root)
+        target = (state["models"].setdefault(platform, {}).setdefault(model, {"enabled": True})
+                  if model else state["platforms"].setdefault(platform, {"enabled": True}))
+        target["enabled"] = (not target.get("enabled", True)) if "enabled" not in body else bool(body["enabled"])
+        save_project_state(project_root, state)
+        return 200, {"ok": True, "state": project_state_view(project_root)}
 
 
 def project_model_allowed(state: dict, tool: str, model: str) -> bool:
@@ -3718,8 +3752,7 @@ def save_research_thread(target_root: Path, rec: dict) -> bool:
     if rf is None:
         return False
     try:
-        rf.parent.mkdir(parents=True, exist_ok=True)
-        rf.write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
+        _write_json(rf, rec)
         return True
     except OSError:
         return False
@@ -3752,49 +3785,51 @@ def _merge_refs(rec: dict, refs, drop_self: bool = True) -> list[str]:
 
 
 def create_research_thread(target_root: Path, name="", folder="", fork_from="") -> dict:
-    store = research_store_dir(target_root)
-    nums = []
-    if store.is_dir():
-        for f in store.glob("research-*.json"):
-            m = _RESEARCH_NUM_RE.fullmatch(f.stem)
-            if m:
-                nums.append(int(m.group(1)))
-    rec = _new_research_record(f"research-{max(nums, default=0) + 1:03d}")
-    if str(name or "").strip():
-        rec["name"] = str(name).strip()[:80]
-    rec["folder"] = _clean_folder(folder)
-    parent = normalize_research_id(fork_from)
-    if parent and parent != rec["id"]:
-        rec["parent"] = parent
-        rec["refs"] = [parent]
-    save_research_thread(target_root, rec)
-    return rec
+    with _project_write_lock:
+        store = research_store_dir(target_root)
+        nums = []
+        if store.is_dir():
+            for f in store.glob("research-*.json"):
+                m = _RESEARCH_NUM_RE.fullmatch(f.stem)
+                if m:
+                    nums.append(int(m.group(1)))
+        rec = _new_research_record(f"research-{max(nums, default=0) + 1:03d}")
+        if str(name or "").strip():
+            rec["name"] = str(name).strip()[:80]
+        rec["folder"] = _clean_folder(folder)
+        parent = normalize_research_id(fork_from)
+        if parent and parent != rec["id"]:
+            rec["parent"] = parent
+            rec["refs"] = [parent]
+        save_research_thread(target_root, rec)
+        return rec
 
 
 def update_research_thread(target_root: Path, thread_id, fields: dict) -> tuple[dict | None, str]:
-    rid = normalize_research_id(thread_id)
-    if not rid:
-        return None, "invalid research thread id"
-    rec = load_research_thread(target_root, rid) or _new_research_record(rid)
-    if "name" in fields:
-        v = str(fields.get("name") or "").strip()[:80]
-        if not v:
-            return None, "name must not be empty"
-        rec["name"] = v
-    if "folder" in fields:
-        rec["folder"] = _clean_folder(fields.get("folder"))
-    if "refs" in fields:
-        if not isinstance(fields.get("refs"), list):
-            return None, "refs must be a list"
-        rec["refs"] = []
-        rec["refs"] = _merge_refs(rec, fields["refs"])
-    parent = normalize_research_id(fields.get("fork_from"))
-    if parent and parent != rid:
-        rec["parent"] = parent
-        rec["refs"] = _merge_refs(rec, [parent])
-    rec["updated"] = _now_iso()
-    save_research_thread(target_root, rec)
-    return rec, ""
+    with _project_write_lock:
+        rid = normalize_research_id(thread_id)
+        if not rid:
+            return None, "invalid research thread id"
+        rec = load_research_thread(target_root, rid) or _new_research_record(rid)
+        if "name" in fields:
+            v = str(fields.get("name") or "").strip()[:80]
+            if not v:
+                return None, "name must not be empty"
+            rec["name"] = v
+        if "folder" in fields:
+            rec["folder"] = _clean_folder(fields.get("folder"))
+        if "refs" in fields:
+            if not isinstance(fields.get("refs"), list):
+                return None, "refs must be a list"
+            rec["refs"] = []
+            rec["refs"] = _merge_refs(rec, fields["refs"])
+        parent = normalize_research_id(fields.get("fork_from"))
+        if parent and parent != rid:
+            rec["parent"] = parent
+            rec["refs"] = _merge_refs(rec, [parent])
+        rec["updated"] = _now_iso()
+        save_research_thread(target_root, rec)
+        return rec, ""
 
 
 def maybe_persist_research_turn(target_root: Path, thread, messages: list[dict],
@@ -3814,16 +3849,17 @@ def maybe_persist_research_turn(target_root: Path, thread, messages: list[dict],
     if rf is None or (not force and not rf.is_file()):
         return
     try:
-        rec = load_research_thread(target_root, rid) or _new_research_record(rid)
-        turn = {"role": "assistant", "content": reply}
-        if error:
-            turn["error"] = True
-        rec["messages"] = [
-            {"role": m["role"], "content": m["content"]} for m in messages
-        ] + [turn]
-        rec["refs"] = _merge_refs(rec, refs)
-        rec["updated"] = _now_iso()
-        save_research_thread(target_root, rec)
+        with _project_write_lock:
+            rec = load_research_thread(target_root, rid) or _new_research_record(rid)
+            turn = {"role": "assistant", "content": reply}
+            if error:
+                turn["error"] = True
+            rec["messages"] = [
+                {"role": m["role"], "content": m["content"]} for m in messages
+            ] + [turn]
+            rec["refs"] = _merge_refs(rec, refs)
+            rec["updated"] = _now_iso()
+            save_research_thread(target_root, rec)
     except Exception:
         pass
 
@@ -4730,7 +4766,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             if target_root is None:
                 self.send_json({"ok": False, "error": "unknown or unregistered project"}, 403)
                 return
-            status_code, res = move_task_stage(target_root, body)
+            with _project_write_lock:
+                status_code, res = move_task_stage(target_root, body)
             self.send_json(res, status_code)
             return
 
@@ -4829,21 +4866,22 @@ Resume: none
 
 <!-- Worker writes its outcome below this block -->
 """
-            file_path.write_text(task_content, encoding="utf-8")
+            with _project_write_lock:
+                _write_text_atomic(file_path, task_content)
 
-            # Add to ledger
-            ledger_tool = flow_root / "tools" / "ledger.py"
-            if not ledger_tool.is_file():
-                ledger_tool = TOOLS_DIR / "ledger.py"
-            try:
-                subprocess.run(
-                    [sys.executable, str(ledger_tool), "add", tid,
-                     "--title", title, "--stage", stage, "--role", role, "--tool", tool, "--status", "ready"],
-                    cwd=target_root,
-                    capture_output=True,
-                )
-            except Exception:
-                pass
+                # Add to ledger
+                ledger_tool = flow_root / "tools" / "ledger.py"
+                if not ledger_tool.is_file():
+                    ledger_tool = TOOLS_DIR / "ledger.py"
+                try:
+                    subprocess.run(
+                        [sys.executable, str(ledger_tool), "add", tid,
+                         "--title", title, "--stage", stage, "--role", role, "--tool", tool, "--status", "ready"],
+                        cwd=target_root,
+                        capture_output=True,
+                    )
+                except Exception:
+                    pass
 
             rel_path = str(file_path.relative_to(target_root)) if file_path.is_relative_to(target_root) else str(file_path)
             res = {"ok": True, "task_id": tid, "file": rel_path}
