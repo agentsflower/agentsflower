@@ -12,14 +12,14 @@ import plan_route  # noqa: E402
 class PlanningRouteTests(unittest.TestCase):
     def test_recommends_primary_backup_and_compares_current_chat(self):
         config = {"policy": "best fit", "options": {
-            "codex": {"tool": "codex", "model": "gpt-6.1-sol", "efforts": ["medium", "high"]},
-            "devin": {"tool": "devin", "model_by_effort": {"medium": "swe-2-medium", "high": "swe-2-high"}}}}
+            "codex-x": {"tool": "codex", "model": "gpt-6.1-sol", "efforts": ["medium", "high"]},
+            "devin-x": {"tool": "devin", "model_by_effort": {"medium": "swe-2-medium", "high": "swe-2-high"}}}}
         calls = []
 
         def fake(state, questions, key, model):
             calls.append((state, questions, key, model))
-            return {"option": {"choice": "codex", "confidence": 0.95,
-                               "probabilities": {"codex": 0.8, "devin": 0.2}},
+            return {"option": {"choice": "codex-x", "confidence": 0.95,
+                               "probabilities": {"codex-x": 0.8, "devin-x": 0.2}},
                     "effort": {"choice": "high", "confidence": 0.96},
                     "complexity": {"score": 1.2, "confidence": 0.9}}, \
                    {"model": "jev-1.13.0", "requestId": "req-plan", "usage": {"input_tokens": 100}}
@@ -37,13 +37,13 @@ class PlanningRouteTests(unittest.TestCase):
         """B-07: decision difficulty is expressible: --kind tags the Jev state, the effort question's
         note, and the recorded recommendation. 'plan' stays the default; nothing forces low effort."""
         config = {"policy": "best fit", "options": {
-            "codex": {"tool": "codex", "model": "gpt-6.1-sol", "efforts": ["low", "medium", "high"]}}}
+            "codex-x": {"tool": "codex", "model": "gpt-6.1-sol", "efforts": ["low", "medium", "high"]}}}
         calls = []
 
         def fake(state, questions, key, model):
             calls.append((state, questions))
-            return {"option": {"choice": "codex", "confidence": 0.95,
-                               "probabilities": {"codex": 1.0}},
+            return {"option": {"choice": "codex-x", "confidence": 0.95,
+                               "probabilities": {"codex-x": 1.0}},
                     "effort": {"choice": "low", "confidence": 0.9},
                     "complexity": {"score": 0.4, "confidence": 0.9}}, \
                 {"model": "jev-1.13.0", "requestId": "req-plan-kind"}
@@ -64,19 +64,19 @@ class PlanningRouteTests(unittest.TestCase):
         or 4% a policy-preferred candidate that is not Jev's pick lands in the medium band; the
         reported option confidence priced a different answer and must not be borrowed."""
         config = {"policy": "prefer devin", "prefer": ["devin"], "options": {
-            "codex": {"tool": "codex", "model": "gpt-6.1-sol", "efforts": ["medium", "high"]},
-            "devin": {"tool": "devin", "model_by_effort": {"medium": "swe-2-medium", "high": "swe-2-high"}}}}
+            "codex-x": {"tool": "codex", "model": "gpt-6.1-sol", "efforts": ["medium", "high"]},
+            "devin-x": {"tool": "devin", "model_by_effort": {"medium": "swe-2-medium", "high": "swe-2-high"}}}}
         for top, sel, jev_conf in ((0.99, 0.01, 0.98), (0.98, 0.02, 0.96), (0.96, 0.04, 0.92)):
             with self.subTest(selected_probability=sel):
                 def fake(state, questions, key, model):
-                    return {"option": {"choice": "codex", "confidence": jev_conf,
-                                       "probabilities": {"codex": top, "devin": sel}},
+                    return {"option": {"choice": "codex-x", "confidence": jev_conf,
+                                       "probabilities": {"codex-x": top, "devin-x": sel}},
                             "effort": {"choice": "high", "confidence": 0.96},
                             "complexity": {"score": 0.4, "confidence": 0.9}}, \
                            {"model": "jev-1.13.0", "requestId": "req-plan-div"}
                 with patch.object(plan_route.route, "cli_usable", return_value=True):
                     result = plan_route.recommend("Plan the migration", config, asker=fake)
-                self.assertEqual((result["choice"], result["jevChoice"]), ("devin", "codex"))
+                self.assertEqual((result["choice"], result["jevChoice"]), ("devin-x", "codex-x"))
                 self.assertEqual(result["band"], "medium")
                 self.assertAlmostEqual(result["confidence"], 0.5,
                                        msg="the pick's own ~nothing price floors it at the medium band")

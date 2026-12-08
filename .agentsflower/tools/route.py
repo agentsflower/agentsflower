@@ -31,7 +31,11 @@ Options: `.agentsflower/docs/model-options.json` (project-owned):
 
 An option outside its from/until window or not meant for the task's role is left out; a tester is kept off the
 tool of the developer task it checks while another option remains - unless that tool is a configured preferred
-CLI (`prefer`: independence is the fresh session on the isolated checkout, not a different CLI).
+CLI (`prefer`: independence is the fresh session on the isolated checkout, not a different CLI). The option
+named exactly after its tool ('devin', 'agy', ...) is the CLI's own default-model descriptor: quota_groups and
+cli_default_model resolve it for unmodelled launches and holds, but it is never a routing candidate - an
+admitted launch binds a concrete option, and offering the descriptor next to that option splits every verdict
+on the same underlying model (the T-456 tie).
 
 Enforcement (the routing policy): every call persists an assessment record - schemaVersion 1, event
 "assessment" - in .agentsflower/tasks/.runtime/T-NNN.route.json, bound to the task's requirementsHash
@@ -137,6 +141,16 @@ def static_reason(o, role, avoid_tool, today):
     return None
 
 
+def cli_default_reason(name, o):
+    """Why the option is never a routing candidate: the entry named after its tool describes the
+    CLI's own default model - quota_groups (option_for/default_group) and cli_default_model resolve
+    it for unmodelled launches and holds. An admitted launch must bind a recorded concrete option,
+    and the descriptor next to that option is an ambiguous twin resolving to the same identity."""
+    if name == o.get("tool"):
+        return "the CLI's own default-model descriptor: not a routing candidate"
+    return None
+
+
 def cli_usable(tool, group=None):
     """Known CLI and quota state; account access may still fail at launch. A hold on the bare tool key
     stays tool-wide; a hold on '<tool>:<group>' blocks only that quota group."""
@@ -214,7 +228,8 @@ def cli_default_model(tool):
 
 def eligibility(options, role, avoid_tool, today, state=None):
     """(eligible, reasons): options offered to Jev now, plus why each remaining option is out. When the
-    independence filter would leave a tester nothing, the avoided tool stays (as available() did).
+    independence filter would leave a tester nothing, the avoided tool stays (as available() did). The
+    option named after its tool is the CLI's default-model descriptor and is never a candidate.
     `state` (project_state()) applies the one project admission policy: a deactivated platform or
     model, or a backend outside the supported set, is out like a hold - before Jev ever sees it.
     A caller that passes no state skips the project policy: that is only for advisory consumers
@@ -222,14 +237,14 @@ def eligibility(options, role, avoid_tool, today, state=None):
     policy against project_state(), so their suggestions can still be refused at launch."""
     eligible, reasons = {}, {}
     for name, o in options.items():
-        r = static_reason(o, role, avoid_tool, today) or live_reason(o)
+        r = cli_default_reason(name, o) or static_reason(o, role, avoid_tool, today) or live_reason(o)
         if r is None and state is not None:
             ok, r = project_model_admission(state, o.get("tool"), o.get("model") or "")
             r = None if ok else r
         (reasons if r else eligible).__setitem__(name, r or o)
     if avoid_tool and not any(o.get("tool") != avoid_tool for o in eligible.values()):
         for name, o in options.items():
-            if name in eligible:
+            if name in eligible or cli_default_reason(name, o):
                 continue
             r = static_reason(o, role, None, today) or live_reason(o)
             if r is None and state is not None:
@@ -349,7 +364,8 @@ def shared_failover_candidates(cfg, required_effort=None, complexity=None, role=
     required = {"effort": eff, "complexity": complexity}
     eligible, excluded = {}, {}
     for name, o in (cfg.get("options") or {}).items():
-        r = static_reason(o, role, avoid_tool, today) or adequate_reason(o, required)
+        r = cli_default_reason(name, o) or static_reason(o, role, avoid_tool, today) \
+            or adequate_reason(o, required)
         (excluded if r else eligible).__setitem__(name, r or o)
     candidates = []
     for name in admission_order(eligible, cfg, {}, eff):
@@ -671,7 +687,8 @@ def route(tid, apply=False, opener=urllib.request.urlopen, today=None):
     for name, o in all_options.items():
         if name in candidates or name in inadequate:
             continue
-        if static_reason(o, t["role"], avoid, today) or adequate_reason(o, required):
+        if cli_default_reason(name, o) or static_reason(o, t["role"], avoid, today) \
+                or adequate_reason(o, required):
             continue
         if live_reason(o):
             held[name] = live_reason(o)

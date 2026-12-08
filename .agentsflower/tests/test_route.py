@@ -124,7 +124,7 @@ class RouteTests(unittest.TestCase):
                           "what": "hardest tasks"},
             "devin-old": {"tool": "devin", "model": "swe-1", "what": "expired", "until": y},
             "agy-later": {"tool": "agy", "what": "quota back", "from": t},
-            "claude": {"tool": "claude", "describe": "architecture (old describe field)", "roles": ["developer"]}}}),
+            "claude-x": {"tool": "claude", "describe": "architecture (old describe field)", "roles": ["developer"]}}}),
             encoding="utf-8")
         subprocess.run([sys.executable, flow / "tools" / "ledger.py", "add", "T-001", "--title", "Probe", "--stage", "1",
                         "--role", "developer", "--tool", "claude"], check=True, capture_output=True)
@@ -152,7 +152,7 @@ class RouteTests(unittest.TestCase):
         return json.loads((self.root / ".agentflow" / "tasks" / ".runtime" / "T-001.route.json").read_text(encoding="utf-8"))
 
     def test_request_follows_the_documented_shape(self):
-        Fake.answers = {"option": option("codex-max", 0.95, {"codex-max": 0.96, "claude": 0.04}),
+        Fake.answers = {"option": option("codex-max", 0.95, {"codex-max": 0.96, "claude-x": 0.04}),
                         "effort": effort("xhigh"), "complexity": complexity(0.4)}
         r = self.route("T-001")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -170,18 +170,18 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(body["questions"]["complexity"]["type"], "score")
         self.assertEqual(len(body["questions"]["complexity"]["criteria"]), 3)
         crit = body["questions"]["option"]["criteria"]
-        self.assertEqual(sorted(crit), ["claude", "codex-max", "devin-high", "devin-max"],
+        self.assertEqual(sorted(crit), ["claude-x", "codex-max", "devin-high", "devin-max"],
                          "expired and not-yet-available options are left out")
         self.assertEqual(crit["codex-max"]["not_for"], "tiny edits")
         self.assertEqual(crit["codex-max"]["supported_efforts"],
                          ["low", "medium", "high", "xhigh", "max", "ultra"])
-        self.assertEqual(crit["claude"]["what"], "architecture (old describe field)")
+        self.assertEqual(crit["claude-x"]["what"], "architecture (old describe field)")
         self.assertEqual(body["questions"]["option"]["instructions"]["project_policy"], "free first")
         self.assertIn("300 in / 30 out tokens, request req_test", r.stdout)
         self.assertEqual(self.log()[-1]["requestId"], "req_test")
 
     def test_high_band_apply_writes_tool_and_model(self):
-        Fake.answers = {"option": option("codex-max", 0.95, {"codex-max": 0.96, "claude": 0.04}),
+        Fake.answers = {"option": option("codex-max", 0.95, {"codex-max": 0.96, "claude-x": 0.04}),
                         "effort": effort("xhigh"), "complexity": complexity(0.4)}
         r = self.route("T-001", "--apply")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -190,11 +190,11 @@ class RouteTests(unittest.TestCase):
         self.assertIn("Backup Tool: devin\nBackup Model: swe-2-max\n", self.task())
         self.assertIn("| codex |", (self.root / ".agentflow" / "state" / "tasks.md").read_text(encoding="utf-8"))
         self.assertEqual(self.log()[-1]["backupChoice"], "devin-max")
-        self.assertIn("claude", self.log()[-1]["inadequate"])
+        self.assertIn("claude-x", self.log()[-1]["inadequate"])
 
     def test_backup_is_highest_ranked_other_platform_with_model(self):
         Fake.answers = {"option": option("codex-max", 0.95,
-                                           {"codex-max": 0.8, "devin-high": 0.15, "claude": 0.05}),
+                                           {"codex-max": 0.8, "devin-high": 0.15, "claude-x": 0.05}),
                         "effort": effort("high"), "complexity": complexity(0.4)}
         result = self.route("T-001", "--apply")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -202,7 +202,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.log()[-1]["backupProbability"], 0.15)
 
     def test_medium_band_is_shown_not_applied(self):
-        Fake.answers = {"option": option("claude", 0.7, {"claude": 0.8, "codex-max": 0.2}),
+        Fake.answers = {"option": option("claude-x", 0.7, {"claude-x": 0.8, "codex-max": 0.2}),
                         "effort": effort(), "complexity": complexity(0.4)}
         before = self.task()
         r = self.route("T-001", "--apply")
@@ -211,7 +211,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.task(), before)
 
     def test_low_band_is_no_decision(self):
-        Fake.answers = {"option": option("claude", 0.3, {"claude": 0.5, "codex-max": 0.5}),
+        Fake.answers = {"option": option("claude-x", 0.3, {"claude-x": 0.5, "codex-max": 0.5}),
                         "effort": effort(), "complexity": complexity(0.4)}
         before = self.task()
         r = self.route("T-001", "--apply")
@@ -243,7 +243,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.log()[-1]["choice"], "devin-high")
 
     def test_effort_confidence_controls_the_overall_band(self):
-        Fake.answers = {"option": option("codex-max", 0.96, {"codex-max": 0.97, "claude": 0.03}),
+        Fake.answers = {"option": option("codex-max", 0.96, {"codex-max": 0.97, "claude-x": 0.03}),
                         "effort": effort("high", 0.7), "complexity": complexity(1.2)}
         before = self.task()
         r = self.route("T-001", "--apply")
@@ -372,6 +372,54 @@ class RouteTests(unittest.TestCase):
                 self.assertEqual(order[0], "devin-swe-2",
                                  f"{role}: an adequate Devin option leads even over a higher Jev rank")
 
+    def test_no_two_routing_candidates_resolve_to_the_same_identity(self):
+        """T-456 R-01/R-03 (the devin/devin-swe-2 tie that low-confidenced T-448/T-450/T-454):
+        for every role and every effort tier, no two distinct routing-eligible options may
+        resolve to the same (tool, concrete model, resolved tier) on the same quota group.
+        The catalogue entries named after their tool ('devin', 'agy', ...) are CLI-default
+        descriptors for quota/default resolution - never candidates - so 'devin' and
+        'devin-swe-2' cannot both stand for swe-2-high at the high tier."""
+        sys.path.insert(0, str(FLOW / "tools"))
+        import route  # noqa: E402
+        cfg = json.loads((FLOW / "docs" / "model-options.json").read_text(encoding="utf-8"))
+        options = cfg["options"]
+        roles = sorted({r for o in options.values() for r in o.get("roles", [])} or {"developer"})
+        today = TODAY.isoformat()
+        with patch.object(route.machine_capacity, "limit_until", return_value=None), \
+                patch.object(route, "cli_usable", return_value=True):
+            for role in roles:
+                eligible, excluded = route.eligibility(options, role, None, today)
+                self.assertNotIn("devin", eligible,
+                                 f"{role}: the CLI-default descriptor is never a candidate")
+                self.assertIn("not a routing candidate", excluded["devin"])
+                for tier in route.EFFORT_ORDER:
+                    seen = {}
+                    for name, o in eligible.items():
+                        if route.adequate_reason(o, {"effort": tier}) is not None:
+                            continue
+                        model, _flag, resolved = route.resolve_requirement(o, tier)
+                        if model is None:
+                            continue
+                        key = (o.get("tool"), model, resolved, o.get("quota_group"))
+                        self.assertNotIn(
+                            key, seen,
+                            f"{role}@{tier}: '{name}' and '{seen.get(key)}' resolve to the "
+                            f"same identity {key} - a structural tie for Jev")
+                        seen[key] = name
+            for role in roles:
+                for tier in route.EFFORT_ORDER:
+                    res = route.shared_failover_candidates(cfg, tier, role=role, today=today)
+                    seen = {}
+                    for c in res["candidates"]:
+                        key = (c["tool"], c["model"], c["resolved_tier"], c["quota_group"])
+                        self.assertNotIn(
+                            key, seen,
+                            f"failover {role}@{tier}: '{c['option']}' and '{seen.get(key)}' "
+                            f"resolve to the same identity {key}")
+                        seen[key] = c["option"]
+                    self.assertNotIn("devin", [c["option"] for c in res["candidates"]],
+                                     "the reserve list shares the same exclusion")
+
     def test_routing_selects_devin_for_developer_and_tester_roles(self):
         """I-05 end-to-end: with the prefer/floor policy both roles land on the Devin option even when
         Jev ranks another CLI higher (the tester checks a task that ran on another tool)."""
@@ -385,7 +433,7 @@ class RouteTests(unittest.TestCase):
                 "codex-max": {"tool": "codex", "model": "gpt-6.1-sol",
                               "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
                               "roles": ["developer", "tester"]},
-                "claude": {"tool": "claude", "model": "sonnet",
+                "claude-x": {"tool": "claude", "model": "sonnet",
                            "roles": ["developer", "tester"]}}}), encoding="utf-8")
         Fake.answers = {"option": option("codex-max", 0.95, {"codex-max": 0.9, "devin-high": 0.1}),
                         "effort": effort("high"), "complexity": complexity(0.4)}
@@ -437,7 +485,7 @@ class RouteTests(unittest.TestCase):
         self.assertIn("deactivated", rec["excluded"]["devin-high"])
         self.assertIn("deactivated", rec["excluded"]["devin-max"])
         crit = Fake.seen[-1]["body"]["questions"]["option"]["criteria"]
-        self.assertEqual(sorted(crit), ["claude", "codex-max"],
+        self.assertEqual(sorted(crit), ["claude-x", "codex-max"],
                          "deactivated options are not offered to Jev")
 
     def test_deactivated_resolved_model_rotates_selection_and_backup(self):
@@ -517,7 +565,7 @@ class ProjectAdmissionTests(unittest.TestCase):
         route = self.route
         opts = {"devin-a": {"tool": "devin", "model": "m-a"},
                 "devin-b": {"tool": "devin", "model": "m-b"},
-                "codex": {"tool": "codex", "model": "gpt"},
+                "codex-x": {"tool": "codex", "model": "gpt"},
                 "prov": {"tool": "openrouter", "model": "x"}}
         st = self.state(platforms={"devin": {"enabled": False}},
                         models={"codex": {"gpt": {"enabled": False}}},
@@ -526,7 +574,7 @@ class ProjectAdmissionTests(unittest.TestCase):
         self.assertEqual(eligible, {}, "every option is out: deactivated platform, model, no backend")
         self.assertIn("deactivated", excluded["devin-a"])
         self.assertIn("deactivated", excluded["devin-b"])
-        self.assertIn("deactivated", excluded["codex"])
+        self.assertIn("deactivated", excluded["codex-x"])
         self.assertIn("executable", excluded["prov"],
                       "a provider outside the supported-backend set is refused either way")
 
