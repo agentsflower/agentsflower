@@ -1,6 +1,10 @@
 # T-460: Refresh the routing catalog to the live Devin model list; complete the non-devin CLI exclusion
 
 Role: developer
+Tool: devin
+Model: swe-2-high
+Backup Tool: agy
+Backup Model: gemini-3.8-flash-high
 Stage: 10
 Depends on: T-456
 Independent check: tester

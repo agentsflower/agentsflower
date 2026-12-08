@@ -1,6 +1,10 @@
 # T-458: Review dashboard demo TZ fixture normalization (review tester)
 
 Role: tester
+Tool: devin
+Model: swe-2-high
+Backup Tool: agy
+Backup Model: gemini-3.8-flash-high
 Stage: 10
 Depends on: T-455
 Independent check: none
