@@ -1,237 +1,1892 @@
 {
-  "policy": "Judge the task's own requirements first, independent of availability. The project floor and preference is Devin swe-2-high: it is the minimum permitted default, never an override of a task that needs more. Per the human's 2026-10-18 policy, prefer Devin for development, fresh independent testing and orchestration; use another CLI only when no adequate Devin option is usable. Tester independence is a fresh session on an isolated checkout of the exact artifact - it does not require a different CLI. The full Devin model pool reflects what is available live in the Devin CLI (`devin models list`), including swe-2, claude-opus-5.5, claude-sonnet-5.5, gpt-6-astra, gpt-6-sol, gpt-6.1-sol, gemini-4-argon, gemini-3.8-flash, deepseek-v4-pro, kimi-k3, and adaptive. Per the human's instruction (2026-10-21), in case of ambiguity, uncertainty or low confidence on a candidate, Jev evaluates the other available models across the pool to identify candidates with higher confidence rather than halting. The human reports Devin has no usage limits until 2026-11-01 (a qualitative report without an exact cutoff, not a measured balance; actual observed holds still apply). Per the human on 2026-10-18, the Codex and Claude CLIs have no usable resources and do not work: both are statically excluded via their options' \"until\" fields until the human restores them (Devin-hosted model families on the devin quota group, including Devin-hosted Claude, are unaffected). Antigravity (agy) Claude and GPT families are quota-limited until about 2026-10-21; agy Gemini is a separately billed group that may still work - never treat one family's hold as proof the whole tool is dead, and never bypass an observed hold. Never lower the required capability or effort to fit a free slot: no adequate model means the task waits, with its reason recorded.",
+  "policy": "Judge the task's own requirements first, independent of availability. The project floor and preference is Devin swe-2.1 high (a free model): it is the minimum permitted default, never an override of a task that needs more. Per the human's 2026-10-18 policy, prefer Devin for development, fresh independent testing and orchestration; per the human's 2026-12-08 rule Devin-only is strict - no gemini, claude or codex CLIs and no agy/Antigravity at all - so the codex, claude and agy options stay statically excluded via their \"until\" fields until the human restores them (Devin-hosted Claude/GPT/Gemini families on the devin quota group are Devin models, not other CLIs). Every family live in the Devin CLI (`devin models list`) stays eligible for scoring, and among adequate options prefer a free one per the same rule: the live free tier is swe-2.1 (all standard tiers), swe-2 high/medium/max and swe-2-flash medium/high/max; lightning, fast and priority variants and the other families are paid, and each option's \"cost\" field carries the signal - spend paid models only when the task justifies it. Tester independence is a fresh session on an isolated checkout of the exact artifact - it does not require a different CLI. Per the human's instruction (2026-10-21), in case of ambiguity, uncertainty or low confidence on a candidate, Jev evaluates the other available models across the pool to identify candidates with higher confidence rather than halting. Never lower the required capability or effort to fit a free slot: no adequate model means the task waits, with its reason recorded.",
   "jev_model": "jev-1.13.0",
-  "floor": {"option": "devin-swe-2", "effort": "high"},
-  "prefer": ["devin"],
+  "floor": {
+    "option": "devin-swe-2.1",
+    "effort": "high"
+  },
+  "prefer": [
+    "devin"
+  ],
   "recommended": {
-    "low": ["devin-swe-2"],
-    "medium": ["devin-swe-2", "devin-claude-sonnet-5.5", "devin-gpt-6-sol", "devin-gemini-3.8-flash"],
-    "high": ["devin-swe-2", "devin-claude-sonnet-5.5", "devin-gpt-6-sol", "devin-gpt-6.1-sol", "devin-gemini-4-argon", "devin-deepseek-v4-pro", "devin-kimi-k3", "devin-claude-opus-5.5", "agy-gemini-3.8-flash", "agy-gemini-3.1-pro"],
-    "xhigh": ["devin-gpt-6-astra", "devin-claude-opus-5.5", "devin-swe-2", "devin-gpt-6.1-sol", "devin-kimi-k3", "devin-deepseek-v4-pro", "agy-claude-opus-4.6-thinking", "codex-gpt-6-astra", "claude-opus-5.5"],
-    "max": ["devin-gpt-6-astra", "devin-swe-2", "devin-claude-opus-5.5", "devin-gpt-6.1-sol", "devin-deepseek-v4-pro", "devin-kimi-k3", "codex-gpt-6-astra", "claude-opus-5.5", "agy-claude-opus-4.6-thinking"],
-    "ultra": ["codex-gpt-6-astra", "codex-gpt-6.1-sol", "devin-gpt-6-astra"],
-    "default": ["devin-swe-2"]
+    "low": [
+      "devin-swe-2.1",
+      "devin-swe-2-flash",
+      "devin-swe-2"
+    ],
+    "medium": [
+      "devin-swe-2.1",
+      "devin-swe-2-flash",
+      "devin-swe-2",
+      "devin-gpt-6-luna",
+      "devin-claude-haiku-5.5",
+      "devin-ergo-1.0"
+    ],
+    "high": [
+      "devin-swe-2.1",
+      "devin-swe-2",
+      "devin-swe-2-flash",
+      "devin-claude-sonnet-5.5",
+      "devin-gpt-6.2-sol",
+      "devin-gemini-4-argon",
+      "devin-kimi-k3.1-pro",
+      "devin-deepseek-v4-pro",
+      "devin-claude-opus-5.5",
+      "devin-claude-fable-5.2"
+    ],
+    "xhigh": [
+      "devin-swe-2.1",
+      "devin-gpt-6.2-astra",
+      "devin-claude-opus-5.5",
+      "devin-claude-fable-5.2",
+      "devin-gpt-6.2-sol",
+      "devin-gemini-4-neon",
+      "devin-claude-opus-5"
+    ],
+    "max": [
+      "devin-swe-2.1",
+      "devin-swe-2",
+      "devin-swe-2-flash",
+      "devin-gpt-6.2-astra",
+      "devin-claude-fable-5.2",
+      "devin-claude-opus-5.5",
+      "devin-kimi-k3.1-pro",
+      "devin-deepseek-v4-pro",
+      "devin-glm-5.3",
+      "devin-muse-wonder"
+    ],
+    "ultra": [
+      "devin-gpt-6.2-astra",
+      "devin-claude-fable-5.2",
+      "devin-claude-opus-5.5"
+    ],
+    "default": [
+      "devin-swe-2.1"
+    ]
   },
   "options": {
-    "devin-swe-2": {
+    "devin-swe-2.1": {
       "tool": "devin",
-      "model_by_effort": {"medium": "swe-2-medium", "high": "swe-2-high", "max": "swe-2-max"},
+      "model_by_effort": {
+        "low": "swe-2-1-low",
+        "medium": "swe-2-1-medium",
+        "high": "swe-2-1-high",
+        "xhigh": "swe-2-1-xhigh",
+        "max": "swe-2-1-max"
+      },
       "default_effort": "high",
-      "roles": ["developer", "tester", "orchestrator"],
-      "what": "Agentic software-engineering model for development, debugging, review and orchestration; high is the project floor, max for the hardest long-horizon or subtle concurrency/security work",
-      "not_for": "trivial mechanical steps where medium effort suffices, or tasks beyond its maximum tier",
-      "examples": ["implement a feature across several files", "debug a state/lifecycle defect", "independent code review", "run orchestration mechanics"],
+      "roles": [
+        "developer",
+        "tester",
+        "orchestrator"
+      ],
+      "what": "Current flagship agentic software-engineering model for development, debugging, review and orchestration; free at every standard tier, high is the project floor",
+      "not_for": "trivial mechanical steps a lighter free tier covers, or paid speed needs (that is the lightning variant)",
+      "examples": [
+        "implement a feature across several files",
+        "debug a state/lifecycle defect",
+        "independent code review",
+        "run orchestration mechanics"
+      ],
+      "context": "262K tokens",
+      "cost": "free",
       "quota_group": "devin"
     },
-    "devin-gpt-6-astra": {
+    "devin-swe-2.1-lightning": {
       "tool": "devin",
-      "model_by_effort": {"low": "gpt-6-astra-low", "medium": "gpt-6-astra-medium", "high": "gpt-6-astra-high", "xhigh": "gpt-6-astra-xhigh", "max": "gpt-6-astra-max"},
+      "model_by_effort": {
+        "low": "swe-2-1-low-lightning",
+        "medium": "swe-2-1-medium-lightning",
+        "high": "swe-2-1-high-lightning",
+        "xhigh": "swe-2-1-xhigh-lightning",
+        "max": "swe-2-1-max-lightning"
+      },
       "default_effort": "high",
-      "roles": ["developer", "tester"],
-      "what": "Highest-intelligence Devin-hosted GPT model for the hardest, most ambiguous or highest-risk tasks",
-      "not_for": "routine changes where swe-2 or a lower astra tier is sufficient",
-      "examples": ["redesign a subsystem", "investigate a systemic race", "review a risky migration"],
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid ultrafast swe-2.1 variants for the same engineering work at the highest speed",
+      "not_for": "anything a free adequate swe-2.1 tier covers; spend it only when speed justifies the cost",
+      "context": "262K tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $25 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-swe-2": {
+      "tool": "devin",
+      "model_by_effort": {
+        "medium": "swe-2-medium",
+        "high": "swe-2-high",
+        "max": "swe-2-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester",
+        "orchestrator"
+      ],
+      "what": "Prior-generation agentic software-engineering model for development, debugging, review and orchestration; free at medium/high/max",
+      "not_for": "work the newer free swe-2.1 covers better, or tasks beyond its maximum tier",
+      "examples": [
+        "implement a feature across several files",
+        "debug a state/lifecycle defect",
+        "independent code review",
+        "run orchestration mechanics"
+      ],
+      "context": "262K tokens",
+      "cost": "free",
+      "quota_group": "devin"
+    },
+    "devin-swe-2-lightning": {
+      "tool": "devin",
+      "model_by_effort": {
+        "medium": "swe-2-medium-lightning",
+        "high": "swe-2-high-lightning",
+        "max": "swe-2-max-lightning"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid ultrafast swe-2 variants for rapid turnaround at swe-2 quality",
+      "not_for": "anything the free swe-2 or swe-2.1 tiers cover",
+      "context": "262K tokens",
+      "cost": "paid ($1 / 1M input \u00b7 $5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-swe-2-flash": {
+      "tool": "devin",
+      "model_by_effort": {
+        "medium": "swe-2-flash-medium",
+        "high": "swe-2-flash-high",
+        "max": "swe-2-flash-max"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Free fast SWE model for rapid implementation and validation passes",
+      "not_for": "the deepest reasoning or the hardest debugging - swe-2.1 is the free stronger choice",
+      "examples": [
+        "fast test execution and fix",
+        "doc formatting and validation"
+      ],
+      "context": "262K tokens",
+      "cost": "free",
+      "quota_group": "devin"
+    },
+    "devin-swe-2-flash-lightning": {
+      "tool": "devin",
+      "model_by_effort": {
+        "medium": "swe-2-flash-medium-lightning",
+        "high": "swe-2-flash-high-lightning",
+        "max": "swe-2-flash-max-lightning"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid ultrafast swe-2-flash variants for the fastest swe-line turnaround",
+      "not_for": "anything the free swe-2-flash tiers cover",
+      "context": "262K tokens",
+      "cost": "paid ($1 / 1M input \u00b7 $5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-adaptive": {
+      "tool": "devin",
+      "model": "adaptive",
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin's own model routing: the CLI picks the backend; use only when a task explicitly allows provider choice",
+      "not_for": "tasks whose contract names a concrete model, or evidence that must bind a recorded model identity",
+      "cost": "paid ($0.5 / 1M input \u00b7 $2 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-fable-5.2": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "claude-fable-5-2-low",
+        "medium": "claude-fable-5-2-medium",
+        "high": "claude-fable-5-2-high",
+        "xhigh": "claude-fable-5-2-xhigh",
+        "max": "claude-fable-5-2-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Fable 5.2 frontier model for the hardest reasoning, design and review work",
+      "not_for": "routine work a free swe tier covers",
+      "context": "1M tokens",
+      "cost": "paid ($8 / 1M input \u00b7 $40 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-fable-5.2-fast": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "claude-fable-5-2-low-fast",
+        "medium": "claude-fable-5-2-medium-fast",
+        "high": "claude-fable-5-2-high-fast",
+        "xhigh": "claude-fable-5-2-xhigh-fast",
+        "max": "claude-fable-5-2-max-fast"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid fast-serving variants of Claude Fable 5.2 for the same work at lower latency",
+      "not_for": "anything a free or standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($16 / 1M input \u00b7 $80 / 1M output)",
       "quota_group": "devin"
     },
     "devin-claude-opus-5.5": {
       "tool": "devin",
-      "model_by_effort": {"low": "claude-opus-5-5-low", "medium": "claude-opus-5-5-medium", "high": "claude-opus-5-5-high", "xhigh": "claude-opus-5-5-xhigh", "max": "claude-opus-5-5-max"},
+      "model_by_effort": {
+        "low": "claude-opus-5-5-low",
+        "medium": "claude-opus-5-5-medium",
+        "high": "claude-opus-5-5-high",
+        "xhigh": "claude-opus-5-5-xhigh",
+        "max": "claude-opus-5-5-max"
+      },
       "default_effort": "high",
-      "roles": ["developer", "tester"],
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "Devin-hosted Claude Opus model for demanding implementation, debugging and review work",
-      "not_for": "small mechanical tasks or work swe-2 handles at floor cost",
-      "examples": ["cross-cutting refactor", "subtle integration debugging", "critical-path review"],
-      "quota_group": "devin"
-    },
-    "devin-gemini-4-argon": {
-      "tool": "devin",
-      "model_by_effort": {"low": "gemini-4-argon-low", "medium": "gemini-4-argon-medium", "high": "gemini-4-argon-high"},
-      "default_effort": "high",
-      "roles": ["developer", "tester"],
-      "what": "Devin-hosted Gemini 4 Argon model with a 1M-token context for very complex, high-reasoning tasks whose assessed requirement stays at or below high effort",
-      "not_for": "requirements above high effort (its strongest variant reaches only high; xhigh+ belongs to astra or opus) or small mechanical tasks",
-      "examples": ["analyze a large subsystem in one context", "review a wide cross-cutting change"],
+      "not_for": "small mechanical tasks or work a free swe tier handles",
+      "examples": [
+        "cross-cutting refactor",
+        "subtle integration debugging",
+        "critical-path review"
+      ],
       "context": "1M tokens",
+      "cost": "paid ($4 / 1M input \u00b7 $20 / 1M output)",
       "quota_group": "devin"
     },
-    "devin-gpt-6-sol": {
+    "devin-claude-opus-5.5-fast": {
       "tool": "devin",
-      "model_by_effort": {"low": "gpt-6-sol-low", "medium": "gpt-6-sol-medium", "high": "gpt-6-sol-high", "xhigh": "gpt-6-sol-xhigh", "max": "gpt-6-sol-max"},
-      "default_effort": "medium",
-      "roles": ["developer", "tester"],
-      "what": "Devin-hosted general-purpose GPT model for ordinary implementation and review work",
-      "not_for": "the hardest ambiguous tasks (use astra or swe-2 max) or trivial mechanical steps",
-      "examples": ["ordinary multi-file implementation", "code review with test execution"],
+      "model_by_effort": {
+        "low": "claude-opus-5-5-low-fast",
+        "medium": "claude-opus-5-5-medium-fast",
+        "high": "claude-opus-5-5-high-fast",
+        "xhigh": "claude-opus-5-5-xhigh-fast",
+        "max": "claude-opus-5-5-max-fast"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid fast-serving variants of Claude Opus 5.5 for the same work at lower latency",
+      "not_for": "anything a free or standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($8 / 1M input \u00b7 $40 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-opus-5": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "claude-opus-5-low",
+        "medium": "claude-opus-5-medium",
+        "high": "claude-opus-5-high",
+        "xhigh": "claude-opus-5-xhigh",
+        "max": "claude-opus-5-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Opus 5 model for demanding implementation, debugging and review",
+      "not_for": "routine work a free swe tier covers",
+      "context": "1M tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $25 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-opus-5-fast": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "claude-opus-5-low-fast",
+        "medium": "claude-opus-5-medium-fast",
+        "high": "claude-opus-5-high-fast",
+        "xhigh": "claude-opus-5-xhigh-fast",
+        "max": "claude-opus-5-max-fast"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid fast-serving variants of Claude Opus 5",
+      "not_for": "anything a free or standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($10 / 1M input \u00b7 $50 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-opus-4.8": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "claude-opus-4-8-low",
+        "medium": "claude-opus-4-8-medium",
+        "high": "claude-opus-4-8-high",
+        "xhigh": "claude-opus-4-8-xhigh",
+        "max": "claude-opus-4-8-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Opus 4.8 for demanding implementation and review",
+      "not_for": "routine work a free swe tier covers",
+      "context": "1M tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $25 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-opus-4.7": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "claude-opus-4-7-low",
+        "medium": "claude-opus-4-7-medium",
+        "high": "claude-opus-4-7-high",
+        "xhigh": "claude-opus-4-7-xhigh",
+        "max": "claude-opus-4-7-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Opus 4.7 for demanding implementation and review",
+      "not_for": "routine work a free swe tier covers",
+      "context": "1M tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $25 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-opus-4.6": {
+      "tool": "devin",
+      "model": "claude-opus-4-6",
+      "tier": "high",
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Opus 4.6 single-configuration model on a 200K context",
+      "not_for": "work needing a selectable effort tier or covered by a free swe option",
+      "context": "200K tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $25 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-opus-4.6-thinking": {
+      "tool": "devin",
+      "model": "claude-opus-4-6-thinking",
+      "tier": "high",
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Opus 4.6 single-configuration model with thinking on a 200K context",
+      "not_for": "work needing a selectable effort tier or covered by a free swe option",
+      "context": "200K tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $25 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-opus-4.6-1m": {
+      "tool": "devin",
+      "model": "claude-opus-4-6-1m",
+      "tier": "high",
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Opus 4.6 single-configuration model on a 1M context",
+      "not_for": "work needing a selectable effort tier or covered by a free swe option",
+      "context": "1M tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $25 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-opus-4.6-thinking-1m": {
+      "tool": "devin",
+      "model": "claude-opus-4-6-thinking-1m",
+      "tier": "high",
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Opus 4.6 single-configuration model with thinking on a 1M context",
+      "not_for": "work needing a selectable effort tier or covered by a free swe option",
+      "context": "1M tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $25 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-fable-5.1": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "claude-fable-5-1-low",
+        "medium": "claude-fable-5-1-medium",
+        "high": "claude-fable-5-1-high",
+        "xhigh": "claude-fable-5-1-xhigh",
+        "max": "claude-fable-5-1-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Fable 5.1 frontier model for the hardest reasoning and review",
+      "not_for": "routine work a free swe tier covers",
+      "context": "1M tokens",
+      "cost": "paid ($10 / 1M input \u00b7 $50 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-fable-5": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "claude-5-fable-low",
+        "medium": "claude-5-fable-medium",
+        "high": "claude-5-fable-high",
+        "xhigh": "claude-5-fable-xhigh",
+        "max": "claude-5-fable-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Fable 5 frontier model for the hardest reasoning and review",
+      "not_for": "routine work a free swe tier covers",
+      "context": "1M tokens",
+      "cost": "paid ($10 / 1M input \u00b7 $50 / 1M output)",
       "quota_group": "devin"
     },
     "devin-claude-sonnet-5.5": {
       "tool": "devin",
-      "model_by_effort": {"low": "claude-sonnet-5-5-low", "medium": "claude-sonnet-5-5-medium", "high": "claude-sonnet-5-5-high", "xhigh": "claude-sonnet-5-5-xhigh", "max": "claude-sonnet-5-5-max"},
+      "model_by_effort": {
+        "low": "claude-sonnet-5-5-low",
+        "medium": "claude-sonnet-5-5-medium",
+        "high": "claude-sonnet-5-5-high",
+        "xhigh": "claude-sonnet-5-5-xhigh",
+        "max": "claude-sonnet-5-5-max"
+      },
       "default_effort": "medium",
-      "roles": ["developer", "tester"],
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "Devin-hosted Claude Sonnet 5.5 model for routine and advanced implementation, refactoring and review",
-      "not_for": "trivial single-line edits or work where swe-2 floor suffices",
-      "examples": ["multi-file refactor", "routine implementation", "thorough test and review pass"],
+      "not_for": "trivial single-line edits or work a free swe tier covers",
+      "examples": [
+        "multi-file refactor",
+        "routine implementation",
+        "thorough test and review pass"
+      ],
       "context": "1M tokens",
+      "cost": "paid ($2 / 1M input \u00b7 $10 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-sonnet-5": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "claude-sonnet-5-low",
+        "medium": "claude-sonnet-5-medium",
+        "high": "claude-sonnet-5-high",
+        "xhigh": "claude-sonnet-5-xhigh",
+        "max": "claude-sonnet-5-max"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Sonnet 5 for routine and advanced implementation and review",
+      "not_for": "work a free swe tier covers",
+      "context": "1M tokens",
+      "cost": "paid ($2 / 1M input \u00b7 $10 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-haiku-5.5": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "claude-haiku-5-5-low",
+        "medium": "claude-haiku-5-5-medium",
+        "high": "claude-haiku-5-5-high",
+        "xhigh": "claude-haiku-5-5-xhigh",
+        "max": "claude-haiku-5-5-max"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted cheap fast Claude Haiku for routine implementation and validation",
+      "not_for": "deep reasoning or the hardest debugging",
+      "context": "1M tokens",
+      "cost": "paid ($0.1 / 1M input \u00b7 $0.5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-sonnet-4.6": {
+      "tool": "devin",
+      "model": "claude-sonnet-4-6",
+      "tier": "high",
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Sonnet 4.6 single-configuration model on a 200K context",
+      "not_for": "work needing a selectable effort tier or covered by a free swe option",
+      "context": "200K tokens",
+      "cost": "paid ($3 / 1M input \u00b7 $15 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-sonnet-4.6-thinking": {
+      "tool": "devin",
+      "model": "claude-sonnet-4-6-thinking",
+      "tier": "high",
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Sonnet 4.6 single-configuration model with thinking on a 200K context",
+      "not_for": "work needing a selectable effort tier or covered by a free swe option",
+      "context": "200K tokens",
+      "cost": "paid ($3 / 1M input \u00b7 $15 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-sonnet-4.6-1m": {
+      "tool": "devin",
+      "model": "claude-sonnet-4-6-1m",
+      "tier": "high",
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Sonnet 4.6 single-configuration model on a 1M context",
+      "not_for": "work needing a selectable effort tier or covered by a free swe option",
+      "context": "1M tokens",
+      "cost": "paid ($3 / 1M input \u00b7 $15 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-claude-sonnet-4.6-thinking-1m": {
+      "tool": "devin",
+      "model": "claude-sonnet-4-6-thinking-1m",
+      "tier": "high",
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Claude Sonnet 4.6 single-configuration model with thinking on a 1M context",
+      "not_for": "work needing a selectable effort tier or covered by a free swe option",
+      "context": "1M tokens",
+      "cost": "paid ($3 / 1M input \u00b7 $15 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6.2-astra": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gpt-6-2-astra-low",
+        "medium": "gpt-6-2-astra-medium",
+        "high": "gpt-6-2-astra-high",
+        "xhigh": "gpt-6-2-astra-xhigh",
+        "max": "gpt-6-2-astra-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Newest highest-intelligence Devin-hosted GPT model for the hardest, most ambiguous or highest-risk tasks",
+      "not_for": "routine changes where a free swe tier or a lower tier is sufficient",
+      "examples": [
+        "redesign a subsystem",
+        "investigate a systemic race",
+        "review a risky migration"
+      ],
+      "context": "1.05M tokens",
+      "cost": "paid ($8 / 1M input \u00b7 $40 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6.2-astra-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gpt-6-2-astra-low-priority",
+        "medium": "gpt-6-2-astra-medium-priority",
+        "high": "gpt-6-2-astra-high-priority",
+        "xhigh": "gpt-6-2-astra-xhigh-priority",
+        "max": "gpt-6-2-astra-max-priority"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-6.2 Astra at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "1.05M tokens",
+      "cost": "paid ($16 / 1M input \u00b7 $80 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6-astra": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gpt-6-astra-low",
+        "medium": "gpt-6-astra-medium",
+        "high": "gpt-6-astra-high",
+        "xhigh": "gpt-6-astra-xhigh",
+        "max": "gpt-6-astra-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted GPT Astra model for the hardest, most ambiguous or highest-risk tasks",
+      "not_for": "routine changes where a free swe tier or a lower astra tier is sufficient",
+      "examples": [
+        "redesign a subsystem",
+        "investigate a systemic race",
+        "review a risky migration"
+      ],
+      "context": "1M tokens",
+      "cost": "paid ($10 / 1M input \u00b7 $50 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6-astra-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gpt-6-astra-low-priority",
+        "medium": "gpt-6-astra-medium-priority",
+        "high": "gpt-6-astra-high-priority",
+        "xhigh": "gpt-6-astra-xhigh-priority",
+        "max": "gpt-6-astra-max-priority"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-6 Astra at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($20 / 1M input \u00b7 $100 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6-sol": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-6-sol-none",
+        "low": "gpt-6-sol-low",
+        "medium": "gpt-6-sol-medium",
+        "high": "gpt-6-sol-high",
+        "xhigh": "gpt-6-sol-xhigh",
+        "max": "gpt-6-sol-max"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted general-purpose GPT model for ordinary implementation and review work",
+      "not_for": "the hardest ambiguous tasks (use astra or swe-2.1 max) or trivial mechanical steps",
+      "examples": [
+        "ordinary multi-file implementation",
+        "code review with test execution"
+      ],
+      "context": "1M tokens",
+      "cost": "paid ($2 / 1M input \u00b7 $10 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6-sol-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-6-sol-none-priority",
+        "low": "gpt-6-sol-low-priority",
+        "medium": "gpt-6-sol-medium-priority",
+        "high": "gpt-6-sol-high-priority",
+        "xhigh": "gpt-6-sol-xhigh-priority",
+        "max": "gpt-6-sol-max-priority"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-6 Sol at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($4 / 1M input \u00b7 $20 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6-luna": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-6-luna-none",
+        "low": "gpt-6-luna-low",
+        "medium": "gpt-6-luna-medium",
+        "high": "gpt-6-luna-high",
+        "xhigh": "gpt-6-luna-xhigh",
+        "max": "gpt-6-luna-max"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted lowest-cost GPT thinking model for routine implementation and review at minimal price",
+      "not_for": "the hardest ambiguous tasks",
+      "context": "1M tokens",
+      "cost": "paid ($0.1 / 1M input \u00b7 $0.5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6-luna-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-6-luna-none-priority",
+        "low": "gpt-6-luna-low-priority",
+        "medium": "gpt-6-luna-medium-priority",
+        "high": "gpt-6-luna-high-priority",
+        "xhigh": "gpt-6-luna-xhigh-priority",
+        "max": "gpt-6-luna-max-priority"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-6 Luna at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($0.2 / 1M input \u00b7 $1 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6.2-sol": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gpt-6-2-sol-low",
+        "medium": "gpt-6-2-sol-medium",
+        "high": "gpt-6-2-sol-high",
+        "xhigh": "gpt-6-2-sol-xhigh",
+        "max": "gpt-6-2-sol-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted GPT-6.2 Sol model for demanding multi-file software engineering work",
+      "not_for": "trivial mechanical tasks or work a free swe tier covers",
+      "context": "1.05M tokens",
+      "cost": "paid ($2 / 1M input \u00b7 $10 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6.2-sol-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gpt-6-2-sol-low-priority",
+        "medium": "gpt-6-2-sol-medium-priority",
+        "high": "gpt-6-2-sol-high-priority",
+        "xhigh": "gpt-6-2-sol-xhigh-priority",
+        "max": "gpt-6-2-sol-max-priority"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-6.2 Sol at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "1.05M tokens",
+      "cost": "paid ($4 / 1M input \u00b7 $20 / 1M output)",
       "quota_group": "devin"
     },
     "devin-gpt-6.1-sol": {
       "tool": "devin",
-      "model_by_effort": {"low": "gpt-6-1-sol-low", "medium": "gpt-6-1-sol-medium", "high": "gpt-6-1-sol-high", "xhigh": "gpt-6-1-sol-xhigh", "max": "gpt-6-1-sol-max"},
+      "model_by_effort": {
+        "low": "gpt-6-1-sol-low",
+        "medium": "gpt-6-1-sol-medium",
+        "high": "gpt-6-1-sol-high",
+        "xhigh": "gpt-6-1-sol-xhigh",
+        "max": "gpt-6-1-sol-max"
+      },
       "default_effort": "high",
-      "roles": ["developer", "tester"],
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "Devin-hosted GPT-6.1 Sol model for demanding multi-file software engineering work",
       "not_for": "trivial mechanical tasks or tasks requiring extreme edge-case reasoning",
-      "examples": ["subsystem implementation", "integration testing", "code review"],
+      "examples": [
+        "subsystem implementation",
+        "integration testing",
+        "code review"
+      ],
       "context": "1M tokens",
+      "cost": "paid ($2 / 1M input \u00b7 $10 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6.1-sol-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gpt-6-1-sol-low-priority",
+        "medium": "gpt-6-1-sol-medium-priority",
+        "high": "gpt-6-1-sol-high-priority",
+        "xhigh": "gpt-6-1-sol-xhigh-priority",
+        "max": "gpt-6-1-sol-max-priority"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-6.1 Sol at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($4 / 1M input \u00b7 $20 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6.1-terra": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gpt-6-1-terra-low",
+        "medium": "gpt-6-1-terra-medium",
+        "high": "gpt-6-1-terra-high",
+        "xhigh": "gpt-6-1-terra-xhigh",
+        "max": "gpt-6-1-terra-max"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted mid-cost GPT-6.1 Terra model for ordinary implementation and review",
+      "not_for": "the hardest ambiguous tasks",
+      "context": "1M tokens",
+      "cost": "paid ($1 / 1M input \u00b7 $5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-6.1-terra-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gpt-6-1-terra-low-priority",
+        "medium": "gpt-6-1-terra-medium-priority",
+        "high": "gpt-6-1-terra-high-priority",
+        "xhigh": "gpt-6-1-terra-xhigh-priority",
+        "max": "gpt-6-1-terra-max-priority"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-6.1 Terra at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($2 / 1M input \u00b7 $10 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.6-sol": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-5-6-sol-none",
+        "low": "gpt-5-6-sol-low",
+        "medium": "gpt-5-6-sol-medium",
+        "high": "gpt-5-6-sol-high",
+        "xhigh": "gpt-5-6-sol-xhigh",
+        "max": "gpt-5-6-sol-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted GPT-5.6 Sol model for demanding implementation work",
+      "not_for": "work a free swe tier or a cheaper GPT covers",
+      "context": "1M tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $30 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.6-sol-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-5-6-sol-none-priority",
+        "low": "gpt-5-6-sol-low-priority",
+        "medium": "gpt-5-6-sol-medium-priority",
+        "high": "gpt-5-6-sol-high-priority",
+        "xhigh": "gpt-5-6-sol-xhigh-priority",
+        "max": "gpt-5-6-sol-max-priority"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-5.6 Sol at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($10 / 1M input \u00b7 $60 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.6-terra": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-5-6-terra-none",
+        "low": "gpt-5-6-terra-low",
+        "medium": "gpt-5-6-terra-medium",
+        "high": "gpt-5-6-terra-high",
+        "xhigh": "gpt-5-6-terra-xhigh",
+        "max": "gpt-5-6-terra-max"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted mid-cost GPT-5.6 Terra model for ordinary implementation and review",
+      "not_for": "the hardest ambiguous tasks",
+      "context": "1M tokens",
+      "cost": "paid ($2 / 1M input \u00b7 $12 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.6-terra-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-5-6-terra-none-priority",
+        "low": "gpt-5-6-terra-low-priority",
+        "medium": "gpt-5-6-terra-medium-priority",
+        "high": "gpt-5-6-terra-high-priority",
+        "xhigh": "gpt-5-6-terra-xhigh-priority",
+        "max": "gpt-5-6-terra-max-priority"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-5.6 Terra at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($4 / 1M input \u00b7 $24 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.6-luna": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-5-6-luna-none",
+        "low": "gpt-5-6-luna-low",
+        "medium": "gpt-5-6-luna-medium",
+        "high": "gpt-5-6-luna-high",
+        "xhigh": "gpt-5-6-luna-xhigh",
+        "max": "gpt-5-6-luna-max"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted low-cost GPT-5.6 Luna model for routine implementation and review",
+      "not_for": "the hardest ambiguous tasks",
+      "context": "1M tokens",
+      "cost": "paid ($0.2 / 1M input \u00b7 $1.2 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.6-luna-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-5-6-luna-none-priority",
+        "low": "gpt-5-6-luna-low-priority",
+        "medium": "gpt-5-6-luna-medium-priority",
+        "high": "gpt-5-6-luna-high-priority",
+        "xhigh": "gpt-5-6-luna-xhigh-priority",
+        "max": "gpt-5-6-luna-max-priority"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-5.6 Luna at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "1M tokens",
+      "cost": "paid ($0.4 / 1M input \u00b7 $2.4 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.5": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-5-5-none",
+        "low": "gpt-5-5-low",
+        "medium": "gpt-5-5-medium",
+        "high": "gpt-5-5-high",
+        "xhigh": "gpt-5-5-xhigh"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted compact GPT-5.5 thinking model on a 272K context",
+      "not_for": "tasks needing a max tier or a larger context",
+      "context": "272K tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $30 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.5-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-5-5-none-priority",
+        "low": "gpt-5-5-low-priority",
+        "medium": "gpt-5-5-medium-priority",
+        "high": "gpt-5-5-high-priority",
+        "xhigh": "gpt-5-5-xhigh-priority"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-5.5 at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "272K tokens",
+      "cost": "paid ($12.5 / 1M input \u00b7 $75 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.4": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-5-4-none",
+        "low": "gpt-5-4-low",
+        "medium": "gpt-5-4-medium",
+        "high": "gpt-5-4-high",
+        "xhigh": "gpt-5-4-xhigh"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted compact GPT-5.4 thinking model on a 272K context",
+      "not_for": "tasks needing a max tier or a larger context",
+      "context": "272K tokens",
+      "cost": "paid ($2.5 / 1M input \u00b7 $15 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.4-priority": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "gpt-5-4-none-priority",
+        "low": "gpt-5-4-low-priority",
+        "medium": "gpt-5-4-medium-priority",
+        "high": "gpt-5-4-high-priority",
+        "xhigh": "gpt-5-4-xhigh-priority"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Paid priority-serving variants of GPT-5.4 at lower latency",
+      "not_for": "anything a standard adequate option covers",
+      "context": "272K tokens",
+      "cost": "paid ($5 / 1M input \u00b7 $30 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gpt-5.4-mini": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gpt-5-4-mini-low",
+        "medium": "gpt-5-4-mini-medium",
+        "high": "gpt-5-4-mini-high",
+        "xhigh": "gpt-5-4-mini-xhigh"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted small cheap GPT-5.4 Mini for routine implementation and validation",
+      "not_for": "deep reasoning or the hardest debugging",
+      "context": "400K tokens",
+      "cost": "paid ($0.75 / 1M input \u00b7 $4.5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gemini-4-carbon": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gemini-4-carbon-low",
+        "medium": "gemini-4-carbon-medium",
+        "high": "gemini-4-carbon-high"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Gemini 4 Carbon model with a 1M context for high-reasoning work",
+      "not_for": "requirements above high effort or work a free swe tier covers",
+      "context": "1.05M tokens",
+      "cost": "paid ($4 / 1M input \u00b7 $20 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gemini-4-argon": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gemini-4-argon-low",
+        "medium": "gemini-4-argon-medium",
+        "high": "gemini-4-argon-high"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Gemini 4 Argon model with a 1M context for very complex, high-reasoning tasks whose assessed requirement stays at or below high effort",
+      "not_for": "requirements above high effort (its strongest variant reaches only high) or small mechanical tasks",
+      "examples": [
+        "analyze a large subsystem in one context",
+        "review a wide cross-cutting change"
+      ],
+      "context": "1.05M tokens",
+      "cost": "paid ($4 / 1M input \u00b7 $20 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gemini-4-neon": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gemini-4-neon-low",
+        "medium": "gemini-4-neon-medium",
+        "high": "gemini-4-neon-high",
+        "xhigh": "gemini-4-neon-xhigh"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Gemini 4 Neon model with a 1M context for complex reasoning work",
+      "not_for": "work a free swe tier covers",
+      "context": "1.05M tokens",
+      "cost": "paid ($3 / 1M input \u00b7 $15 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gemini-4-hydrogen": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "gemini-4-hydrogen-low",
+        "medium": "gemini-4-hydrogen-medium",
+        "high": "gemini-4-hydrogen-high",
+        "xhigh": "gemini-4-hydrogen-xhigh"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted mid-cost Gemini 4 Hydrogen model with a 1M context",
+      "not_for": "the hardest reasoning tasks",
+      "context": "1.05M tokens",
+      "cost": "paid ($1.5 / 1M input \u00b7 $7.5 / 1M output)",
       "quota_group": "devin"
     },
     "devin-gemini-3.8-flash": {
       "tool": "devin",
-      "model_by_effort": {"low": "gemini-3-8-flash-low", "medium": "gemini-3-8-flash-medium", "high": "gemini-3-8-flash-high"},
+      "model_by_effort": {
+        "low": "gemini-3-8-flash-low",
+        "medium": "gemini-3-8-flash-medium",
+        "high": "gemini-3-8-flash-high"
+      },
       "default_effort": "medium",
-      "roles": ["developer", "tester"],
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "Devin-hosted fast Gemini 3.8 Flash model with 1M context for rapid implementation and validation passes",
       "not_for": "deep architectural redesigns or max-complexity concurrency debugging",
-      "examples": ["fast test execution and fix", "doc formatting and validation"],
-      "context": "1M tokens",
+      "examples": [
+        "fast test execution and fix",
+        "doc formatting and validation"
+      ],
+      "context": "1.05M tokens",
+      "cost": "paid ($0.75 / 1M input \u00b7 $3.75 / 1M output)",
       "quota_group": "devin"
     },
-    "devin-deepseek-v4-pro": {
+    "devin-gemini-3.7-flash": {
       "tool": "devin",
-      "model_by_effort": {"high": "deepseek-v4-pro-high", "max": "deepseek-v4-pro-max"},
+      "model_by_effort": {
+        "low": "gemini-3-7-flash-low",
+        "medium": "gemini-3-7-flash-medium",
+        "high": "gemini-3-7-flash-high"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Gemini 3.7 Flash model for rapid implementation and validation",
+      "not_for": "deep reasoning or the hardest debugging",
+      "context": "1.05M tokens",
+      "cost": "paid ($0.75 / 1M input \u00b7 $3.75 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gemini-3.6-flash": {
+      "tool": "devin",
+      "model_by_effort": {
+        "minimal": "gemini-3-6-flash-minimal",
+        "low": "gemini-3-6-flash-low",
+        "medium": "gemini-3-6-flash-medium",
+        "high": "gemini-3-6-flash-high"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Gemini 3.6 Flash model for rapid implementation and validation",
+      "not_for": "deep reasoning or the hardest debugging",
+      "context": "1.05M tokens",
+      "cost": "paid ($1.5 / 1M input \u00b7 $7.5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-gemini-3.5-flash": {
+      "tool": "devin",
+      "model_by_effort": {
+        "minimal": "gemini-3-5-flash-minimal",
+        "low": "gemini-3-5-flash-low",
+        "medium": "gemini-3-5-flash-medium",
+        "high": "gemini-3-5-flash-high"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Gemini 3.5 Flash model for rapid implementation and validation",
+      "not_for": "deep reasoning or the hardest debugging",
+      "context": "1.05M tokens",
+      "cost": "paid ($1.5 / 1M input \u00b7 $9 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-kimi-k3.1-pro": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "kimi-k3-1-pro-low",
+        "medium": "kimi-k3-1-pro-medium",
+        "high": "kimi-k3-1-pro-high",
+        "max": "kimi-k3-1-pro-max"
+      },
       "default_effort": "high",
-      "roles": ["developer", "tester"],
-      "what": "Devin-hosted DeepSeek V4 Pro model for complex logic, math, and code synthesis with 1M context",
-      "not_for": "simple documentation edits",
-      "examples": ["complex algorithm debugging", "in-depth code verification"],
-      "context": "1M tokens",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Kimi K3.1 Pro model for long-context reasoning, synthesis and review",
+      "not_for": "routine mechanical changes",
+      "context": "1.05M tokens",
+      "cost": "paid ($2 / 1M input \u00b7 $10 / 1M output)",
       "quota_group": "devin"
     },
     "devin-kimi-k3": {
       "tool": "devin",
-      "model_by_effort": {"low": "kimi-k3-low", "medium": "kimi-k3-medium", "high": "kimi-k3-high", "max": "kimi-k3-max"},
+      "model_by_effort": {
+        "low": "kimi-k3-low",
+        "high": "kimi-k3-high",
+        "max": "kimi-k3-max"
+      },
       "default_effort": "high",
-      "roles": ["developer", "tester"],
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "Devin-hosted Kimi K3 model for long-context reasoning, synthesis and review",
       "not_for": "routine mechanical changes",
-      "examples": ["large repo analysis", "system-level consistency review"],
-      "context": "1M tokens",
+      "examples": [
+        "large repo analysis",
+        "system-level consistency review"
+      ],
+      "context": "1.05M tokens",
+      "cost": "paid ($3 / 1M input \u00b7 $15 / 1M output)",
       "quota_group": "devin"
     },
-    "devin-adaptive": {
-      "tool": "devin", "model": "adaptive",
-      "roles": ["developer", "tester"],
-      "what": "Devin's own model routing: the CLI picks the backend; use only when a task explicitly allows provider choice",
-      "not_for": "tasks whose contract names a concrete model, or evidence that must bind a recorded model identity",
+    "devin-kimi-k2.7": {
+      "tool": "devin",
+      "model": "kimi-k2-7",
+      "tier": "high",
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Kimi K2.7 single-configuration model for long-context reasoning",
+      "not_for": "work needing a selectable effort tier",
+      "context": "262K tokens",
+      "cost": "paid ($0.95 / 1M input \u00b7 $4 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-kimi-k2.6": {
+      "tool": "devin",
+      "model": "kimi-k2-6",
+      "tier": "high",
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Kimi K2.6 single-configuration model for long-context reasoning",
+      "not_for": "work needing a selectable effort tier",
+      "context": "262K tokens",
+      "cost": "paid ($0.95 / 1M input \u00b7 $4 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-glm-5.3": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "glm-5-3-low",
+        "high": "glm-5-3-high",
+        "max": "glm-5-3-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted GLM-5.3 model for complex logic and code synthesis with 1M context",
+      "not_for": "simple documentation edits",
+      "context": "1.05M tokens",
+      "cost": "paid ($1.4 / 1M input \u00b7 $4.4 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-glm-5.3-flash": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "glm-5-3-flash-low",
+        "high": "glm-5-3-flash-high",
+        "max": "glm-5-3-flash-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted low-cost GLM-5.3 Flash model for fast implementation and validation",
+      "not_for": "deep reasoning or the hardest debugging",
+      "context": "1M tokens",
+      "cost": "paid ($0.15 / 1M input \u00b7 $0.5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-glm-5.2": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "glm-5-2-none",
+        "high": "glm-5-2",
+        "max": "glm-5-2-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted GLM-5.2 model on a 200K context",
+      "not_for": "work needing intermediate tiers or a larger context",
+      "context": "200K tokens",
+      "cost": "paid ($1.4 / 1M input \u00b7 $4.4 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-glm-5.2-1m": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "glm-5-2-none-1m",
+        "high": "glm-5-2-1m",
+        "max": "glm-5-2-max-1m"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted GLM-5.2 model on a 1M context",
+      "not_for": "work needing intermediate tiers",
+      "context": "1M tokens",
+      "cost": "paid ($1.4 / 1M input \u00b7 $4.4 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-grok-4.7": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "grok-4-7-low",
+        "medium": "grok-4-7-medium",
+        "high": "grok-4-7-high",
+        "xhigh": "grok-4-7-xhigh"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Grok 4.7 model for implementation and review on a 500K context",
+      "not_for": "work needing a max tier or a larger context",
+      "context": "500K tokens",
+      "cost": "paid ($2 / 1M input \u00b7 $6 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-grok-4.6": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "grok-4-6-low",
+        "medium": "grok-4-6-medium",
+        "high": "grok-4-6-high",
+        "xhigh": "grok-4-6-xhigh"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Grok 4.6 model (live-marked beta) on a 500K context",
+      "not_for": "work needing a max tier, a larger context, or a non-beta backend",
+      "context": "500K tokens",
+      "cost": "paid ($2 / 1M input \u00b7 $6 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-muse-wonder": {
+      "tool": "devin",
+      "model_by_effort": {
+        "minimal": "muse-wonder-1-0-minimal",
+        "low": "muse-wonder-1-0-low",
+        "medium": "muse-wonder-1-0-medium",
+        "high": "muse-wonder-1-0-high",
+        "xhigh": "muse-wonder-1-0-xhigh",
+        "max": "muse-wonder-1-0-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Muse Wonder model spanning minimal to max effort on a 1M context",
+      "not_for": "work a free swe tier covers",
+      "context": "1.05M tokens",
+      "cost": "paid ($4 / 1M input \u00b7 $20 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-ergo-1.0": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "ergo-1-0-low",
+        "medium": "ergo-1-0-medium",
+        "high": "ergo-1-0-high",
+        "xhigh": "ergo-1-0-xhigh",
+        "max": "ergo-1-0-max"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted low-cost Ergo 1.0 model (live-marked new) spanning low to max effort",
+      "not_for": "tasks that must avoid a newly introduced model",
+      "context": "1M tokens",
+      "cost": "paid ($1 / 1M input \u00b7 $3 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-nemotron-3.5-super": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "nemotron-3-5-super-none",
+        "medium": "nemotron-3-5-super-medium",
+        "high": "nemotron-3-5-super-high"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted low-cost Nemotron 3.5 Super model",
+      "not_for": "work needing low/xhigh/max tiers",
+      "context": "1.05M tokens",
+      "cost": "paid ($0.2 / 1M input \u00b7 $0.5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-nemotron-3.5-lightning": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "nemotron-3-5-lightning-none",
+        "high": "nemotron-3-5-lightning-high"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted lowest-cost Nemotron 3.5 Lightning model for fast passes",
+      "not_for": "work needing intermediate or max tiers",
+      "context": "1.05M tokens",
+      "cost": "paid ($0.05 / 1M input \u00b7 $0.2 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-nemotron-3-ultra": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "nemotron-3-ultra-none",
+        "medium": "nemotron-3-ultra-medium",
+        "high": "nemotron-3-ultra-high"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted low-cost Nemotron 3 Ultra model on a 1M context",
+      "not_for": "work needing low/xhigh/max tiers",
+      "context": "1M tokens",
+      "cost": "paid ($0.6 / 1M input \u00b7 $2.4 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-deepseek-v4-pro": {
+      "tool": "devin",
+      "model_by_effort": {
+        "high": "deepseek-v4-pro-high",
+        "max": "deepseek-v4-pro-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted DeepSeek V4 Pro model for complex logic, math, and code synthesis with 1M context",
+      "not_for": "simple documentation edits",
+      "examples": [
+        "complex algorithm debugging",
+        "in-depth code verification"
+      ],
+      "context": "1.05M tokens",
+      "cost": "paid ($1.32 / 1M input \u00b7 $3.96 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-deepseek-v4-flash": {
+      "tool": "devin",
+      "model_by_effort": {
+        "high": "deepseek-v4-flash-high",
+        "max": "deepseek-v4-flash-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted low-cost DeepSeek V4 Flash model for fast high-effort passes",
+      "not_for": "work needing lower tiers",
+      "context": "1.05M tokens",
+      "cost": "paid ($0.14 / 1M input \u00b7 $0.28 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-deepseek-v4.1-flash": {
+      "tool": "devin",
+      "model_by_effort": {
+        "none": "deepseek-v4-1-flash-1017-none",
+        "low": "deepseek-v4-1-flash-1017-low",
+        "high": "deepseek-v4-1-flash-1017-high",
+        "max": "deepseek-v4-1-flash-1017-max"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted low-cost DeepSeek V4.1 Flash model for fast passes",
+      "not_for": "work needing medium/xhigh tiers",
+      "context": "1.05M tokens",
+      "cost": "paid ($0.3 / 1M input \u00b7 $1.2 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-swe-1.7": {
+      "tool": "devin",
+      "model_by_effort": {
+        "medium": "swe-1-7-medium",
+        "max": "swe-1-7"
+      },
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Legacy Devin SWE-1.7 model (live labels: Max for the bare id, Medium for the medium id)",
+      "not_for": "work the current swe-2.x free tiers cover better",
+      "context": "262K tokens",
+      "cost": "paid ($0.5 / 1M input \u00b7 $2.5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-swe-1.6": {
+      "tool": "devin",
+      "model": "swe-1-6",
+      "tier": "medium",
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Legacy Devin SWE-1.6 single-configuration model on a 200K context",
+      "not_for": "work needing a selectable effort tier",
+      "context": "200K tokens",
+      "cost": "paid ($0.5 / 1M input \u00b7 $2.5 / 1M output)",
+      "quota_group": "devin"
+    },
+    "devin-fusion": {
+      "tool": "devin",
+      "model_by_effort": {
+        "low": "fusion-claude-sonnet-5-5-low-sidekick-swe-2-medium",
+        "medium": "fusion-claude-sonnet-5-5-medium-sidekick-swe-2-medium",
+        "high": "fusion-claude-opus-5-5-high-sidekick-swe-2-medium",
+        "xhigh": "fusion-claude-opus-5-5-xhigh-sidekick-swe-2-medium",
+        "max": "fusion-claude-opus-5-5-max-sidekick-swe-2-medium"
+      },
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Devin-hosted Fusion pairings - a paid primary model plus a free swe sidekick - for dual-model work where a parallel second model helps",
+      "not_for": "ordinary single-model tasks; the pairing bills the primary model's rate",
+      "context": "1M tokens",
+      "cost": "paid (bills the primary model's rate; the swe-2 sidekick is free)",
       "quota_group": "devin"
     },
     "devin": {
-      "tool": "devin", "model": "swe-2-high", "tier": "high",
-      "roles": ["developer", "tester", "orchestrator"],
+      "tool": "devin",
+      "model": "swe-2-high",
+      "tier": "high",
+      "roles": [
+        "developer",
+        "tester",
+        "orchestrator"
+      ],
       "what": "The Devin CLI's own default model (swe-2-high): what a devin session consumes when a task names no model",
       "not_for": "routing candidacy - the tool-named entry only describes the CLI's default model for quota/default resolution; tasks must bind a recorded concrete option's model or a non-default effort tier",
+      "cost": "free",
       "quota_group": "devin"
     },
     "codex-gpt-6.1-sol": {
-      "tool": "codex", "model": "gpt-6.1-sol",
-      "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "default_effort": "high",
-      "roles": ["developer", "tester"],
+      "tool": "codex",
+      "model": "gpt-6.1-sol",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "Current general-purpose Codex model for complex software work; conserved capacity, spend on tasks that justify it",
       "not_for": "tiny mechanical tasks or work the Devin floor handles adequately",
-      "examples": ["implement a feature across several files", "debug an integration", "perform an independent code review"],
-      "max_complexity": 1, "escalate_to": "codex-gpt-6-astra",
+      "examples": [
+        "implement a feature across several files",
+        "debug an integration",
+        "perform an independent code review"
+      ],
+      "max_complexity": 1,
+      "escalate_to": "codex-gpt-6-astra",
       "until": "2026-10-17",
       "quota_group": "codex"
     },
     "codex-gpt-6-astra": {
-      "tool": "codex", "model": "gpt-6-astra",
-      "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "default_effort": "high",
-      "roles": ["developer", "tester"],
+      "tool": "codex",
+      "model": "gpt-6-astra",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "Highest-intelligence Codex model for the hardest, longest, most ambiguous or highest-risk tasks",
       "not_for": "routine changes where a smaller model is sufficient",
-      "examples": ["redesign a subsystem", "investigate a systemic race", "review a risky migration"],
+      "examples": [
+        "redesign a subsystem",
+        "investigate a systemic race",
+        "review a risky migration"
+      ],
       "until": "2026-10-17",
       "quota_group": "codex"
     },
     "codex": {
-      "tool": "codex", "model": "gpt-6.1-sol", "tier": "high",
-      "roles": ["developer", "tester"],
+      "tool": "codex",
+      "model": "gpt-6.1-sol",
+      "tier": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "The Codex CLI's own default model (gpt-6.1-sol): what a codex session consumes when a task names no model",
       "not_for": "tasks that must bind a recorded concrete model",
       "until": "2026-10-17",
       "quota_group": "codex"
     },
     "agy": {
-      "tool": "agy", "model": "gemini-3.8-flash-medium",
-      "model_by_effort": {"low": "gemini-3.8-flash-low", "medium": "gemini-3.8-flash-medium", "high": "gemini-3.8-flash-high"},
+      "tool": "agy",
+      "model": "gemini-3.8-flash-medium",
+      "model_by_effort": {
+        "low": "gemini-3.8-flash-low",
+        "medium": "gemini-3.8-flash-medium",
+        "high": "gemini-3.8-flash-high"
+      },
       "default_effort": "medium",
-      "roles": ["developer", "tester", "orchestrator"],
-      "what": "The Antigravity CLI's own default model (Gemini family): what an agy session consumes when a task names no model and what a background Orchestrator session runs",
+      "roles": [
+        "developer",
+        "tester",
+        "orchestrator"
+      ],
+      "what": "The Antigravity CLI's own default model (Gemini family): what an agy session consumes when a task names no model; the human's 2026-12-08 rule makes Devin-only strict - no agy/Antigravity at all - so it is ineligible until the human restores it",
       "not_for": "tasks that must bind a recorded concrete model",
+      "until": "2026-12-08",
       "quota_group": "agy-gemini"
     },
     "agy-gemini-3.8-flash": {
       "tool": "agy",
-      "model_by_effort": {"low": "gemini-3.8-flash-low", "medium": "gemini-3.8-flash-medium", "high": "gemini-3.8-flash-high"},
+      "model_by_effort": {
+        "low": "gemini-3.8-flash-low",
+        "medium": "gemini-3.8-flash-medium",
+        "high": "gemini-3.8-flash-high"
+      },
       "default_effort": "medium",
-      "roles": ["developer", "tester"],
-      "what": "Antigravity-hosted Gemini flash model for ordinary implementation and review; billed in its own quota group, independent of agy Claude/GPT",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Antigravity-hosted Gemini flash model for ordinary implementation and review; billed in its own quota group, independent of agy Claude/GPT; the human's 2026-12-08 rule makes Devin-only strict - no agy/Antigravity at all - so it is ineligible until the human restores it",
       "not_for": "the hardest reasoning tasks or work requiring long uninterrupted quota",
-      "examples": ["a contained feature task", "an independent tester pass"],
+      "examples": [
+        "a contained feature task",
+        "an independent tester pass"
+      ],
+      "until": "2026-12-08",
       "quota_group": "agy-gemini"
     },
     "agy-gemini-3.1-pro": {
       "tool": "agy",
-      "model_by_effort": {"low": "gemini-3.1-pro-low", "high": "gemini-3.1-pro-high"},
+      "model_by_effort": {
+        "low": "gemini-3.1-pro-low",
+        "high": "gemini-3.1-pro-high"
+      },
       "default_effort": "high",
-      "roles": ["developer", "tester"],
-      "what": "Antigravity-hosted Gemini pro model for harder tasks when its quota group is free",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Antigravity-hosted Gemini pro model for harder tasks when its quota group is free; the human's 2026-12-08 rule makes Devin-only strict - no agy/Antigravity at all - so it is ineligible until the human restores it",
       "not_for": "mechanical work or when the group hold is active",
+      "until": "2026-12-08",
       "quota_group": "agy-gemini"
     },
     "agy-claude-opus-4.6-thinking": {
-      "tool": "agy", "model": "claude-opus-4-6-thinking",
-      "roles": ["developer", "tester"],
-      "what": "Antigravity-hosted Claude Opus thinking model for hard implementation and review tasks",
-      "not_for": "work while the observed agy Claude/GPT quota hold is active (until about 2026-10-21)",
+      "tool": "agy",
+      "model": "claude-opus-4-6-thinking",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Antigravity-hosted Claude Opus thinking model for hard implementation and review tasks; the human's 2026-12-08 rule makes Devin-only strict - no agy/Antigravity at all - so it is ineligible until the human restores it",
+      "not_for": "work while the observed agy Claude/GPT quota hold is active",
+      "until": "2026-12-08",
       "quota_group": "agy-claude-gpt"
     },
     "agy-claude-sonnet-4.6": {
-      "tool": "agy", "model": "claude-sonnet-4-6",
-      "roles": ["developer", "tester"],
-      "what": "Antigravity-hosted Claude Sonnet model for ordinary implementation and review",
+      "tool": "agy",
+      "model": "claude-sonnet-4-6",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Antigravity-hosted Claude Sonnet model for ordinary implementation and review; the human's 2026-12-08 rule makes Devin-only strict - no agy/Antigravity at all - so it is ineligible until the human restores it",
       "not_for": "work while the observed agy Claude/GPT quota hold is active",
+      "until": "2026-12-08",
       "quota_group": "agy-claude-gpt"
     },
     "agy-gpt-oss-120b": {
-      "tool": "agy", "model": "gpt-oss-120b-medium",
-      "roles": ["developer", "tester"],
-      "what": "Antigravity-hosted open GPT model for contained implementation and review tasks",
+      "tool": "agy",
+      "model": "gpt-oss-120b-medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
+      "what": "Antigravity-hosted open GPT model for contained implementation and review tasks; the human's 2026-12-08 rule makes Devin-only strict - no agy/Antigravity at all - so it is ineligible until the human restores it",
       "not_for": "work while the observed agy Claude/GPT quota hold is active",
+      "until": "2026-12-08",
       "quota_group": "agy-claude-gpt"
     },
     "claude-sonnet-5.5": {
-      "tool": "claude", "model": "sonnet",
-      "efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "medium",
-      "roles": ["developer", "tester"],
+      "tool": "claude",
+      "model": "sonnet",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_effort": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "Claude Code subscription model for routine implementation, UI work and review; the human reports no usable resources on 2026-10-18, so it is ineligible",
       "not_for": "anything while the no-resources report holds",
       "until": "2026-10-17",
       "quota_group": "claude"
     },
     "claude-opus-5.5": {
-      "tool": "claude", "model": "opus",
-      "efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "high",
-      "roles": ["developer", "tester"],
+      "tool": "claude",
+      "model": "opus",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_effort": "high",
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "Claude Code subscription model for demanding implementation and review; the human reports no usable resources on 2026-10-18, so it is ineligible",
       "not_for": "anything while the no-resources report holds",
       "until": "2026-10-17",
       "quota_group": "claude"
     },
     "claude": {
-      "tool": "claude", "model": "sonnet", "tier": "medium",
-      "roles": ["developer", "tester"],
+      "tool": "claude",
+      "model": "sonnet",
+      "tier": "medium",
+      "roles": [
+        "developer",
+        "tester"
+      ],
       "what": "The Claude Code CLI's own default model (sonnet): what a claude session consumes when a task names no model",
       "not_for": "tasks that must bind a recorded concrete model",
       "until": "2026-10-17",
