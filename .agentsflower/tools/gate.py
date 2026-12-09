@@ -679,11 +679,42 @@ def base_heads(t):
     return {r: git("rev-parse", "HEAD", cwd=repo_dir(r)) for r in t["repos"]}
 
 
+def setup_links(t):
+    """The `Setup - link:` paths a detached trial tree materializes as junctions to the main folder."""
+    return [s["path"] for s in t.get("setup") or [] if s.get("kind") == "link"]
+
+
+def make_link(src, dst):  # run_task.make_link mirrored: the launcher creates the same junctions
+    if os.name == "nt":
+        r = subprocess.run(f'{os.environ.get("COMSPEC", "cmd.exe")} /d /s /c mklink /J '
+                           + subprocess.list2cmdline([str(dst), str(src)]), capture_output=True, text=True)
+        if r.returncode:
+            raise TaskError(f"mklink /J failed for {dst}: {(r.stdout + r.stderr).strip()}")
+    else:
+        os.symlink(str(src), str(dst))
+
+
+def remove_link(p):
+    """Unlink one junction/symlink without following it (run_task.remove_setup_links mirrored):
+    `git worktree remove` would follow it and empty the target, the main folder's copy."""
+    try:
+        st = p.lstat()
+    except OSError:
+        return
+    if not (p.is_symlink() or getattr(st, "st_file_attributes", 0) & 0x400):  # FILE_ATTRIBUTE_REPARSE_POINT
+        return
+    if p.is_symlink():
+        p.unlink()
+    else:
+        p.rmdir()
+
+
 @contextlib.contextmanager
-def detached_trees(refs):
+def detached_trees(refs, links=()):
     """refs {repo: commit-ish} checked out as detached worktrees under one temp container (the single
-    repository "" uses the container itself); removed on exit."""
-    made = []
+    repository "" uses the container itself); `Setup - link:` junctions are materialized inside the
+    trees after checkout, unlinked before the worktrees are removed on exit."""
+    made, linked = [], []
     with tempfile.TemporaryDirectory() as tmp:
         try:
             for r, ref in refs.items():
@@ -694,8 +725,17 @@ def detached_trees(refs):
                     raise TaskError(f"cannot check out a tree{' in ' + r if r else ''}: "
                                     f"{(m.stderr or m.stdout).strip()}")
                 made.append((r, dest))
+            for rel in links:
+                src, dst = ROOT / rel, Path(tmp) / rel
+                if dst.exists() or dst.is_symlink():
+                    continue
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                make_link(src, dst)
+                linked.append(dst)
             yield Path(tmp)
         finally:
+            for p in linked:
+                remove_link(p)
             for r, dest in made:
                 subprocess.run(["git", "-C", str(repo_dir(r)), "worktree", "remove", "--force", dest],
                                capture_output=True)
@@ -726,7 +766,7 @@ def integrated_problems(t, shas, log):
         refs[r] = cid
     checks = []
     if refs and not problems:
-        with detached_trees(refs) as d:
+        with detached_trees(refs, setup_links(t)) as d:
             checks = run_checks(t, d, log)
     return problems, checks, refs
 
@@ -737,7 +777,7 @@ def base_failing(t, cmds, log):
     refs = {r: h for r in t["repos"] if (h := git("rev-parse", "HEAD", cwd=repo_dir(r)))}
     if not refs or not cmds:
         return set()
-    with detached_trees(refs) as d:
+    with detached_trees(refs, setup_links(t)) as d:
         ran = run_checks(t, d, log, cmds=[c["cmd"] for c in cmds])
     return {c["cmd"] for c in ran if c["exit"]}
 

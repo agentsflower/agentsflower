@@ -47,7 +47,7 @@ def new_repo(path, file="README.md"):
     sh(path, "git", "commit", "-qm", "init")
 
 
-def task_text(checks=('- `python -c "print(1)"` - probe',), worktree=""):
+def task_text(checks=('- `python -c "print(1)"` - probe',), worktree="", setup="nothing"):
     return f"""# T-001: Probe
 
 Role: developer
@@ -73,7 +73,7 @@ Probe.
 
 ## Setup
 
-nothing
+{setup}
 
 ## Port
 
@@ -299,6 +299,59 @@ class EffortPassthroughTests(Base):
                 .replace("Tool: codex", f"Tool: codex\n{model_line}"), encoding="utf-8")
             t = self.parsed(root, tid)
             self.assertEqual((t["model"], t["effort"]), want, tid)
+
+
+class IntegratedSetupLinkTests(Base):
+    """T-446 L-01..L-03: the integrated check materializes each `## Setup - link:` entry as a
+    junction inside the trial-merge tree after checkout and before the Checks run, and unlinks it
+    before `git worktree remove` - a remove follows the junction and would empty the main-folder
+    target (the 2.11.4 hazard)."""
+
+    def link_project(self, checks):
+        """A dev_project whose task declares `- link: dep/assets`. The target lives only in the main
+        folder (never committed - the node_modules shape, gitignored so the junction stays invisible
+        to `git status`), and the worktree gets the junction the launcher creates at init."""
+        root = self.base / "project"
+        new_repo(root)
+        (root / ".gitignore").write_text("dep/\n", encoding="utf-8")
+        sh(root, "git", "add", ".gitignore")
+        sh(root, "git", "commit", "-qm", "ignore linked deps")
+        flow = self.install_tools(root)
+        wt = self.base / "wt" / "project-t-001-probe"
+        (flow / "tasks" / "T-001-probe.md").write_text(
+            task_text(checks=checks, worktree=str(wt), setup="- link: dep/assets"), encoding="utf-8")
+        self.start_attempt(root)
+        target = root / "dep" / "assets"
+        target.mkdir(parents=True)
+        (target / "marker.txt").write_text("linked\n", encoding="utf-8")
+        (wt / "dep").mkdir()
+        run_task.make_link(target, wt / "dep" / "assets")  # what init_workdir does for the worktree
+        sha = self.commit_in(wt, "src/probe.txt")
+        self.dev_result(root, sha)
+        return root, target
+
+    def test_link_setup_is_visible_to_the_integrated_check(self):
+        """L-01 + L-02: the check observes the linked resource inside the trial-merge tree, and the
+        main-folder target is intact after the trial worktree is gone."""
+        check = ('- `python -c "import pathlib,sys;sys.exit('
+                 "0 if pathlib.Path('dep/assets/marker.txt').is_file() else 1)\"` - linked resource visible")
+        root, target = self.link_project(checks=(check,))
+        r = self.tool(root, "gate.py", "done", "T-001", check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((target / "marker.txt").is_file(),
+                        "the junction unlink must happen before worktree removal, not through it")
+        self.assertTrue(target.is_dir() and not target.is_symlink())
+
+    def test_link_target_survives_a_failing_check(self):
+        """L-02 on the error path: base_failing also materializes the link, and the finally unlinks
+        it even though the check fails - the main-folder contents stay intact."""
+        root, target = self.link_project(checks=('- `python -c "import sys;sys.exit(3)"` - always fails',))
+        r = self.tool(root, "gate.py", "done", "T-001", check=False)
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("pre-existing", r.stdout + r.stderr)
+        self.assertTrue((target / "marker.txt").is_file(),
+                        "junction cleanup must not empty the main-folder target")
+        self.assertTrue(target.is_dir() and not target.is_symlink())
 
 
 if __name__ == "__main__":
