@@ -46,6 +46,16 @@ tool-switch budgets, capacity, probes) are unchanged. A user-selected positive
 
 ## Temporary Stage 9 repair admission (human, 2026-11-11)
 
+**Closed 2026-12-09 (T-281).** Stage 9 is done and this provision's window
+has ended; the text below is kept as the audit record, not an active
+permission. The mechanism is dead at the launch boundary: admission
+evidence must be Jev-sourced, so the archived runtime entry
+`.agentsflower/tasks/.runtime/stage9-human-launch.py` can no longer mint a
+`human-exception` admission - invoking it is refused before any worker
+starts. The historical `human-exception` route events, this provision, the
+decisions-log records and `docs/stage9-orchestration-handoff.md` stay
+readable.
+
 The human explicitly permits Developer and independent Tester launches on
 Devin `swe-2-max` during the approved AgentsFlower repair when Jev cannot
 confidently choose the effort. Record these launches as human exceptions,
