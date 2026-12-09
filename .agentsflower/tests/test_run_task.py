@@ -1780,6 +1780,73 @@ Routing exception: disposable test fixture
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
+# The retired Stage 9 exception entry, reproduced verbatim except the flow-dir name (__FLOW__):
+# tasks/.runtime/stage9-human-launch.py patched route.admission so a Stage 9 devin swe-2-max
+# Developer/Tester launch ran on 'human-exception' evidence with no Jev assessment. T-194 made the
+# 'Routing exception:' header a note; T-281 makes the launch boundary refuse that evidence source.
+STAGE9_HUMAN_LAUNCH = '''"""Temporary orchestration entry for the explicit Stage 9 human exception.
+
+Not template product code. It delegates worktree setup, probes, limits,
+process handling and evidence collection to the unmodified official launcher.
+Only routing admission is supplied from the recorded human authorization.
+"""
+import argparse
+from pathlib import Path
+import sys
+
+root = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(root / "__FLOW__" / "tools"))
+import gate
+import route
+import run_task
+
+parser = argparse.ArgumentParser()
+parser.add_argument("task")
+args = parser.parse_args()
+original_admission = route.admission
+
+
+def authorized_repair_admission(task, tool, rt_dir=None):
+    if task["id"] != args.task:
+        return original_admission(task, tool, rt_dir)
+    text = Path(task["file"]).read_text(encoding="utf-8-sig")
+    if (gate.field(gate.header(text), "Stage") != "9"
+            or task["role"] not in ("developer", "tester")
+            or tool != "devin" or task["model"] != "swe-2-max"):
+        return ["human repair exception requires Stage 9 Developer/Tester on Devin swe-2-max"], None
+    required = {"effort": "max", "complexity": 2.0}
+    problems = route.identity_problems(required, tool, task["model"], task["effort"])
+    if problems:
+        return problems, None
+    evidence = {
+        "source": "human-exception",
+        "requirementsHash": gate.requirements_hash(text),
+        "required": required,
+        "reason": "Explicit user-authorized temporary Stage 9 repair exception, 2026-11-11",
+        "admitted": {"tool": tool, "model": task["model"], "effort": task["effort"]},
+    }
+    route._log(args.task, {"event": "human-exception", "task": args.task,
+                          "at": route.now_iso(), **evidence}, rt_dir)
+    print(args.task + ": explicit human repair exception; other launcher checks remain active.")
+    return [], evidence
+
+
+route.admission = authorized_repair_admission
+raise SystemExit(run_task.cmd_launch(args.task, "devin", False, None))
+'''
+
+# The same patched admission seam on the --manual path: any non-Jev evidence source is refused.
+MANUAL_EXCEPTION_LAUNCH = '''import sys
+sys.path.insert(0, sys.argv[2])
+import run_task
+
+run_task.route.admission = lambda task, tool, rt_dir=None: ([], {
+    "source": "human-exception", "requirementsHash": "0" * 64,
+    "required": {"effort": "max", "complexity": 2.0}, "reason": "patched admission"})
+raise SystemExit(run_task.cmd_launch(sys.argv[1], None, True, None))
+'''
+
+
 class RoutingAdmissionTests(unittest.TestCase):
     """T-076: the launcher gates every attempt (direct, --manual, retry) on the persisted routing
     assessment via route.admission - live disposable launches, a fake devin CLI, no TypeSafe call."""
@@ -2061,6 +2128,42 @@ class RoutingAdmissionTests(unittest.TestCase):
         self.assertEqual(last["routingException"], "disposable test fixture")
         self.assertNotIn("overrode", last)  # nothing was overridden - the evidence admitted
         self.assertEqual(self.launch("T-001", "--mark-finished").returncode, 0)
+
+    def test_retired_stage9_exception_entry_cannot_launch(self):
+        """T-281: the archived Stage 9 exception entry stage9-human-launch.py (verbatim in
+        STAGE9_HUMAN_LAUNCH, one flow-dir line adapted to this fixture's layout) patched
+        route.admission to mint 'human-exception' evidence for a Stage 9 devin swe-2-max task.
+        Invoking it today - and the same patched seam on the --manual path - is refused at the
+        launch boundary: only Jev-sourced evidence admits, no attempt is created, and the event
+        the entry writes stays readable in the route record as audit data."""
+        # Put the fixture inside the entry's retired window (Stage 9, developer, devin swe-2-max)
+        # and give the catalogue a swe-2-max option so its own identity check passes.
+        self.task_file.write_text(self.task_file.read_text(encoding="utf-8")
+                                  .replace("Stage: 1", "Stage: 9")
+                                  .replace("Tool: devin", "Tool: devin\nModel: swe-2-max"),
+                                  encoding="utf-8")
+        opts = json.loads((self.flow / "docs" / "model-options.json").read_text(encoding="utf-8"))
+        opts["options"]["devin-max"] = {"tool": "devin", "model": "swe-2-max", "tier": "max"}
+        (self.flow / "docs" / "model-options.json").write_text(json.dumps(opts), encoding="utf-8")
+        drivers = []
+        entry = self.rt_dir / "stage9-human-launch.py"
+        entry.write_text(STAGE9_HUMAN_LAUNCH.replace("__FLOW__", self.flow.name), encoding="utf-8")
+        drivers.append([sys.executable, str(entry), "T-001"])
+        manual = self.rt_dir / "manual-exception-launch.py"
+        manual.write_text(MANUAL_EXCEPTION_LAUNCH, encoding="utf-8")
+        drivers.append([sys.executable, str(manual), "T-001", str(self.flow / "tools")])
+        for argv in drivers:
+            with self.subTest(driver=Path(argv[1]).name):
+                r = subprocess.run(argv, cwd=self.root, env=self.env, capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace")
+                self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn("human-exception", r.stdout + r.stderr)
+                self.assertIn("cannot launch a worker", r.stdout + r.stderr)
+                self.assertFalse(self.rt_file.exists())
+        # the entry's minted event stays in the route record as audit data; no admission was recorded
+        events = self.route_events()
+        self.assertEqual((events[-1]["event"], events[-1]["source"]), ("human-exception", "human-exception"))
+        self.assertFalse(any(e["event"] == "admission" for e in events))
 
     def flags(self, **kw):
         state = {"platforms": {}, "models": {}, "providers": {}, **kw}
