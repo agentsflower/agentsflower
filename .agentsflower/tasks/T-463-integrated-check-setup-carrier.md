@@ -63,4 +63,20 @@ nothing
 - `git diff --check` - C-03
 
 ## Result
+Outcome: completed
+Change: db6655b35d5030dbee84fd68dad25dae312ae4b6 on t-463-integrated-check-setup-carrier
+Files:
+- .agentsflower/tools/gate.py - carried exactly from 510c07b6e969049e58cb7c639971a2263f2b3b98 by the clean auto-merge; no hand edit.
+- .agentsflower/tests/test_gate.py - carried exactly from 510c07b6e969049e58cb7c639971a2263f2b3b98 by the clean auto-merge; no hand edit.
+Checks:
+- `python -m unittest discover -s .agentsflower/tests` -> pass (961 run / 0 failed / 6 skipped)
+- `git diff --check` -> pass (no output)
+Criteria:
+- C-01: pass - merge commit db6655b35d5030dbee84fd68dad25dae312ae4b6 has parents 03cec3b7564a37d6fc84980bbb8bbb0a92158ed5 (mainline start) and 510c07b6e969049e58cb7c639971a2263f2b3b98; `git diff 510c07b..db6655b -- .agentsflower/tools/gate.py .agentsflower/tests/test_gate.py` is empty. evidence: .agentsflower/tools/gate.py .agentsflower/tests/test_gate.py
+- C-02: pass - the first-parent diff names only the two allowed files; the merge-tree pre-check exited 0, the ort auto-merge was clean, and no conflict resolution or hand edit was needed. evidence: .agentsflower/tools/gate.py .agentsflower/tests/test_gate.py
+- C-03: pass - the full suite passed on the merge SHA with 961 run, 0 failed and 6 skipped; `git diff --check` exited 0 with no output, and the committed first-parent diff also passed `git diff --check HEAD^ HEAD`. evidence: .agentsflower/tests/test_gate.py
+Found, not fixed:
+- none
+Proposed memory updates:
+- none
 

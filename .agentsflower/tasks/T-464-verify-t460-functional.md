@@ -63,3 +63,20 @@ in the checkout: the full suite must report 0 failures.
 <!-- Result lines: keep `evidence:` last on a line, only claimed paths after it;
      every claimed path must sit inside `.agentsflower/tasks/.runtime/T-464.evidence/`
      and be named `T-464.*`. Never put bare `N/N` tokens on an `evidence:` line. -->
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests` -> pass (959 tests ran, 0 failed, 6 skipped) at ed65a7230a2c175836552401f4ee620554d3d4f6 in a clean detached checkout (worktree untouched after the run); evidence: .agentsflower/tasks/.runtime/T-464.evidence/T-464.full-suite-at-artifact.txt
+Criteria:
+- V-01: pass - `cd .agentsflower/tests && python -m unittest test_route.LiveCatalogConsistencyTests -v` at the artifact: 8 tests ran, all ok in 0.091s; evidence: .agentsflower/tasks/.runtime/T-464.evidence/T-464.live-tests-at-artifact.txt
+- V-02: pass - the identical test class at parent ff5228cbe2824c8c3d55310910891ba0031ad012 (OS-temp `git archive` extraction, artifact test_route.py overlaid; route.py is byte-identical across the two SHAs per diff --stat) reported FAILED (failures=6, errors=2), matching the developer claim; all failures are stale-catalog assertions (missing swe-2.1 ids incl. dead `kimi-k3-medium`, no cost fields, agy options still eligible, old floor/prefer/recommended), not harness errors; evidence: .agentsflower/tasks/.runtime/T-464.evidence/T-464.live-tests-at-parent.txt
+- V-03: pass - own driver outside the checked tree ran eligibility() and shared_failover_candidates() on the real catalog for roles developer/tester/orchestrator/deployer x tiers low..ultra (plus tester with avoid_tool=devin): 0 non-devin candidates, 0 non-devin eligible, every non-devin option present in `excluded`, descriptors `devin`/`agy`/`codex`/`claude` carry "the CLI's own default-model descriptor: not a routing candidate", 0 duplicate (tool, model, tier, quota_group) resolved identities - 0 failures over 176 checks; evidence: .agentsflower/tasks/.runtime/T-464.evidence/T-464.driver.py .agentsflower/tasks/.runtime/T-464.evidence/T-464.driver-output.txt
+- V-04: pass - floor is {"option": "devin-swe-2.1", "effort": "high"} and resolves_requirement yields model swe-2-1-high at tier high; the option is statically eligible for every routed role (developer/tester/orchestrator - deployer is -Manual-only and no option carries a deployer role, identical in the parent catalog, so not a regression); prefer == ["devin"]; all 7 recommended tiers (low/medium/high/xhigh/max/ultra/default) name only existing, statically eligible devin options; evidence: .agentsflower/tasks/.runtime/T-464.evidence/T-464.driver-output.txt
+- V-05: pass - all 83 devin options carry `cost`; the free set is exactly [devin, devin-swe-2, devin-swe-2-flash, devin-swe-2.1] and every non-fusion uid of those four is tagged Free in the captured live fixture (covers the human's 2026-12-08 free uids swe-2-1-high/max and swe-2-flash-high/max, plus the swe-2 medium/high/max free options the Result enumerates - no discrepancy); `cost` reaches Jev inputs: criterion() mirrors each option's cost and questions() emits it in every eligible option's criteria; evidence: .agentsflower/tasks/.runtime/T-464.evidence/T-464.driver-output.txt
+- V-06: pass - the verbatim Checks command at the artifact reported Ran 959 tests, OK (skipped=6), 0 failures; evidence: .agentsflower/tasks/.runtime/T-464.evidence/T-464.full-suite-at-artifact.txt
+New defects (outside the task):
+- none - the only surprise, no option being eligible for role deployer, is pre-existing parent behavior consistent with deployers running -Manual (never model-routed)
+Cannot verify, needs:
+- nothing
+Proposed memory updates:
+- none
