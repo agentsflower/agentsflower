@@ -261,3 +261,10 @@ No additional plan approval is needed for the completed local task pool.
 - What waits on it: T-446's artifact merge - the last unmerged piece of the
   serialized-writes/integrated-check chain. Everything else in this wave is
   either done (T-456, T-459, T-462, T-454) or running (T-460, T-458, T-461).
+- Update 2026-12-09 00:50Z (orchestrator, devin-background): resolved without
+  the human. After T-460's live-catalog merge the assessment came back `ok`
+  (medium, confirmed): Jev priced devin-swe-2.1 at 0.97. Launched T-463 on
+  swe-2-1-high (Jev's priced top pick + the free flagship, per the
+  free-preferred rule) rather than the adaptive rotation (Jev scored adaptive
+  0.00; deviation recorded at admission). Option A's human-exception was not
+  needed.

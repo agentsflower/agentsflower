@@ -1,6 +1,8 @@
 # T-463: Carrier - land T-446's integrated-check Setup links onto the post-T-455 mainline
 
 Role: developer
+Tool: devin
+Model: swe-2-1-high
 Stage: 10
 Depends on: none
 Branch: t-463-integrated-check-setup-carrier
