@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-11: T-483 exact-SHA pair passed
+
+T-484 functional verification and T-485 review both returned `Verdict: pass` on T-483 artifact `fb1aa15557cef9696705110422c144aeb50994ac` and were accepted done. The repair is confirmed narrow and test-only: ledger readiness now uses public `ledger.py show` row-bound parsing, the Studio -> route.py -> launch-admission join executes, and TypeSafe/devin remain explicit simulations. T-483 is ready for normal acceptance. No push/tag/deploy.
+
 ## 2026-12-11: T-468 merged; T-483 repair completed and pair verification launched
 
 T-468 passed acceptance at artifact `b6373203fed4289847c4cc10b8b6ea0d32845217`: the integrated full suite ran 970 tests with 0 failures and 7 skips, the branch merged as `ca96af1`, the ledger is done, and cleanup completed. T-467 remains done from merge `9bbdb25`. Focused T-466 successor T-483 recovered from a dead first attempt, resumed the preserved uncommitted repair draft, and completed at `fb1aa15557cef9696705110422c144aeb50994ac`; it changes only `test_e2e_lifecycle.py` and proves ledger readiness through public `ledger.py show` row-bound parsing. Fresh exact-SHA testers T-484/T-485 were authored, routed, confirmed on concrete devin `swe-2-1-high` (T-485's adaptive rotation explicitly rejected/deviation recorded), and launched. No push/tag/deploy.

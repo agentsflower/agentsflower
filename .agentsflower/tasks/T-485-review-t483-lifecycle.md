@@ -51,3 +51,21 @@ specific gap.
 - `git diff --check` - R-01, R-05
 
 ## Result
+
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p test_e2e_lifecycle.py` -> pass (2 passed / 0 failed)
+- `git diff --check` -> pass (no whitespace errors)
+Criteria:
+- R-01: pass - the disposable checkout is detached at exact commit fb1aa15557cef9696705110422c144aeb50994ac and stayed clean; the incremental commit modifies only the Allowed lifecycle test file, and the combined resumed branch contribution from merge-base 86258742a00d1d356db25c1d4efc4fb9339548e8 adds only that test file, with no product, state, Task File, runtime, remote or deployment content in the artifact diff evidence: .agentsflower/tasks/.runtime/T-485.evidence/T-485.commit-scope.txt .agentsflower/tasks/.runtime/T-485.evidence/T-485.incremental-diff.txt
+- R-02: pass - every downstream scenario, done-gate and acceptance test cited in the T-483 Result exists and covers the claimed launch, verify-binding, exact-SHA tester, integrated acceptance, ordering and refusal segments; pre-existing Studio/route coverage stopped at direct or hand-written assessment checks and did not already join a Studio-produced contract through public route.py to public run_task.py admission, while the live TypeSafe/Jev and real devin provider gaps are explicitly stated rather than hidden evidence: .agentsflower/tasks/.runtime/T-485.evidence/T-485.inventory-review.txt
+- R-03: pass - the Studio test uses real loopback HTTP POSTs in a disposable attached project, requires one Studio-created Task File, proves parseability through public gate.py task output, and now proves ledger readiness through a real ledger.py show subprocess requiring exactly one row, splitting row cells into ledger columns, checking the row ID and asserting only that row's Status cell is ready; remaining direct file access is fixture setup, mutation-probe restoration, or internal cross-check rather than the ledger-readiness evidence evidence: .agentsflower/tasks/.runtime/T-485.evidence/T-485.artifact-review.txt .agentsflower/tasks/.runtime/T-485.evidence/T-485.check-unittest.txt
+- R-04: pass - public route.py and run_task.py subprocesses operate on the Studio-produced contract; the missing assessment and hash-mutated stale assessment refuse before runtime-attempt creation with the required messages, and the admitted fake-devin case validates persisted source, requirementsHash, Jev request id, admitted tool/model/effort/tier, zero deviation and resource-probe metadata rather than only process exit evidence: .agentsflower/tasks/.runtime/T-485.evidence/T-485.artifact-review.txt .agentsflower/tasks/.runtime/T-485.evidence/T-485.check-unittest.txt
+- R-05: pass - the repair stays test-only and narrow, TypeSafe/Jev and devin are explicit local simulations with no live-provider claim, the POSIX Worktree defect and external-boundary/seed statements are supported by source and reproduction evidence, and both scoped unittest plus git diff hygiene passed in the exact-SHA checkout with no environmental flake needed or observed evidence: .agentsflower/tasks/.runtime/T-485.evidence/T-485.boundary-review.txt .agentsflower/tasks/.runtime/T-485.evidence/T-485.check-unittest.txt .agentsflower/tasks/.runtime/T-485.evidence/T-485.check-git-diff-check.txt .agentsflower/tasks/.runtime/T-485.evidence/T-485.incremental-diff.txt
+New defects (outside the task):
+- none observed
+Cannot verify, needs:
+- none
+Proposed memory updates:
+- none

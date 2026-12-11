@@ -8,12 +8,13 @@ branch/worktree were cleaned by `accept.py`. T-466 remains rejected on T-480's
 valid R-03 partial. Focused successor T-483 completed at exact artifact
 `fb1aa15557cef9696705110422c144aeb50994ac` after attempt 1 died with an
 uncommitted repair draft and attempt 2 resumed/completed it; the row is `review`.
-Fresh exact-SHA testers T-484 (functional) and T-485 (review) are running on
-devin `swe-2-1-high`; T-485 records an intentional adaptive-rotation rejection
-/deviation because adaptive was Jev-priced 0.00/unfit. Next: monitor both testers,
-accept them only after Result/evidence inspection, then accept T-483. Only after
-that is the F24a leaf wave complete enough to unblock T-284/T-376. No push/tag/
-deploy; T-284 still requires exact human consent before any remote action.
+Fresh exact-SHA testers T-484 (functional) and T-485 (review) both returned
+`Verdict: pass` and are accepted/done at `fb1aa15557cef9696705110422c144aeb50994ac`;
+T-485 records an intentional adaptive-rotation rejection/deviation because adaptive
+was Jev-priced 0.00/unfit. T-483 is ready for normal acceptance. Next: run
+`accept.py T-483`; if it merges, the F24a leaf wave is complete enough to reassess
+/unblock T-284/T-376. No push/tag/deploy; T-284 still requires exact human consent
+before any remote action.
 
 2026-12-11 (F24a acceptance/successor state) - background Orchestrator session
 T-467 is accepted/merged/done at `58b008d447d6c0ba209050d14861556f9bf03d0c`;
