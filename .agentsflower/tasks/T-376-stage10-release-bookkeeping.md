@@ -4,7 +4,7 @@ Role: developer
 Tool: devin
 Model: swe-2-1-high
 Stage: 10
-Depends on: T-466, T-467, T-468
+Depends on: T-483, T-467, T-468
 Independent check: tester
 Branch: t-376-stage10-release-bookkeeping
 Worktree: E:/Projects/AgentFlow/worktrees/t-376-stage10-release-bookkeeping

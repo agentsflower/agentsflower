@@ -4,7 +4,7 @@ Role: developer
 Tool: devin
 Model: swe-2-1-high
 Stage: 10
-Depends on: T-466, T-467, T-468
+Depends on: T-483, T-467, T-468
 Independent check: tester
 Branch: t-284-remote-ci-candidate
 Worktree: E:/Projects/AgentFlow/worktrees/t-284-remote-ci-candidate

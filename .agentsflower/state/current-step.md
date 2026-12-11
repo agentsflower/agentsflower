@@ -8,9 +8,12 @@ on the narrow T-480 R-03 evidence defect, but focused successor T-483 is done at
 and normal acceptance. T-483 verify #1 hit only documented Windows temp-file/
 fake-worker timing flakes (both isolated reruns passed); verify #2 and all
 integrated checks passed, and the merge is `71e1ddd`. Branch/worktree cleanup
-completed. Next: reassess/unblock T-376 and T-284 now that T-466/T-467/T-468 are
-closed through the accepted successor path. T-284 still requires exact human
-consent before any push/remote CI action. No push/tag/deploy.
+completed. T-376 and T-284 dependencies were retargeted T-466 -> T-483, both were freshly
+Jev-routed medium and promoted ready, and attempt 1 of each is running on devin
+`swe-2-1-high` (T-376 admission intentionally deviates from the rejected
+zero-priced adaptive rotation). T-284 is authorized only for local preparation;
+it must record the consent request and must not push/trigger remote CI without
+exact human consent. No push/tag/deploy.
 
 2026-12-11 (F24a acceptance/successor state) - background Orchestrator session
 T-467 is accepted/merged/done at `58b008d447d6c0ba209050d14861556f9bf03d0c`;

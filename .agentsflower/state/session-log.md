@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-11: T-376 and T-284 unblocked/launched
+
+After the F24a wave closed, the Orchestrator retargeted T-376/T-284 dependencies from rejected T-466 to done successor T-483, freshly routed both tasks medium, kept concrete devin `swe-2-1-high` (rejecting T-376's zero-priced adaptive rotation), promoted both ready, and launched attempt 1 of each. T-284 remains limited to local preparation unless the human explicitly consents to a push/remote CI trigger. No push/tag/deploy.
+
 ## 2026-12-11: F24a leaf wave complete through T-483
 
 T-483 passed exact-SHA pair verification (T-484/T-485), survived an honestly diagnosed first acceptance flake wall, passed verify #2 and all integrated checks, merged as `71e1ddd`, and is done at `fb1aa15557cef9696705110422c144aeb50994ac`. The first verify failure consisted only of the documented Windows temp-file/fake-worker timing classes; both failing tests passed isolated reruns and the unchanged artifact then passed the full suite. T-467 and T-468 were already done, so the F24a evidence leaves are complete locally. T-466 remains rejected/superseded, not accepted. No push/tag/deploy.
