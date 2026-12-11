@@ -214,6 +214,18 @@ class PublicLifecycleFixture(unittest.TestCase):
         r = self.tool("gate.py", "task", tid)
         return json.loads(r.stdout)
 
+    def ledger_show_row(self, tid):
+        r = self.tool("ledger.py", "show", tid)
+        lines = [line for line in r.stdout.splitlines() if line.strip()]
+        self.assertEqual(len(lines), 1, r.stdout)
+        cells = [c.strip() for c in lines[0].strip().strip("|").split("|")]
+        cols = ["ID", "Title", "Stage", "Role", "Tool", "Status", "Depends on",
+                "Commit / artifact", "Notes", "Updated"]
+        self.assertEqual(len(cells), len(cols), cells)
+        row = dict(zip(cols, cells))
+        self.assertEqual(row["ID"], tid, row)
+        return row
+
     def fake_devin(self):
         """Create a fake devin executable whose probes and worker invocation are explicitly simulated."""
         if os.name == "nt":
@@ -323,9 +335,8 @@ class StudioInceptionTests(PublicLifecycleFixture):
         self.assertRegex(parsed["requirementsHash"], r"^[0-9a-f]{64}$")
         self.assertIn("C-01", parsed["criteria"])
         self.assertTrue(parsed["checks"], "gate must parse executable public Checks from the generated contract")
-        ledger_text = (self.flow / "state" / "tasks.md").read_text(encoding="utf-8")
-        self.assertIn(tid, ledger_text)
-        self.assertIn("ready", ledger_text)
+        ledger_row = self.ledger_show_row(tid)
+        self.assertEqual(ledger_row["Status"], "ready")
 
 
 class RouteAdmissionJoinTests(PublicLifecycleFixture):
