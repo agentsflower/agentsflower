@@ -1,5 +1,14 @@
 # Session Handoff
 
+## Background session devin-background, 2026-12-11 ~12:07-13:12Z: tail pair evidence complete; both developers non-pass
+
+- As of: 2026-12-11, main @ `2ebfe1a` plus the pending final memory commit; no workers are running.
+- T-376 completed at `430b65f27e0579e76f8c747c6ed82d3a87bcd52d`; T-284 completed at `d6285089fb27e3a2475d084929a0cde62e519118`. Exact-SHA tester pairs were authored, medium-routed/confirmed on devin `swe-2-1-high`, launched, finished, and all four testers were accepted done as measurements.
+- T-376 evidence: T-486 functional `pass`; T-487 review `fail`. Valid artifact defects: the new decisions entry falsely cites T-354 as a Found-not-fixed missing-bookkeeping example (T-354 does not contain that disclosure), and RELEASE_NOTES.md remains titled/structured as stale AgentsFlower 2.18.0 release metadata without classification. Root AGENTS.md 2.18.2 drift was at least disclosed by T-376, but RELEASE_NOTES.md was not.
+- T-284 evidence: T-488 functional `pass` (final verbatim suite 972 ran / 0 failed / 7 skipped; initial run hit only the documented ambient WinError 10053 Studio flake, isolated rerun passed); T-489 review `partial`. Valid artifact gap: categorical "not run/no push/no trigger" language is not bounded by the facts that local-only inspection cannot disprove an external push/trigger and the remote was not queried.
+- Next required actions: reject T-376 and T-284 to narrow successors that resume the exact artifacts and repair only those findings; run fresh exact-SHA functional+review pairs before acceptance. Do not reuse the old pairs as evidence for repaired SHAs. Keep the human consent question in `questions.md` open; no push/tag/deploy and no remote query/trigger without exact human consent.
+- Read first: this handoff, `.agentsflower/state/current-step.md`, the full Results of T-487/T-489, ledger rows T-376/T-284/T-486..T-489, `.agentsflower/state/questions.md` (2026-12-11 remote CI candidate push consent), and the preserved T-486..T-489 evidence directories.
+
 ## Background session devin-background, 2026-12-11 ~11:54-12:07Z: T-376 no-op attempt relaunched
 
 - As of: 2026-12-11, main @ `7d9db76` plus the pending orchestration-memory commit; Stage-10 tail workers T-376 and T-284 are running.

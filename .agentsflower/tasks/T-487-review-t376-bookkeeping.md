@@ -54,3 +54,20 @@ lines, cite only `T-487.*` evidence paths and do not use bare score-like tokens 
 - `git diff --check` - R-01, R-05
 
 ## Result
+Outcome: completed
+Verdict: fail
+Checks:
+- `python -c "import re,pathlib; v=pathlib.Path('.agentsflower/VERSION').read_text().strip(); assert 'version-'+v in pathlib.Path('README.md').read_text(encoding='utf-8'), 'README badge out of sync with VERSION'"` -> pass (exit 0)
+- `git diff --check` -> pass (exit 0, no output)
+Criteria:
+- R-01: pass - exact HEAD matched the Verifies SHA; the commit diff contains only the four Allowed bookkeeping files, the README hunk is badge-only, and no additional product, test, runtime, remote or deployment side effect is visible in the artifact evidence. evidence: .agentsflower/tasks/.runtime/T-487.evidence/T-487.commit-scope.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.review-notes.txt
+- R-02: pass - the independent census found all 68 first-parent Stage-10 landing merges cited with zero missing, plus exactly 3 reachable carrier-integration merges for 71 unique cited merge SHAs; carrier originals match, grouped notes correspond to the merged subjects/file sets, test-only work is labelled, and the migration notes give concrete installed-project actions. evidence: .agentsflower/tasks/.runtime/T-487.evidence/T-487.merge-census.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.merge-file-table.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.carrier-evidence.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.task-claim-crosscheck.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.review-notes.txt
+- R-03: partial - VERSION 2.19.0 and the README badge are synchronized and the root AGENTS.md 2.18.2 drift is accurately disclosed, but RELEASE_NOTES.md remains titled for AgentsFlower 2.18.0 with v2.18.0 publish instructions; prior project verification treats RELEASE_NOTES.md as release metadata, and neither the artifact nor the T-376 Result classifies that remaining stale surface. evidence: .agentsflower/tasks/.runtime/T-487.evidence/T-487.release-notes-surface.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.version-surfaces.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.result-claims.txt
+- R-04: fail - steps: compare decisions.md line 5, which says workers disclosed missing release bookkeeping in Found-not-fixed "for example T-269 and T-354", with the preserved T-354 Task File; expected the cited T-354 example to contain that disclosure, got no such disclosure - T-354's only bookkeeping hit is unrelated "limit bookkeeping for holds" in Read first, and its Found-not-fixed block discusses watchdog/check-tolerance flakes. evidence: .agentsflower/tasks/.runtime/T-487.evidence/T-487.decision-support.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.bookkeeping-disclosure-scan.txt
+- R-05: pass - the Result's Change SHA and file claims match the artifact, both prescribed checks pass in the exact-SHA checkout, the 71-SHA validation count and no-unmerged-work claim are independently confirmed, and the root-AGENTS found-not-fixed statement is factually supported; a supplemental committed-diff whitespace check also exits 0. evidence: .agentsflower/tasks/.runtime/T-487.evidence/T-487.result-claims.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.check-version-badge.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.check-diff.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.check-committed-diff.txt .agentsflower/tasks/.runtime/T-487.evidence/T-487.merge-census.txt
+New defects (outside the task):
+- none outside the checked artifact; the RELEASE_NOTES.md classification gap and the false T-354 example are inside the reviewed bookkeeping artifact.
+Cannot verify, needs:
+- none
+Proposed memory updates:
+- Consider recording that release-bookkeeping reviews must inventory all static release-metadata surfaces, including RELEASE_NOTES.md and AGENTS.md, and verify examples cited in decision records against preserved task evidence.

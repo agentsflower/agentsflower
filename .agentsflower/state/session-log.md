@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-11: Stage-10 tail tester evidence complete; both artifacts non-pass
+
+T-486 passed T-376 functionally, but T-487's review returned `fail`: the decision record's T-354 bookkeeping-disclosure example is false, and RELEASE_NOTES.md remains an unclassified stale 2.18.0 release-metadata surface. T-488 passed T-284 functionally (final verbatim suite 972/0/7 after one documented ambient WinError 10053 flake and isolated rerun), but T-489's review returned `partial` because categorical no-push/no-remote-run claims were not bounded by the fact that local-only inspection cannot disprove an external push/trigger and the remote was not queried. All four testers were accepted done as measurements. Neither developer artifact may be accepted; both need narrow resume-style successors and fresh exact-SHA pairs. No push/tag/deploy.
+
 ## 2026-12-11: T-376/T-284 completed; exact-SHA tester wave launched
 
 T-376 attempt 2 completed at `430b65f27e0579e76f8c747c6ed82d3a87bcd52d` with the Stage-10 release bookkeeping sweep (VERSION 2.19.0, README badge sync, grouped CHANGELOG/migration notes and the dated batch-deviation decision). T-284 attempt 1 completed at `d6285089fb27e3a2475d084929a0cde62e519118` with local-only remote-CI candidate preparation; no push, dispatch, trigger, run id or matrix result exists or is claimed. The exact human-consent question for the candidate push was copied to `questions.md`. Exact-SHA testers were authored, Jev-routed medium, confirmed on concrete devin `swe-2-1-high`, and launched: T-486/T-487 for T-376 and T-488/T-489 for T-284. Main's pre-commit full suite passed 972 tests / 0 failed / 7 skipped. No push/tag/deploy.
