@@ -1,5 +1,7 @@
 # Known Issues
 
+- 2026-12-11 - T-282 acceptance reruns confirmed the 2026-12-09 Windows acceptance-flake wall in two more forms: an integrated trial tree under a temp root can leave `test_chat_subprocess_timeout_terminates_process` waiting on HTTP while the Studio server thread scans temp siblings in `find_projects`, and studio full-suite runs can fail with WinError 10053 plus a temp-fixture race (`race_pool_proj/.agentsflower/state/tasks.md` missing). The same artifact/full-suite input had already passed verify twice; isolated/scoped reruns passed. Treat these as fixture/environment defects, not new product evidence; a fixture-hardening task remains the proper repair.
+
 - 2026-12-11 - pre-merge tester recovery trap after early developer acceptance: the mechanical flow can accept a developer when one exact-SHA tester is done even while another planned tester is still open; cleanup then removes the developer branch/worktree, so relaunching the remaining pre-merge tester fails preflight (`branch ... is at None`) and its review-isolation baseline cannot be reproduced. Observed on T-266/T-472. Recovery used here: restore the exact verified SHA as the original branch plus a clean worktree only for the recovery launch, then remove those temporary refs after the tester is accepted. A future machinery/policy repair should model required tester pairs or a post-merge tester mode; do not weaken exact-SHA evidence to work around it.
 
 - 2026-11-14 - `/api/task/create` (studio.py) still emits non-backticked

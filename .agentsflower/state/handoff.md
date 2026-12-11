@@ -1,5 +1,15 @@
 # Session Handoff
 
+## Background session devin-background, 2026-12-11 ~03:20-05:58Z: T-282 closed through T-476; F24a leaves launched
+
+- As of: 2026-12-11, main @ 8625874 plus the pending session-end memory commit; Stage 10 tail in progress.
+- Did: monitored exact-SHA testers T-474/T-475 for T-282. Both exited `completed`, `Verdict: pass`, and were accepted done at `7bdfbf8afe0d454643abc97a37acd462f8bee500`. T-282's runtime state is the expected T-350-style recheck shape: attempt 1 `exited`, exit 0, `stopReason: verification` from the original evidence-location endcheck; that is not a leftover blocker.
+- Acceptance wall and decision: T-282 verify #3 and #4 both PASSed the full 965-test suite plus `git diff --check` on the same artifact input. Two `accept.py` integrated full-suite runs failed only documented Windows/environmental flakes: a Studio temp-tree scan/HTTP hang, WinError 10053, temp-fixture race/missing-file errors, and the previously seen fake-worker timing class. Following the T-281/T-471 precedent and the project rule against repeating a green suite without changed input, T-282 was rejected to closure carrier T-476.
+- Result: T-476 was a no-content closure carrier because the evidence artifact was already merged on main. It changed no files, created no commit, named exact inspected HEAD `5ec419975be6fab059f6827fa839c7997af96dd7`, passed verify #1 and integrated scoped checks, and is done. T-282's branch/worktree still exist clean at `7bdfbf8`; the branch is fully merged and carries no unique content, but this session did not delete it outside `accept.py`.
+- Running: T-466/T-467/T-468 attempt 1, all devin `swe-2-1-high`, started 2026-12-11T05:54Z in separate worktrees with unlimited worker/task time. Their dependencies now read `T-476,T-266`; fresh medium Jev assessments were confirmed. T-466/T-467 again produced the adaptive-rotation artifact, but concrete `swe-2-1-high` was restored because Jev priced adaptive 0.00 and the free-preferred rule applies; admission records the deviation.
+- Next: poll the three workers slowly. On completion, read each Result rather than inferring from exit. For each completed developer task, author and launch the exact-SHA functional+review tester pair before accepting it; do not repeat the one-tester cleanup trap. Only after all three leaves are done continue to T-284/T-376. No push/tag/deploy; T-284 requires exact human consent before any remote action.
+- Read first: this handoff, `.agentsflower/state/current-step.md`, `.agentsflower/state/decisions.md` (2026-12-11 T-476 carrier entry), ledger rows T-466/T-467/T-468/T-476/T-282/T-284/T-376, `.agentsflower/state/known-issues.md` 2026-12-09 acceptance-flake wall and 2026-12-11 tester-recovery trap entries.
+
 ## Background session devin-background, 2026-12-11 ~01:40-02:25Z: T-472 recovered; T-282 launched
 
 - As of: 2026-12-11, main @ f966947 plus this session-end ledger/memory update; Stage 10 tail in progress.

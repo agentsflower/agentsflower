@@ -1,5 +1,12 @@
 # Decision Log
 
+## 2026-12-11: No-content closure carrier for the already-merged T-282 cleanup artifact
+
+1. T-282's substantive cleanup artifact `7bdfbf8afe0d454643abc97a37acd462f8bee500` was already merged on main after the endcheck-required evidence relocation, and both exact-SHA testers T-474/T-475 passed it. `gate.py verify` then passed the full suite twice on that unchanged input (#3 and #4). Repeated `accept.py` integrated runs failed only on the documented Windows environmental flake wall, not on a T-282-caused defect.
+2. Decision: reject T-282 to successor T-476, a scoped no-content closure carrier. Because the artifact was already merged, the carrier was forbidden from editing files or creating an empty ceremonial commit; its `Change:` is the exact inspected carrier/main HEAD `5ec419975be6fab059f6827fa839c7997af96dd7`. Its checks were limited to artifact ancestry, byte-for-byte carried-evidence identity, machine-readable post-validation pass, and diff hygiene. The independent evidence remains the done exact-SHA pair T-474/T-475.
+3. Rejected alternatives: endless full-suite acceptance retries (expensive, no new evidence, contrary to the project rule); direct ledger closure bypassing `accept.py` (weaker audit); weakening the gate or test contracts in chat (forbidden); re-running or mutating the already-completed cleanup (unsafe and unnecessary).
+4. This precedent is narrower than T-471: use a no-content carrier only when the verified artifact is already fully merged and the carrier branch introduces no diff. If any content still needs landing, use a real merge-only carrier with a worker-created merge commit.
+
 ## 2026-12-09: Scoped merge-only carrier evidence for the T-281 acceptance-flake wall
 
 1. T-281's artifact 7d1328a was not re-merged directly after four acceptance attempts. The artifact itself and the trial-merge content were byte-identical (tree `0f904a40eeab024285dd94802158adb82faa5ffb`), the exact-SHA pair T-469/T-470 passed, and the full suite had already passed twice on that input; repeated acceptance failures were unrelated Windows temp-file/process-timing flakes. Repeating the green whole suite again would have violated the project rule against re-running an unchanged green suite merely to fight the environment.
