@@ -1,4 +1,18 @@
 # Current Step
+2026-12-11 (Stage 10 F24a verification wave) - background Orchestrator session
+All three F24a developer leaves completed cleanly with exit 0/`stopReason: completed`:
+T-466 artifact `c3230e533e09b5fd65f96691975ec8692903b832` (lifecycle evidence),
+T-467 artifact `58b008d447d6c0ba209050d14861556f9bf03d0c` (operations evidence),
+T-468 artifact `b6373203fed4289847c4cc10b8b6ea0d32845217` (CLI/MCP evidence).
+Their Results are committed. Six exact-SHA tester tasks were authored, Jev-routed
+medium and confirmed on concrete devin `swe-2-1-high`: T-477/T-478 verify+review
+T-468, T-479/T-480 verify+review T-466, and T-481/T-482 verify+review T-467.
+All six attempt-1 workers are running unlimited (started 2026-12-11T07:14-07:20Z).
+Next: monitor all six; accept each tester only after checking its Result/evidence,
+then accept developers only when both pair legs are done. Watch the known Windows
+acceptance-flake wall during later full-suite integrated checks. No push/tag/deploy;
+T-284 still requires exact human consent before any remote action.
+
 2026-12-11 (Stage 10 tail in progress) - background Orchestrator session
 T-282 is closed through done successor carrier T-476. The relocated T-282 artifact
 `7bdfbf8afe0d454643abc97a37acd462f8bee500` passed both exact-SHA testers

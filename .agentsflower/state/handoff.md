@@ -1,5 +1,13 @@
 # Session Handoff
 
+## Background session devin-background, 2026-12-11 05:54-07:25Z: F24a leaves completed; six exact-SHA testers launched
+
+- As of: 2026-12-11, main @ db77a12 plus the pending tester-launch bookkeeping commit; Stage-10 F24a verification wave running.
+- Developer outcomes: T-466 completed at `c3230e533e09b5fd65f96691975ec8692903b832` with only `test_e2e_lifecycle.py`; T-467 completed at `58b008d447d6c0ba209050d14861556f9bf03d0c` with only `test_e2e_operations.py`; T-468 completed at `b6373203fed4289847c4cc10b8b6ea0d32845217` with only `test_e2e_interfaces.py`. Each Result claims scoped and full-suite pass plus diff hygiene; read the full Results before acceptance. T-466 notes one first-run documented Windows temp-file locking flake followed by a full pass on unchanged input.
+- Running testers: T-477 functional + T-478 review for T-468; T-479 functional + T-480 review for T-466; T-481 functional + T-482 review for T-467. All are exact-SHA disposable-checkout testers on devin `swe-2-1-high`, medium Jev assessments explicitly confirmed, attempt 1 running with no positive deadline. Do not start duplicates while they are live.
+- Next: poll the six testers. Accept testers only after inspecting Result and evidence. A developer task may be accepted only when both exact-SHA pair legs are done; avoid the known one-tester cleanup trap. Expect full-suite acceptance flakes on Windows and distinguish them from real regressions without weakening evidence. After all three leaves are done, unblock T-284/T-376; T-284 still requires exact human consent before any remote action.
+- Read first: this handoff, `.agentsflower/state/current-step.md`, ledger rows T-466/T-467/T-468/T-477..T-482, the six tester Task Files, and the three developer Results. No push/tag/deploy.
+
 ## Background session devin-background, 2026-12-11 ~03:20-05:58Z: T-282 closed through T-476; F24a leaves launched
 
 - As of: 2026-12-11, main @ 8625874 plus the pending session-end memory commit; Stage 10 tail in progress.
