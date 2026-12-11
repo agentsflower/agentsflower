@@ -460,3 +460,5 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-474 | Verify completed-artifact cleanup | 10 | tester | devin | done | T-282 | 7bdfbf8afe0d454643abc97a37acd462f8bee500 | exact-SHA functional tester for T-282 @ 7bdfbf8; Devin-only Stage 10 policy | 2026-12-11 04:11 |
 | T-475 | Review completed-artifact cleanup | 10 | tester | devin | done | T-282 | 7bdfbf8afe0d454643abc97a37acd462f8bee500 | exact-SHA review tester for T-282 @ 7bdfbf8; Devin-only Stage 10 policy | 2026-12-11 04:11 |
 | T-476 | Carrier - close completed-artifact cleanup | 10 | developer | devin | done |  | 5ec419975be6fab059f6827fa839c7997af96dd7 | closure carrier for rejected T-282; no new approval needed; scoped checks per acceptance-flake project rule | 2026-12-11 05:50 |
+| T-477 | Verify CLI/MCP public-surface evidence | 10 | tester | devin | ready | T-468 |  | exact-SHA functional tester for T-468 @ b637320; pair with T-478 | 2026-12-11 07:12 |
+| T-478 | Review CLI/MCP public-surface evidence | 10 | tester | devin | ready | T-468 |  | exact-SHA review tester for T-468 @ b637320; pair with T-477 | 2026-12-11 07:12 |

@@ -1,0 +1,56 @@
+# T-478: Review CLI/MCP public-surface evidence (review tester)
+
+Role: tester
+Tool: devin
+Model: swe-2-1-high
+Stage: 10
+Depends on: T-468
+Independent check: none - independent reviewer
+Verifies: T-468 @ b6373203fed4289847c4cc10b8b6ea0d32845217
+
+## Goal
+
+Review-only verification of T-468's public CLI/MCP evidence artifact at exact SHA
+`b6373203fed4289847c4cc10b8b6ea0d32845217` in the disposable checkout. Assess scope,
+soundness, evidence adequacy, discrimination and honesty by checklist. Do not modify
+the checked artifact or product state.
+
+The artifact commit intentionally does not carry the T-468 Result. Read the current
+main Task File `E:/Projects/AgentFlow/code/.agentsflower/tasks/T-468-e2e-cli-mcp-public-surfaces.md`
+for the claims under test; use the copy inside the artifact checkout only for the
+contract text, never as proof of the Result. Report `fail` only for a concrete
+contradiction you can cite, or `partial` with the specific gap.
+
+## Read first
+
+- `.agentsflower/tasks/T-468-e2e-cli-mcp-public-surfaces.md` (contract under test; Result is in the main folder)
+- `.agentsflower/tests/test_e2e_interfaces.py` (artifact under review)
+- `.agentsflower/tests/test_cli.py`, `.agentsflower/tests/test_mcp_server.py`, `.agentsflower/tests/test_project_cli.py`, `.agentsflower/tests/test_scenarios.py` (pre-existing evidence the Result inventory cites)
+- `.agentsflower/tools/cli.py` and `.agentsflower/tools/mcp_server.py` (public surfaces being exercised)
+
+## Allowed files
+
+- `.agentsflower/tasks/.runtime/T-478.evidence/` (evidence output only; name files `T-478.*`)
+
+## Do not touch
+
+- Git refs, worktrees, branches, product/source files, Task Files other than this task's own Result, state files, ledger rows, remotes, pushes, deployment. Review is read-only except for `T-478.evidence` and this task's Result.
+
+## Acceptance criteria
+
+- [ ] R-01: [review] the exact commit changes only `.agentsflower/tests/test_e2e_interfaces.py`; the diff has no product, state, Task File, runtime, remote or deployment side effects, and the file addition matches the single Allowed file.
+- [ ] R-02: [review] the Result's public evidence map is accurate and precise: cited pre-existing CLI/MCP/scenario/install tests exist and cover the claimed behaviors, and the remaining gaps said to be closed were genuinely absent before this artifact.
+- [ ] R-03: [review] the new CLI coverage is discriminating and meaningful: it uses the public `cli.py` as a subprocess in a disposable project, exercises nonzero lifecycle and negative/exit-code cases, and would fail if project discovery, task launch admission, gate/done/ledger/accept routing, passthrough or exit propagation were bypassed.
+- [ ] R-04: [review] the new MCP coverage is discriminating and honest: when the optional SDK exists it uses a real stdio client rather than internal handler calls, compares cross-surface observations with fixture Task File/ledger state and CLI output, and the base-interpreter skip is explicit rather than counted as handshake evidence.
+- [ ] R-05: [review] the artifact adds only missing-link coverage rather than copy-paste duplication, the Result's defect/boundary/seed statements are supported, and the verbatim scoped unittest plus `git diff --check` are clean in the exact-SHA checkout modulo precisely identified environmental boundaries.
+
+## Checks
+
+- `python -m unittest discover -s .agentsflower/tests -p test_e2e_interfaces.py` - R-03, R-04, R-05
+- `git diff --check` - R-01, R-05
+
+## Result
+
+<!-- Result lines: keep `evidence:` last on a line, only claimed paths after it;
+     every claimed path must sit inside `.agentsflower/tasks/.runtime/T-478.evidence/`
+     and be named `T-478.*`. Never put bare `N/N` tokens on an `evidence:` line. -->
