@@ -66,6 +66,40 @@ artifact binding per task and this file carries the evidence.
   read. No green macOS result exists: do not claim macOS compatibility from
   this file or from a local Windows/Linux pass alone.
 
+## F24b concrete candidate (T-284, 2026-12-11)
+
+- Landed candidate: `71e1dddbd4321b8c98273b4fc6b4ce361d6f0e28`
+  (`Merge T-483: Close lifecycle public-ledger evidence gap`). This is the
+  product merge result that closed the local F24a evidence wave; later
+  orchestration-memory commits do not change the validation target. Its tree is
+  `797960cc867c309b64102d17c784dd2e41abecf5`, byte-identical to the tree used
+  by the acceptance integrated check.
+- Exact push/ref requiring explicit human consent: push that commit to `origin`
+  (`https://github.com/agentsflower/agentsflower.git`) as
+  `refs/heads/ci-candidate-71e1ddd` with
+  `git push origin 71e1dddbd4321b8c98273b4fc6b4ce361d6f0e28:refs/heads/ci-candidate-71e1ddd`.
+  The push event then runs `.github/workflows/ci.yml` on that exact commit; no
+  other ref is the F24b candidate. No push, tag, publication, deployment, or
+  manual Actions trigger is authorized before the human approves this exact ref.
+- Local-pass evidence only: on this Windows 10 / Python 3.13 machine, T-483's
+  acceptance verify #2 passed
+  `python -m unittest discover -s .agentsflower/tests -p test_e2e_lifecycle.py`,
+  `python -m unittest discover -s .agentsflower/tests` (967 tests, 0 failed,
+  6 skipped), and `git diff --check` at artifact
+  `fb1aa15557cef9696705110422c144aeb50994ac` with base
+  `d976068cd013ecdc793876f9547409936ce0c408`; the integrated acceptance check
+  passed the same commands against tree
+  `797960cc867c309b64102d17c784dd2e41abecf5`, which is the tree of landed merge
+  `71e1dddbd4321b8c98273b4fc6b4ce361d6f0e28`. T-467 and T-468 also passed their
+  exact-SHA tester pairs and acceptance gates before their merges. All of this
+  is local evidence, not remote CI evidence.
+- Remote CI status for this candidate: not run (no authorized push or trigger;
+  no run id/URL recorded). Every matrix cell is missing: nine `tests` cells
+  (`ubuntu-latest`, `macos-latest`, `windows-latest` x Python `3.10`, `3.11`,
+  `3.12`), two `package` cells, and two `mcp` cells. Missing cells are not
+  skipped, passed, or remotely verified.
+- Consent request recorded verbatim: "May I push 71e1dddbd4321b8c98273b4fc6b4ce361d6f0e28 to origin as refs/heads/ci-candidate-71e1ddd so the push trigger runs the CI matrix on that exact commit?"
+
 ## Stage 5 evaluation evidence (2.12.1-2.15.7)
 
 Improvement-plan section 6 asks for reproducible scenarios and a migration
@@ -114,10 +148,11 @@ proof. What that work actually verified, and what it did not:
 ## How to obtain a green remote run (human steps)
 
 1. Push a branch containing `.github/workflows/ci.yml` to
-   `https://github.com/vcherstar/AgentFlow` (or merge it into `main`):
+   `https://github.com/agentsflower/agentsflower` (or merge it into `main`):
    `git push origin <branch>`.
-2. The `push` trigger starts a run automatically. To run it without pushing, open
-   the repository on GitHub -> Actions -> "CI" -> "Run workflow" (manual dispatch).
+2. The `push` trigger starts a run automatically. To run it without a new push,
+   open the repository on GitHub -> Actions -> "CI" -> "Run workflow" (manual
+   dispatch); manual dispatch can use only a ref already present on the remote.
 3. Read results: Actions -> select the run -> the jobs appear as
    `tests (<os>, Python <version>)`, `package integration (<os>)` and
    `mcp integration (<os>)`. A green run is evidence for that OS/Python
