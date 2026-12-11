@@ -54,3 +54,20 @@ contradiction you can cite, or `partial` with the specific gap.
 <!-- Result lines: keep `evidence:` last on a line, only claimed paths after it;
      every claimed path must sit inside `.agentsflower/tasks/.runtime/T-478.evidence/`
      and be named `T-478.*`. Never put bare `N/N` tokens on an `evidence:` line. -->
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p test_e2e_interfaces.py` -> pass (2 ran / 0 failed / 1 skipped; the skip is the optional-MCP case in the base stdlib interpreter)
+- `git diff --check` -> pass (no output, exit 0)
+Criteria:
+- R-01: pass - exact HEAD b6373203fed4289847c4cc10b8b6ea0d32845217 has one parent and its commit diff adds only the single allowed test file; no product, state, Task File, runtime, remote or deployment file effect appears in the commit, and the checked worktree stayed clean apart from ignored review evidence; evidence: .agentsflower/tasks/.runtime/T-478.evidence/T-478.commit-shape.txt .agentsflower/tasks/.runtime/T-478.evidence/T-478.worktree-state.txt
+- R-02: pass - every cited pre-existing CLI, MCP, scenario, install, project-cli and graft test was found at the cited behavior area; the map's unit-versus-public-entry distinctions are accurate, and parent-checkout probes found no earlier unified-CLI lifecycle test or real-stdio MCP cross-surface comparison, only the narrower check_package and check_mcp proofs the Result distinguishes; evidence: .agentsflower/tasks/.runtime/T-478.evidence/T-478.static-review.txt
+- R-03: pass - the CLI test invokes the public cli.py as a subprocess from a nested directory inside a disposable project, completes the simulated worker lifecycle, verifies gate/done/ledger/accept effects, preserves space-carrying arguments, and asserts exact 0/1/2 outcomes for success, missing-task, role-refusal and outside-project cases, so the named routing and propagation bypasses are observable; evidence: .agentsflower/tasks/.runtime/T-478.evidence/T-478.static-review.txt .agentsflower/tasks/.runtime/T-478.evidence/T-478.scoped-unittest.txt
+- R-04: pass - with mcp 2.3.0 provisioned in a disposable venv the test uses the official stdio client rather than internal handlers and both interface tests pass with no skip; it compares MCP status, ledger, task-content and gate observations with fixture state and CLI-produced evidence, while the base interpreter has no mcp module and the unittest skip is explicit rather than handshake evidence; evidence: .agentsflower/tasks/.runtime/T-478.evidence/T-478.mcp-venv-unittest.txt .agentsflower/tasks/.runtime/T-478.evidence/T-478.scoped-unittest-verbose.txt .agentsflower/tasks/.runtime/T-478.evidence/T-478.environment.txt
+- R-05: pass - the artifact reuses ScenarioFixture/write_result and adds the two missing public-interface joins rather than copying accepted tests; the no-defect/no-seed statement and the real-provider plus optional-SDK boundaries are consistent with the reviewed evidence, and both verbatim checks are clean at the exact SHA with the base-SDK absence precisely identified; evidence: .agentsflower/tasks/.runtime/T-478.evidence/T-478.scoped-unittest.txt .agentsflower/tasks/.runtime/T-478.evidence/T-478.git-diff-check.txt .agentsflower/tasks/.runtime/T-478.evidence/T-478.static-review.txt
+New defects (outside the task):
+- none
+Cannot verify, needs:
+- none
+Proposed memory updates:
+- none

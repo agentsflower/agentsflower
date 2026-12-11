@@ -460,9 +460,9 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-474 | Verify completed-artifact cleanup | 10 | tester | devin | done | T-282 | 7bdfbf8afe0d454643abc97a37acd462f8bee500 | exact-SHA functional tester for T-282 @ 7bdfbf8; Devin-only Stage 10 policy | 2026-12-11 04:11 |
 | T-475 | Review completed-artifact cleanup | 10 | tester | devin | done | T-282 | 7bdfbf8afe0d454643abc97a37acd462f8bee500 | exact-SHA review tester for T-282 @ 7bdfbf8; Devin-only Stage 10 policy | 2026-12-11 04:11 |
 | T-476 | Carrier - close completed-artifact cleanup | 10 | developer | devin | done |  | 5ec419975be6fab059f6827fa839c7997af96dd7 | closure carrier for rejected T-282; no new approval needed; scoped checks per acceptance-flake project rule | 2026-12-11 05:50 |
-| T-477 | Verify CLI/MCP public-surface evidence | 10 | tester | devin | in progress | T-468 |  | exact-SHA functional tester for T-468 @ b637320; pair with T-478 | 2026-12-11 07:14 |
-| T-478 | Review CLI/MCP public-surface evidence | 10 | tester | devin | in progress | T-468 |  | exact-SHA review tester for T-468 @ b637320; pair with T-477 | 2026-12-11 07:15 |
+| T-477 | Verify CLI/MCP public-surface evidence | 10 | tester | devin | done | T-468 | b6373203fed4289847c4cc10b8b6ea0d32845217 | exact-SHA functional tester for T-468 @ b637320; pair with T-478 | 2026-12-11 07:53 |
+| T-478 | Review CLI/MCP public-surface evidence | 10 | tester | devin | done | T-468 | b6373203fed4289847c4cc10b8b6ea0d32845217 | exact-SHA review tester for T-468 @ b637320; pair with T-477 | 2026-12-11 07:53 |
 | T-479 | Verify public lifecycle evidence join | 10 | tester | devin | in progress | T-466 |  | exact-SHA functional tester for T-466 @ c3230e5; pair with T-480 | 2026-12-11 07:19 |
 | T-480 | Review public lifecycle evidence join | 10 | tester | devin | in progress | T-466 |  | exact-SHA review tester for T-466 @ c3230e5; pair with T-479 | 2026-12-11 07:19 |
-| T-481 | Verify operational-path evidence | 10 | tester | devin | in progress | T-467 |  | exact-SHA functional tester for T-467 @ 58b008d; pair with T-482 | 2026-12-11 07:20 |
-| T-482 | Review operational-path evidence | 10 | tester | devin | in progress | T-467 |  | exact-SHA review tester for T-467 @ 58b008d; pair with T-481 | 2026-12-11 07:20 |
+| T-481 | Verify operational-path evidence | 10 | tester | devin | done | T-467 | 58b008d447d6c0ba209050d14861556f9bf03d0c | exact-SHA functional tester for T-467 @ 58b008d; pair with T-482 | 2026-12-11 07:53 |
+| T-482 | Review operational-path evidence | 10 | tester | devin | done | T-467 | 58b008d447d6c0ba209050d14861556f9bf03d0c | exact-SHA review tester for T-467 @ 58b008d; pair with T-481 | 2026-12-11 07:41 |

@@ -57,3 +57,20 @@ facts and a concise mechanical validation of the public-entry claims under
 <!-- Result lines: keep `evidence:` last on a line, only claimed paths after it;
      every claimed path must sit inside `.agentsflower/tasks/.runtime/T-481.evidence/`
      and be named `T-481.*`. Never put bare `N/N` tokens on an `evidence:` line. -->
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p test_e2e_operations.py` -> pass (3 passed / 0 failed)
+- `git diff --check` -> pass (exit 0, no output)
+Criteria:
+- V-01: pass - the exact SHA is the detached HEAD and inspectable; name-status/diff-tree show only the added operations test file, with no product, state, Task File, runtime, remote or deployment path in the commit. evidence: `.agentsflower/tasks/.runtime/T-481.evidence/T-481.commit-inspection.txt`
+- V-02: pass - the verbatim scoped unittest exited 0 after 3 tests with no skips; verbose execution names the controlled-stop retry, public installer migration and dead/uncertain recovery cases, each ok. evidence: `.agentsflower/tasks/.runtime/T-481.evidence/T-481.check-unittest.txt` `.agentsflower/tasks/.runtime/T-481.evidence/T-481.test-cases-verbose.txt`
+- V-03: pass - the public stop, preserved draft artifact, normal retry handover, two-attempt history and first-lease release are directly asserted; re-acquisition is exercised by the successful public retry through the launcher's mandatory machine-lease claim path. evidence: `.agentsflower/tasks/.runtime/T-481.evidence/T-481.mechanical-validation.md` `.agentsflower/tasks/.runtime/T-481.evidence/T-481.test-cases-verbose.txt`
+- V-04: pass - the real public installer subprocess migrated a disposable legacy project with open tasks; ledger rows, Task Files, project memory and runtime state are byte-compared, and post-migration public ledger/gate/status reads are asserted. evidence: `.agentsflower/tasks/.runtime/T-481.evidence/T-481.mechanical-validation.md` `.agentsflower/tasks/.runtime/T-481.evidence/T-481.test-cases-verbose.txt`
+- V-05: pass - confirmed-dead and identity-uncertain workers are distinguished across real leases, public tick JSON, tick.json, ledger rows and public status; supporting output is preserved and both the verbatim and commit-range diff checks exited 0. evidence: `.agentsflower/tasks/.runtime/T-481.evidence/T-481.mechanical-validation.md` `.agentsflower/tasks/.runtime/T-481.evidence/T-481.check-git-diff.txt` `.agentsflower/tasks/.runtime/T-481.evidence/T-481.final-checkout-status.txt`
+New defects (outside the task):
+- none
+Cannot verify, needs:
+- none
+Proposed memory updates:
+- none
