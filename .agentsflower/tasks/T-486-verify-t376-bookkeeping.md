@@ -59,3 +59,20 @@ use bare score-like tokens after `evidence:`.
 - `git diff --check` - V-01, V-02
 
 ## Result
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -c "import re,pathlib; v=pathlib.Path('.agentsflower/VERSION').read_text().strip(); assert 'version-'+v in pathlib.Path('README.md').read_text(encoding='utf-8'), 'README badge out of sync with VERSION'"` -> pass (exit 0)
+- `git diff --check` -> pass (exit 0, no output)
+Criteria:
+- V-01: pass - exact HEAD 430b65f27e0579e76f8c747c6ed82d3a87bcd52d and parent 683f408e859a4ff15998c35dc57848a60d3199dc matched; the incremental diff touched only CHANGELOG.md, .agentsflower/VERSION, .agentsflower/state/decisions.md, and the README badge line. evidence: .agentsflower/tasks/.runtime/T-486.evidence/T-486.environment.txt .agentsflower/tasks/.runtime/T-486.evidence/T-486.diff-summary.txt .agentsflower/tasks/.runtime/T-486.evidence/T-486.content-validation.txt
+- V-02: pass - both contract checks exited 0; VERSION changed exactly 2.18.2 -> 2.19.0, the README version-2.19.0 badge is synchronized, and both worktree and commit-range diff checks are clean. evidence: .agentsflower/tasks/.runtime/T-486.evidence/T-486.contract-checks.txt
+- V-03: pass - reading the census as first-parent merges after 5fefa738e7096577575a7f9e11c773b658d7e573 (the commit where VERSION became 2.18.2) through the artifact base, and template-owned as installer-owned flow files plus entry points/guides: 68/68 Stage-10 template-relevant landing merges are cited, 0 are missing, and the only uncited merge in the range is Stage-9 T-230, accurately outside the Stage-10 pool. evidence: .agentsflower/tasks/.runtime/T-486.evidence/T-486.merge-census.txt .agentsflower/tasks/.runtime/T-486.evidence/T-486.coverage-comparison.txt
+- V-04: pass - 71/71 unique full SHAs cited in the coverage index (68 first-parent landing merges plus 3 carrier-integration merges) exist as merge commits and are ancestors of both the artifact base and HEAD; all 68 parsed task-to-SHA associations matched their merge subjects. evidence: .agentsflower/tasks/.runtime/T-486.evidence/T-486.sha-validation.txt .agentsflower/tasks/.runtime/T-486.evidence/T-486.cited-shas.txt .agentsflower/tasks/.runtime/T-486.evidence/T-486.content-validation.txt
+- V-05: pass - the 2.19.0 entry contains installed-project update/migration notes, and the dated 2026-12-11 decision records both the batch sweep and the contracts-did-not-carry-bookkeeping deviation; command output, environment facts, census/comparison data, and checkout-final status are preserved. evidence: .agentsflower/tasks/.runtime/T-486.evidence/T-486.content-validation.txt .agentsflower/tasks/.runtime/T-486.evidence/T-486.environment.txt .agentsflower/tasks/.runtime/T-486.evidence/T-486.final-status.txt
+New defects (outside the task):
+- none newly found; the developer-disclosed root entrypoint version drift remains outside this task's README-only synchronization criterion
+Cannot verify, needs:
+- none
+Proposed memory updates:
+- none
