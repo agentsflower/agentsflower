@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-11: T-468 merged; T-483 repair completed and pair verification launched
+
+T-468 passed acceptance at artifact `b6373203fed4289847c4cc10b8b6ea0d32845217`: the integrated full suite ran 970 tests with 0 failures and 7 skips, the branch merged as `ca96af1`, the ledger is done, and cleanup completed. T-467 remains done from merge `9bbdb25`. Focused T-466 successor T-483 recovered from a dead first attempt, resumed the preserved uncommitted repair draft, and completed at `fb1aa15557cef9696705110422c144aeb50994ac`; it changes only `test_e2e_lifecycle.py` and proves ledger readiness through public `ledger.py show` row-bound parsing. Fresh exact-SHA testers T-484/T-485 were authored, routed, confirmed on concrete devin `swe-2-1-high` (T-485's adaptive rotation explicitly rejected/deviation recorded), and launched. No push/tag/deploy.
+
 ## 2026-12-11: T-467 merged; T-466 rejected to focused successor T-483
 
 T-467 passed verify and all integrated checks and merged/done at `58b008d447d6c0ba209050d14861556f9bf03d0c`. Exact-SHA testers T-477/T-478 (T-468), T-481/T-482 (T-467), T-479/T-480 (T-466) were accepted as completed measurements. T-466 could not be accepted because T-480 returned a valid partial: its R-03 ledger-readiness evidence used direct `tasks.md` substring reads rather than a public interface. T-479 passed all functional criteria. T-466 was rejected to successor T-483, a narrow test-only repair resuming the preserved artifact `c3230e533e09b5fd65f96691975ec8692903b832`. T-468 remains ready for acceptance. No push/tag/deploy.

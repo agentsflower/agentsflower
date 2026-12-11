@@ -1,4 +1,20 @@
 # Current Step
+2026-12-11 (F24a successor verification state) - background Orchestrator session
+T-467 and T-468 are accepted/merged/done: T-467 at artifact
+`58b008d447d6c0ba209050d14861556f9bf03d0c` (merge `9bbdb25`) and T-468 at
+artifact `b6373203fed4289847c4cc10b8b6ea0d32845217` (merge `ca96af1`). The
+T-468 integrated full suite passed 970 tests / 0 failed / 7 skipped and its
+branch/worktree were cleaned by `accept.py`. T-466 remains rejected on T-480's
+valid R-03 partial. Focused successor T-483 completed at exact artifact
+`fb1aa15557cef9696705110422c144aeb50994ac` after attempt 1 died with an
+uncommitted repair draft and attempt 2 resumed/completed it; the row is `review`.
+Fresh exact-SHA testers T-484 (functional) and T-485 (review) are running on
+devin `swe-2-1-high`; T-485 records an intentional adaptive-rotation rejection
+/deviation because adaptive was Jev-priced 0.00/unfit. Next: monitor both testers,
+accept them only after Result/evidence inspection, then accept T-483. Only after
+that is the F24a leaf wave complete enough to unblock T-284/T-376. No push/tag/
+deploy; T-284 still requires exact human consent before any remote action.
+
 2026-12-11 (F24a acceptance/successor state) - background Orchestrator session
 T-467 is accepted/merged/done at `58b008d447d6c0ba209050d14861556f9bf03d0c`;
 both exact-SHA testers T-481/T-482 are done. T-468's pair T-477/T-478 is done
