@@ -1,5 +1,13 @@
 # Session Handoff
 
+## Background session devin-background, 2026-12-11 ~10:20-11:50Z: F24a leaf wave complete
+
+- As of: 2026-12-11, main @ `71e1ddd` plus the pending final memory commit; Stage-10 F24a evidence wave is complete locally.
+- T-483 exact-SHA testers T-484/T-485 both passed and were accepted done at `fb1aa15557cef9696705110422c144aeb50994ac`. T-483 then passed normal acceptance: verify #2 PASS after verify #1 hit only documented Windows temp-file/fake-worker timing flakes (both isolated reruns passed), trial merge clean, all integrated checks exit 0, merge commit `71e1ddd`, ledger done, branch/worktree cleanup complete. The F24a leaves are therefore closed as T-467 done, T-468 done, and T-466 superseded/closed through T-483.
+- Important evidence boundary: T-483 remains test-only lifecycle evidence. TypeSafe/Jev and devin are explicitly simulated; live provider behavior remains unproven. The POSIX Studio-generated Worktree defect is a recorded found-not-fixed seed, not fixed here.
+- Next: inspect ledger/tick and unblock T-376/T-284 as their dependency graph now permits. T-376 is centralized Stage-10 release bookkeeping; leaves must not touch `CHANGELOG.md`, `VERSION`, or `decisions.md`. T-284 still requires exact human consent before any push or remote CI trigger. No push/tag/deploy has occurred.
+- Read first: this handoff, `.agentsflower/state/current-step.md`, ledger rows T-466/T-467/T-468/T-483/T-484/T-485/T-284/T-376, `.agentsflower/tasks/.runtime/T-483.accept.2.log`, and `.agentsflower/tasks/.runtime/T-483.accept-flake-isolated-rerun.txt`.
+
 ## Background session devin-background, 2026-12-11 ~09:45-10:20Z: T-468 merged; T-483 completed; fresh exact-SHA pair launched
 
 - As of: 2026-12-11, main @ `ca96af1` plus the pending orchestration-memory commit; Stage-10 F24a successor verification is running.

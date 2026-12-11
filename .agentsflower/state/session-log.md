@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-11: F24a leaf wave complete through T-483
+
+T-483 passed exact-SHA pair verification (T-484/T-485), survived an honestly diagnosed first acceptance flake wall, passed verify #2 and all integrated checks, merged as `71e1ddd`, and is done at `fb1aa15557cef9696705110422c144aeb50994ac`. The first verify failure consisted only of the documented Windows temp-file/fake-worker timing classes; both failing tests passed isolated reruns and the unchanged artifact then passed the full suite. T-467 and T-468 were already done, so the F24a evidence leaves are complete locally. T-466 remains rejected/superseded, not accepted. No push/tag/deploy.
+
 ## 2026-12-11: T-483 exact-SHA pair passed
 
 T-484 functional verification and T-485 review both returned `Verdict: pass` on T-483 artifact `fb1aa15557cef9696705110422c144aeb50994ac` and were accepted done. The repair is confirmed narrow and test-only: ledger readiness now uses public `ledger.py show` row-bound parsing, the Studio -> route.py -> launch-admission join executes, and TypeSafe/devin remain explicit simulations. T-483 is ready for normal acceptance. No push/tag/deploy.
