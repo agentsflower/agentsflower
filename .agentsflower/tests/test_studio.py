@@ -228,6 +228,135 @@ class TestProjectGit(StudioApiCase):
         self.assertIn("branch", res)
 
 
+class TestSelectedProjectBounds(StudioApiCase):
+    """F15b: project-scoped GET and POST endpoints share one registered-project boundary."""
+
+    def _foreign_project(self, td):
+        proj = Path(td) / "foreign-project"
+        flow = proj / ".agentsflower"
+        (flow / "state").mkdir(parents=True)
+        (flow / "tasks").mkdir()
+        (flow / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+        (proj / "secret.txt").write_text("classified", encoding="utf-8")
+        return proj
+
+    def _preserve_attached_file(self):
+        before = (studio.ATTACHED_FILE.read_text(encoding="utf-8")
+                  if studio.ATTACHED_FILE.is_file() else None)
+
+        def restore():
+            if before is None:
+                studio.ATTACHED_FILE.unlink(missing_ok=True)
+            else:
+                studio.ATTACHED_FILE.write_text(before, encoding="utf-8")
+
+        self.addCleanup(restore)
+
+    def _attach_project(self, proj):
+        self._preserve_attached_file()
+        studio.save_attached_project(str(proj))
+
+    def test_get_project_endpoints_reject_unregistered_project(self):
+        endpoints = [
+            ("/api/status", {}),
+            ("/api/tasks", {}),
+            ("/api/analytics/costs", {}),
+            ("/api/task/context", {"id": "T-999"}),
+            ("/api/research/list", {}),
+            ("/api/research/thread", {"id": "research-001"}),
+            ("/api/project/tree", {}),
+            ("/api/file/read", {"path": "secret.txt"}),
+            ("/api/project/git", {}),
+            ("/api/capacity/probe", {}),
+            ("/api/capacity/project-state", {}),
+            ("/dashboard/index.html", {}),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            foreign = self._foreign_project(td)
+            for endpoint, extra in endpoints:
+                with self.subTest(endpoint=endpoint):
+                    code, res = self.api(endpoint + "?" + self.q({"project": str(foreign), **extra}))
+                    self.assertEqual(code, 403, (endpoint, res))
+                    self.assertFalse(res.get("ok", True), res)
+                    self.assertNotIn("classified", json.dumps(res))
+
+    def test_post_project_endpoints_reject_unregistered_project(self):
+        cases = [
+            ("/api/capacity/default-model", {"model": "swe-2-high", "tool": "devin"}),
+            ("/api/capacity/project-toggle", {"platform": "devin", "enabled": False}),
+            ("/api/capacity/provider/add", {"name": "OpenRouter", "api_key": "sk-or-test"}),
+            ("/api/capacity/provider/remove", {"id": "openrouter"}),
+            ("/api/dashboard/build", {}),
+            ("/api/analytics/costs", {}),
+            ("/api/graft/query", {"question": "entrypoint"}),
+            ("/api/graft/impact", {"target": "studio.py"}),
+            ("/api/chat", {"message": "hello"}),
+            ("/api/research/create", {"name": "foreign write"}),
+            ("/api/research/update", {"id": "research-001", "name": "foreign write"}),
+            ("/api/task/synthesize", {"messages": [{"role": "user", "content": "Build feature"}]}),
+            ("/api/task/pool/register", {"tasks": [{"id": "T-999", "title": "Foreign write"}]}),
+            ("/api/task/register", {"tasks": [{"id": "T-999", "title": "Foreign write"}]}),
+            ("/api/task/batch", {"tasks": [{"id": "T-999", "title": "Foreign write"}]}),
+            ("/api/task/move-stage", {"id": "T-999", "stage": "8"}),
+            ("/api/task/create", {
+                "id": "T-999", "title": "Foreign write", "synthesis_approved": True,
+                "goal": "foreign", "allowed": [], "criteria": [],
+            }),
+            ("/api/project/update", {"path": None, "authorized": True}),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            foreign = self._foreign_project(td)
+            self._preserve_attached_file()
+            from unittest.mock import patch
+            completed = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+            with patch.object(studio, "execute_chat_query", return_value=(200, {"ok": True})), \
+                    patch.object(studio, "_provider_request", return_value={"data": []}), \
+                    patch.object(studio.subprocess, "run", return_value=completed):
+                for endpoint, extra in cases:
+                    with self.subTest(endpoint=endpoint):
+                        body = {"project": str(foreign), **extra}
+                        if endpoint == "/api/project/update":
+                            body["path"] = str(foreign)
+                        code, res = self.api(endpoint, method="POST", body=body)
+                        self.assertEqual(code, 403, (endpoint, res))
+                        self.assertFalse(res.get("ok", True), res)
+
+    def test_registered_project_reads_and_writes_still_work(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = self._foreign_project(td)
+            self._attach_project(proj)
+
+            code, res = self.api("/api/tasks?" + self.q({"project": str(proj)}))
+            self.assertEqual(code, 200, res)
+            self.assertTrue(res.get("ok"), res)
+            self.assertEqual(res["data"]["project_path"], str(proj.resolve()))
+
+            code, res = self.api(
+                "/api/file/read?" + self.q({"project": str(proj), "path": "secret.txt"})
+            )
+            self.assertEqual(code, 200, res)
+            self.assertEqual(res.get("content"), "classified")
+
+            code, res = self.api(
+                "/api/research/create", method="POST",
+                body={"project": str(proj), "name": "registered write"},
+            )
+            self.assertEqual(code, 200, res)
+            self.assertTrue(res.get("ok"), res)
+            self.assertEqual(res["thread"]["name"], "registered write")
+
+            from unittest.mock import patch
+            completed = subprocess.CompletedProcess([], 0, stdout="updated", stderr="")
+            with patch.object(studio.subprocess, "run", return_value=completed) as run_mock:
+                code, res = self.api(
+                    "/api/project/update", method="POST",
+                    body={"path": str(proj), "authorized": True},
+                )
+            self.assertEqual(code, 200, res)
+            self.assertTrue(res.get("ok"), res)
+            self.assertIn("--update", run_mock.call_args.args[0])
+
+
 class TestAuthorizationGate(StudioApiCase):
     def _git_init(self, path):
         subprocess.run(

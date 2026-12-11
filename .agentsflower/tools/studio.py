@@ -4314,7 +4314,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         target_project_str = qs.get("project", [None])[0]
 
         if path == "/api/status":
-            t_root = Path(target_project_str).resolve() if target_project_str else REPO_ROOT
+            t_root = resolve_known_project(target_project_str)
+            if t_root is None:
+                self.send_json({"ok": False, "error": "unknown or unregistered project"}, 403)
+                return
             f_root = get_project_flow_root(t_root)
             self.send_json({
                 "ok": True,
@@ -4331,7 +4334,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/tasks":
-            self.send_json({"ok": True, "data": get_tasks_data(target_project_str)})
+            root = resolve_known_project(target_project_str)
+            if root is None:
+                self.send_json({"ok": False, "error": "unknown or unregistered project"}, 403)
+                return
+            self.send_json({"ok": True, "data": get_tasks_data(str(root))})
             return
 
         if path == "/api/analytics/costs":
@@ -4446,7 +4453,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             dash_root = FLOW_ROOT / "dashboard"
             if target_project_str:
                 proj = resolve_known_project(target_project_str)
-                flow = get_project_flow_root(proj) if proj else None
+                if proj is None:
+                    self.send_json({"ok": False, "error": "unknown or unregistered project"}, 403)
+                    return
+                flow = get_project_flow_root(proj)
                 dash_root = flow / "dashboard" if flow else None
             if dash_root is not None:
                 rel_file = path[len("/dashboard/"):].lstrip("/")
@@ -4582,6 +4592,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "requires_authorization": True,
                 }, 403)
                 return
+            if is_update and resolve_known_project(p_str) is None:
+                self.send_json({"ok": False, "error": "unknown or unregistered project"}, 403)
+                return
             p_dir = Path(p_str).resolve()
             p_dir.mkdir(parents=True, exist_ok=True)
             cmd = [sys.executable, str(TOOLS_DIR / "install.py"), str(p_dir), "--inside-repo"]
@@ -4671,12 +4684,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/graft/query":
-            if not graft:
-                self.send_json({"ok": False, "error": "Graft module not available in environment"}, 400)
-                return
             target_root = resolve_known_project(body.get("project"))
             if target_root is None:
                 self.send_json({"ok": False, "error": "unknown or unregistered project"}, 403)
+                return
+            if not graft:
+                self.send_json({"ok": False, "error": "Graft module not available in environment"}, 400)
                 return
             q = body.get("question", "")
             scope = body.get("path_scope", "")
@@ -4685,12 +4698,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/graft/impact":
-            if not graft:
-                self.send_json({"ok": False, "error": "Graft module not available in environment"}, 400)
-                return
             target_root = resolve_known_project(body.get("project"))
             if target_root is None:
                 self.send_json({"ok": False, "error": "unknown or unregistered project"}, 403)
+                return
+            if not graft:
+                self.send_json({"ok": False, "error": "Graft module not available in environment"}, 400)
                 return
             target = body.get("target", "")
             res = graft.graft_impact(target_root, target)
