@@ -4,7 +4,7 @@ Role: developer
 Tool: devin
 Model: swe-2-1-high
 Stage: 10
-Depends on: T-282, T-266
+Depends on: T-476, T-266
 Independent check: tester
 Branch: t-467-e2e-retry-migration-recovery
 Worktree: E:/Projects/AgentFlow/worktrees/t-467-e2e-retry-migration-recovery
