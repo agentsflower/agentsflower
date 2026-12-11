@@ -1,5 +1,13 @@
 # Session Log
 
+## 2026-12-11: T-472 recovered; T-266 pair evidence complete
+
+The background Orchestrator resolved the dead T-472 attempt without changing product code. Attempt 1 had written a complete pass Result but vanished before the launcher could record exit; acceptance also exposed one malformed evidence path in that Result. The Orchestrator corrected only the path typo below `## Result`, restored the exact merged artifact branch/worktree at f7737cd220981486b390557f7414822c3d274c77 so the still-pre-merge tester could be relaunched, and started attempt 2 with a clean `ACP_*`-free environment and unlimited task time. The fresh tester independently reran the live-HTTP driver and scoped `test_studio.py` check: 207 passed / 0 failed, Verdict pass. `accept.py` verify #3 passed and T-472 is done. T-266 now has both exact-SHA legs done (functional T-472, review T-473). The temporary T-266 branch/worktree restoration was removed after acceptance. T-282's dependencies are done and it was promoted to `ready`. The required pre-commit full suite ran 965 tests in 675s and failed only two documented Windows/environmental flake-wall cases (WinError 10053 in a studio origin test and a simulated fake-worker timing-out test); no product input changed in this session. No push/tag/deploy.
+
+## 2026-12-09: T-281 landed through carrier T-471; T-266 launched
+
+The background Orchestrator resolved the Stage-10 acceptance wall without direct product-code edits. T-281 artifact 7d1328a already had exact-SHA pair verification (T-469/T-470 pass) and two full-suite passes on a byte-identical input, but four acceptance retries failed only on unrelated Windows temp-file/process-timing flakes. T-281 was rejected to merge-only carrier T-471; the carrier contract was corrected for done-tester citation parsing and integrated trial-commit parent shape, then passed verify and integrated checks. T-471 merged as faa0af6 and is done; T-282 now depends on T-471+T-266. T-282 was re-routed and its medium assessment confirmed after the dependency edit. T-266 attempt 1 is running on devin swe-2-1-high. No push/tag/deploy.
+
 ## 2026-10-17: Accept runtime baseline and enable the rest of the pool
 
 T-022 and independent T-023 passed 158 full-suite tests plus focused checks;
@@ -592,3 +600,11 @@ Ended: T-449 blocked on the human's pair-vs-single decision (options in question
 - Open for the human (questions.md 2026-12-06, two entries): (1) ambient flake wall - approve flake-fix task / rescope Checks / change gate semantics; (2) T-446 pair-vs-single for T-454.
 
 Ended: two merge-ready artifacts (e77ebae, 510c07b) blocked on the flake decision; T-453 done; T-450 cancelled; T-454 blocked. All other open tasks remain awaiting-approval blocked.
+
+2026-12-09 background orchestrator (devin-background), ~08:41-09:25Z: triaged and restarted the Stage-10 tail.
+
+- The empty tick output was expected: `decide()` skips blocked rows. Manual ledger review showed T-266 and T-281 were genuinely unblocked. T-266 -> ready; T-281 -> launched attempt 1 after a fresh concrete-Devin assessment. T-281 is still running, with the Stage-9 exception reproduction/fix underway and the full suite in progress at the last log checkpoint.
+- T-283 was too broad (Jev complexity 1.83) and was cancelled as superseded by T-466/T-467/T-468. Those leaves were authored once, registered once, given tail dependencies T-282+T-266, and re-scoped to evidence-gap closure rather than duplicating accepted scenario coverage. Jev still rates them high-complexity but only high effort; further splitting was rejected as meaningless duplication. Adaptive rotation artifacts were not used; concrete swe-2-1-high is recorded.
+- Dependency graph repaired: T-282 waits T-281+T-266; T-284 and T-376 wait the three F24a leaves. T-282/T-284/T-376 were re-assessed after dependency edits; T-282/T-284 medium confirmations were explicit. T-376's stale agy backup lines were removed.
+- `.agentsflower/tasks/.runtime/stage10-pool-status.json` now reflects the live tail. No push/tag/deploy/remote CI action was performed. T-284 still requires exact human consent before any remote trigger.
+

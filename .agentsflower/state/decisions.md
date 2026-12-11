@@ -1,5 +1,12 @@
 # Decision Log
 
+## 2026-12-09: Scoped merge-only carrier evidence for the T-281 acceptance-flake wall
+
+1. T-281's artifact 7d1328a was not re-merged directly after four acceptance attempts. The artifact itself and the trial-merge content were byte-identical (tree `0f904a40eeab024285dd94802158adb82faa5ffb`), the exact-SHA pair T-469/T-470 passed, and the full suite had already passed twice on that input; repeated acceptance failures were unrelated Windows temp-file/process-timing flakes. Repeating the green whole suite again would have violated the project rule against re-running an unchanged green suite merely to fight the environment.
+2. Decision: reject T-281 to merge-only carrier T-471 and use scoped, deterministic Checks: the focused Stage-9 regression test, exact tree/parent validation, and `git diff --check`. This was not a bypass of independent evidence: `Independent check` cited only the done exact-SHA testers T-469/T-470, and the carrier was forbidden from editing content.
+3. Rejected alternatives: endless full-suite acceptance retries (expensive, environmentally nondeterministic, no new evidence); a blanket flake-tolerant full-suite wrapper (weaker and harder to audit); direct merge in the orchestrator chat (strictly forbidden); a gate-semantics change without a human-approved template task.
+4. Carrier-contract lesson recorded for future work: an integrated trial commit is temporary and has parents `HEAD + carrier SHA`, so artifact-parent assertions must be conditional on actually standing at the artifact commit, while the integrated check should assert content/tree equality.
+
 ## 2026-11-15: Copyright line transferred to AgentsFlower | Vladimir Chernetsov
 
 1. **LICENSE copyright (human instruction, 2026-11-15):** the MIT `LICENSE`

@@ -203,7 +203,7 @@ No additional plan approval is needed for the completed local task pool.
   instant comparison; Stage 10). After the T-455 merge the Orchestrator
   re-runs `accept.py` on T-449 and T-446; no contract changes.
 
-## 2026-12-08 - DECISION NEEDED: T-461 (functional verify of T-456) hit the same devin/devin-swe-2 tie T-456 fixes (OPEN)
+## 2026-12-08 - DECISION NEEDED: T-461 (functional verify of T-456) hit the same devin/devin-swe-2 tie T-456 fixes (RESOLVED: overtaken by events - T-456 merged on the T-462 leg, the tie gone, T-461 re-routed clean and completed as the functional leg) (RESOLVED)
 
 - Where things stand (as of 21:05Z): T-456's artifact 89c32fd is complete
   (Outcome completed, full suite 947/0 on the branch) and waits only on its
@@ -236,7 +236,7 @@ No additional plan approval is needed for the completed local task pool.
   for the human: whether T-461's post-merge functional verify is still wanted
   or can be cancelled as redundant.
 
-## 2026-12-08 - DECISION NEEDED: T-463 (merge-only carrier for T-446) admission refused on the effort axis, not the option (OPEN)
+## 2026-12-08 - DECISION NEEDED: T-463 (merge-only carrier for T-446) admission refused on the effort axis, not the option (RESOLVED: overtaken by events - post-T-460 assessment ok, T-463 launched on swe-2-1-high, done and merged) (RESOLVED)
 
 - Where things stand (as of 23:25Z): T-446's artifact 510c07b is pair-verified
   (T-453 functional + T-454 review, both Verdict pass; T-454 accepted 23:19Z)

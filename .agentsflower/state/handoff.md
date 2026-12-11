@@ -1,5 +1,31 @@
 # Session Handoff
 
+## Background session devin-background, 2026-12-11 ~01:40-02:07Z: T-472 recovered; T-282 ready
+
+- As of: 2026-12-11, main @ 8efab16 before this session's orchestration-memory commit; Stage 10 tail in progress.
+- Did: recovered T-472 after attempt 1 died with a completed pass Result. Corrected one evidence-path typo below `## Result`, restored the exact T-266 artifact branch/worktree at f7737cd220981486b390557f7414822c3d274c77 only for the recovery launch, and relaunched attempt 2 under a clean `ACP_*`-free environment. The tester independently reran the live-HTTP driver and scoped suite: 207 passed / 0 failed, Verdict pass; `accept.py` verify #3 passed and T-472 is done.
+- Result: T-266 remains done/merged with complete exact-SHA pair evidence (functional T-472 + review T-473). The temporary T-266 branch/worktree was removed again. T-282 was promoted to `ready`; its Jev assessment is medium-confirmed on devin swe-2-1-high. The required pre-commit full suite ran 965 tests in 675s and failed only two documented Windows/environmental flake-wall cases (WinError 10053 in a studio origin test and a simulated fake-worker timing-out test); no product input changed in this session.
+- Next: normal tick/launcher path starts T-282 (completed-artifact cleanup). When it completes, write/run its tester pair, accept it, then continue T-466/T-467/T-468 -> T-284/T-376. No push/tag/deploy; T-284 still requires exact human consent before any remote trigger.
+- Read first: this handoff, `.agentsflower/state/current-step.md`, ledger rows T-282/T-466/T-467/T-468/T-284/T-376/T-472/T-473, `.agentsflower/state/known-issues.md` 2026-12-11 recovery-trap entry.
+
+## Background session devin-background, 2026-12-09 ~13:39-14:10Z: T-281 landed through carrier T-471; T-266 launched
+
+- As of: 2026-12-09, main @ faa0af6; Stage 10 tail in progress.
+- Did: rejected T-281 -> T-471 after four acceptance attempts failed only on documented/environmental Windows fixture flakes despite two full-suite passes on the exact byte-identical artifact input. T-471 was a merge-only carrier of 7d1328a, independently covered by done exact-SHA pair T-469/T-470. Its first contract needed two orchestration corrections: cite only done tester IDs in `Independent check` and make the structural SHA/tree check context-aware because integrated trial commits have parents `HEAD + carrier`, not `HEAD + original artifact`.
+- Result: T-471 passed verify #3/#4 and integrated checks, merged as faa0af6, ledger done, worktree/branch cleaned. The Stage-9 exception closure is now on main. T-282's dependency was retargeted T-281 -> T-471; only T-266 still blocks it.
+- Running: T-266 attempt 1 on devin swe-2-1-high (selected-project bounds, `.agentsflower/tools/studio.py` + `.agentsflower/tests/test_studio.py`). Route assessment was fresh medium and preflight clean before launch.
+- Next: monitor T-266. If completed, set review, author/bind exact-SHA functional and review testers, run both, then accept T-266 only after required independent evidence passes. Then launch T-282 and the F24a leaf chain. No push/tag/deploy authorized.
+- Read first: this handoff, `.agentsflower/state/current-step.md`, ledger rows T-266/T-282/T-466/T-467/T-468/T-284/T-376, `.agentsflower/tasks/.runtime/T-266.1.log`.
+
+## Background session devin, 2026-12-09 ~08:41-09:25Z: Stage-10 tail triaged; T-281 launched, T-283 decomposed
+
+- As of: 2026-12-09, main @ 7c8363c before this session's orchestration-memory commit; Stage 10 tail in progress.
+- Did: verified the mechanical tick was empty only because it skips `blocked` rows. T-266 was dependency-unblocked through T-346 and promoted to `ready`; T-281 was dependency-unblocked through T-280, re-assessed after discarding the anomalous adaptive rotation, promoted, and launched cleanly. T-281 attempt 1 is still running; its log shows the retired Stage-9 exception reproduced, a tracked `run_task.py` admission fix implemented, focused tests green, live invocation refused under the fix, and the full suite still running.
+- Repaired the tail graph: T-282 now waits T-281+T-266; T-284/T-376 wait T-466+T-467+T-468. T-283 is cancelled as superseded by those F24a leaves. T-466/T-467/T-468 are authored, registered once, dependency-blocked, and assessed against their current evidence-gap contracts. Their Jev complexity stays high, but further splitting was rejected as duplication of already accepted coverage; concrete swe-2-1-high is recorded and adaptive rotation was rejected as unfit/paid.
+- T-282/T-284 have fresh confirmed medium Jev assessments after their dependency edits. T-376 has a fresh assessment, concrete swe-2-1-high, and its stale agy backup header was removed. T-284 remains absolutely forbidden from pushing or triggering remote CI without exact human consent.
+- Next: monitor T-281. On completion, bind exact-SHA functional and review-only tester contracts, run both, accept both before accepting T-281. Then launch T-266 once T-281 no longer overlaps `.agentsflower/tools/`/`.agentsflower/tests/`. Afterwards continue T-282 -> T-466/T-467/T-468 -> T-284/T-376. No push/tag/deploy authorized.
+- Read first: `.agentsflower/state/current-step.md`, `.agentsflower/tasks/.runtime/stage10-pool-status.json`, ledger rows T-266/T-281/T-282/T-466/T-467/T-468/T-284/T-376, and this session's log if still live.
+
 ## Background session devin, 2026-12-06 ~14:00-14:55Z: T-446 implemented+functionally verified; ambient TZ flake now walls off both pending merges
 
 - As of: 2026-12-06, main @ 7a7b8de; Stage 10 in progress.

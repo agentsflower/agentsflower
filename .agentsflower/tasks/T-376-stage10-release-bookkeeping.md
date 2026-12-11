@@ -2,11 +2,9 @@
 
 Role: developer
 Tool: devin
-Model: swe-2-high
-Backup Tool: agy
-Backup Model: gemini-3.8-flash-high
+Model: swe-2-1-high
 Stage: 10
-Depends on: T-283
+Depends on: T-466, T-467, T-468
 Independent check: tester
 Branch: t-376-stage10-release-bookkeeping
 Worktree: E:/Projects/AgentFlow/worktrees/t-376-stage10-release-bookkeeping

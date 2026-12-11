@@ -1,5 +1,7 @@
 # Known Issues
 
+- 2026-12-11 - pre-merge tester recovery trap after early developer acceptance: the mechanical flow can accept a developer when one exact-SHA tester is done even while another planned tester is still open; cleanup then removes the developer branch/worktree, so relaunching the remaining pre-merge tester fails preflight (`branch ... is at None`) and its review-isolation baseline cannot be reproduced. Observed on T-266/T-472. Recovery used here: restore the exact verified SHA as the original branch plus a clean worktree only for the recovery launch, then remove those temporary refs after the tester is accepted. A future machinery/policy repair should model required tester pairs or a post-merge tester mode; do not weaken exact-SHA evidence to work around it.
+
 - 2026-11-14 - `/api/task/create` (studio.py) still emits non-backticked
   `## Checks` bullets while `register_task_pool` emits the parseable form
   (T-235); the endpoint is synthesis-gated today but a task written through
@@ -439,3 +441,8 @@ Errors, dead ends, and constraints of the AgentFlow template. Each entry: date, 
   with unscoped full-suite Checks is unverifiable on this box. T-449's
   accept stopped on it (verify #2, sole failure); T-446 is next. Human
   decision pending in questions.md 2026-12-06.
+
+- 2026-12-09 - the acceptance flake wall is broader than the fixed dashboard TZ fixture. On this Windows host repeated full-suite verify/integrated runs intermittently fail from temp-file locking (`PermissionError` in scenario temp fixtures), orphaned fake-worker process chains in `test_run_task.py`, WinError 10053 in studio origin tests, and load-sensitive fake-attempt timing. T-281 hit four such acceptance failures even though its exact artifact/full-suite input had passed twice and the trial-merge tree was byte-identical. Isolated reruns passed. If these recur on main, prefer a fixture-hardening developer task; do not treat environmental reruns as new product evidence.
+- 2026-12-09 - carrier/merge-only task contract trap: `gate.integrated_problems` creates a temporary trial-merge commit with parents `HEAD` and the carrier SHA. A structural artifact check that always expects the original artifact as second parent passes in the artifact worktree but fails the integrated check. Write such checks context-aware: enforce second-parent shape only when HEAD is the artifact commit; otherwise enforce exact tree/content equality.
+
+- 2026-12-09 - devin swe-2-1-high one-shot workers sometimes emit only a short plan/assumption and exit 0 without using tools or writing a Result (observed on T-471 attempt 1 and T-266 attempt 1). The launcher honestly records exit 0/completed because the CLI exited cleanly; the orchestrator must treat an empty Result + unchanged branch as a no-op implementation attempt and relaunch after the lock clears. Later attempts on the same tasks did execute normally. Do not mistake the plan text for progress.

@@ -1,4 +1,52 @@
 # Current Step
+2026-12-11 (Stage 10 tail in progress) - background Orchestrator session
+T-472 recovered and is done: attempt 1 died after writing a pass Result; attempt 2
+independently reran the live-HTTP driver and scoped `test_studio.py` suite at exact
+SHA f7737cd220981486b390557f7414822c3d274c77 (207 passed / 0 failed), then accept
+verify passed. T-266 therefore has complete pair evidence (T-472 functional +
+T-473 review) and stays done/merged. The temporary exact-SHA branch/worktree
+restoration used for recovery was removed again. T-282 is now `ready` because
+T-471+T-266 are done. Next: let the normal launcher/tick path start T-282 and
+monitor it; after it completes, write/run its tester pair, accept it, then continue
+T-466/T-467/T-468 -> T-284/T-376. No push/tag/deploy; T-284 still requires exact
+human consent before any remote trigger.
+
+2026-12-09 (Stage 10 tail in progress) - background Orchestrator session
+T-471 is done and merged as faa0af6, landing T-281's Stage-9 exception closure.
+T-266 completed on exact SHA f7737cd220981486b390557f7414822c3d274c77 with the
+full suite green (965 passed / 0 failed / 6 skipped) and is `review`. Its exact-SHA
+tester pair is now running in parallel: T-472 functional and T-473 review, both on
+devin swe-2-1-high with scoped `test_studio.py` checks. T-282 is re-routed and
+medium-confirmed; it remains blocked only on T-266 acceptance. Next: when T-472
+and T-473 finish, accept passing tester(s), verify/accept T-266, then launch
+T-282 and continue T-466/T-467/T-468 -> T-284/T-376. No push/tag/deploy; T-284
+still requires exact human consent before any remote trigger.
+
+2026-12-09 (Stage 10 tail in progress) - background Orchestrator session
+`devin-background` broke the T-281 acceptance wall without changing product code
+in chat. T-281's artifact 7d1328a was already pair-verified (T-469/T-470 pass)
+and had two full-suite passes on a byte-identical input, but repeated full-suite
+acceptance reruns hit unrelated Windows temp-file/orphaned-fake-worker/timing
+flakes. T-281 was therefore rejected to merge-only carrier T-471. T-471 carried
+the exact artifact tree `0f904a40eeab024285dd94802158adb82faa5ffb`, passed
+verify and integrated checks, merged as main merge commit faa0af6, and is done.
+T-282 now depends on T-471+T-266; with T-471 done only T-266 blocks it. T-266
+attempt 1 is running on devin swe-2-1-high. Next: monitor T-266, author/bind its
+exact-SHA functional+review tester pair, accept it, then continue T-282 ->
+T-466/T-467/T-468 -> T-284/T-376. T-284 still requires exact human consent
+before any push or remote CI trigger. No push/tag/deploy authorized.
+
+2026-12-09 (Stage 10 tail in progress) - background Orchestrator session
+`devin-background` triaged the blocked Stage-10 tail rather than trusting the
+empty mechanical tick view. T-266 was promoted to `ready` after its real leaf
+dependency T-346; T-281 was promoted and launched after T-280. T-281 attempt 1
+is still running in its isolated worktree. T-283 was cancelled as too broad and
+superseded by decomposition leaves T-466/T-467/T-468; T-282 now waits for
+T-281+T-266, while T-284/T-376 wait for all three F24a leaves. T-284 still
+requires exact human consent before any push or remote CI trigger. Next: when
+T-281 completes, create its exact-SHA functional and review testers; after it is
+accepted, launch T-266, then proceed down the tail. No push/tag/deploy.
+
 2026-12-06 (Stage 10 in progress) - background Orchestrator session
 devin-background ran the T-446 chain and the resolved T-449 decision. T-446's
 stale routing was re-assessed (Jev medium, devin) and the task launched +
