@@ -5,11 +5,12 @@ independently reran the live-HTTP driver and scoped `test_studio.py` suite at ex
 SHA f7737cd220981486b390557f7414822c3d274c77 (207 passed / 0 failed), then accept
 verify passed. T-266 therefore has complete pair evidence (T-472 functional +
 T-473 review) and stays done/merged. The temporary exact-SHA branch/worktree
-restoration used for recovery was removed again. T-282 is now `ready` because
-T-471+T-266 are done. Next: let the normal launcher/tick path start T-282 and
-monitor it; after it completes, write/run its tester pair, accept it, then continue
-T-466/T-467/T-468 -> T-284/T-376. No push/tag/deploy; T-284 still requires exact
-human consent before any remote trigger.
+restoration used for recovery was removed again. T-282 is now `in progress`:
+attempt 1 started on devin swe-2-1-high at 2026-12-11T02:21:22Z under a clean
+`ACP_*`-free environment with unlimited task time. Next: monitor T-282; after it
+completes, write/run its tester pair, accept it, then continue T-466/T-467/T-468
+-> T-284/T-376. No push/tag/deploy; T-284 still requires exact human consent
+before any remote trigger.
 
 2026-12-09 (Stage 10 tail in progress) - background Orchestrator session
 T-471 is done and merged as faa0af6, landing T-281's Stage-9 exception closure.

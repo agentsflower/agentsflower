@@ -1,11 +1,11 @@
 # Session Handoff
 
-## Background session devin-background, 2026-12-11 ~01:40-02:07Z: T-472 recovered; T-282 ready
+## Background session devin-background, 2026-12-11 ~01:40-02:25Z: T-472 recovered; T-282 launched
 
-- As of: 2026-12-11, main @ 8efab16 before this session's orchestration-memory commit; Stage 10 tail in progress.
+- As of: 2026-12-11, main @ f966947 plus this session-end ledger/memory update; Stage 10 tail in progress.
 - Did: recovered T-472 after attempt 1 died with a completed pass Result. Corrected one evidence-path typo below `## Result`, restored the exact T-266 artifact branch/worktree at f7737cd220981486b390557f7414822c3d274c77 only for the recovery launch, and relaunched attempt 2 under a clean `ACP_*`-free environment. The tester independently reran the live-HTTP driver and scoped suite: 207 passed / 0 failed, Verdict pass; `accept.py` verify #3 passed and T-472 is done.
 - Result: T-266 remains done/merged with complete exact-SHA pair evidence (functional T-472 + review T-473). The temporary T-266 branch/worktree was removed again. T-282 was promoted to `ready`; its Jev assessment is medium-confirmed on devin swe-2-1-high. The required pre-commit full suite ran 965 tests in 675s and failed only two documented Windows/environmental flake-wall cases (WinError 10053 in a studio origin test and a simulated fake-worker timing-out test); no product input changed in this session.
-- Next: normal tick/launcher path starts T-282 (completed-artifact cleanup). When it completes, write/run its tester pair, accept it, then continue T-466/T-467/T-468 -> T-284/T-376. No push/tag/deploy; T-284 still requires exact human consent before any remote trigger.
+- Next: monitor T-282 attempt 1 (started 2026-12-11T02:21:22Z, devin swe-2-1-high, clean `ACP_*`-free env, unlimited task time). When it completes, write/run its tester pair, accept it, then continue T-466/T-467/T-468 -> T-284/T-376. No push/tag/deploy; T-284 still requires exact human consent before any remote trigger.
 - Read first: this handoff, `.agentsflower/state/current-step.md`, ledger rows T-282/T-466/T-467/T-468/T-284/T-376/T-472/T-473, `.agentsflower/state/known-issues.md` 2026-12-11 recovery-trap entry.
 
 ## Background session devin-background, 2026-12-09 ~13:39-14:10Z: T-281 landed through carrier T-471; T-266 launched
