@@ -1,5 +1,13 @@
 # Session Log
 
+## 2026-12-11: T-376/T-284 completed; exact-SHA tester wave launched
+
+T-376 attempt 2 completed at `430b65f27e0579e76f8c747c6ed82d3a87bcd52d` with the Stage-10 release bookkeeping sweep (VERSION 2.19.0, README badge sync, grouped CHANGELOG/migration notes and the dated batch-deviation decision). T-284 attempt 1 completed at `d6285089fb27e3a2475d084929a0cde62e519118` with local-only remote-CI candidate preparation; no push, dispatch, trigger, run id or matrix result exists or is claimed. The exact human-consent question for the candidate push was copied to `questions.md`. Exact-SHA testers were authored, Jev-routed medium, confirmed on concrete devin `swe-2-1-high`, and launched: T-486/T-487 for T-376 and T-488/T-489 for T-284. Main's pre-commit full suite passed 972 tests / 0 failed / 7 skipped. No push/tag/deploy.
+
+## 2026-12-11: T-376 no-op attempt relaunched
+
+The background Orchestrator verified the tick need for T-376 before acting: attempt 1 exited cleanly but emitted only its initial plan, wrote no Result, and left the branch/worktree unchanged and clean at `683f408`. This matches the documented devin `swe-2-1-high` one-shot no-op known issue, so T-376 was relaunched without a contract edit. Attempt 2 is running on devin `swe-2-1-high` (started 2026-12-11T11:57:59Z, unlimited). T-284 attempt 1 is still running and remains forbidden from pushing or triggering remote CI without exact human consent. No push/tag/deploy.
+
 ## 2026-12-11: T-376 and T-284 unblocked/launched
 
 After the F24a wave closed, the Orchestrator retargeted T-376/T-284 dependencies from rejected T-466 to done successor T-483, freshly routed both tasks medium, kept concrete devin `swe-2-1-high` (rejecting T-376's zero-priced adaptive rotation), promoted both ready, and launched attempt 1 of each. T-284 remains limited to local preparation unless the human explicitly consents to a push/remote CI trigger. No push/tag/deploy.

@@ -1,4 +1,21 @@
 # Current Step
+
+2026-12-11 (T-376/T-284 completed; exact-SHA tester wave running) - background Orchestrator session
+T-376 attempt 2 completed cleanly at `430b65f27e0579e76f8c747c6ed82d3a87bcd52d`
+after the first no-op attempt recovery. Its bookkeeping artifact changes only
+`CHANGELOG.md`, `.agentsflower/VERSION`, `.agentsflower/state/decisions.md` and
+the README badge: VERSION 2.19.0, coverage index, migration notes and the dated
+batch-sweep decision are present. T-284 attempt 1 completed cleanly at
+`d6285089fb27e3a2475d084929a0cde62e519118`; it changed only
+`.agentsflower/docs/release-validation.md`, separated local evidence from remote
+status, and explicitly did not push/dispatch/trigger remote CI. Its exact consent
+request is now copied into `questions.md` for the human. Four exact-SHA testers
+are running on devin `swe-2-1-high`: T-486/T-487 verify+review T-376 @ 430b65f,
+and T-488/T-489 verify+review T-284 @ d628508. The pre-commit full suite on main
+passed 972 tests / 0 failed / 7 skipped. Next: monitor all four testers; accept
+each tester only after Result/evidence inspection, then accept T-376/T-284 only
+when both pair legs pass on the exact SHA. No push/tag/deploy.
+
 2026-12-11 (F24a leaf wave complete) - background Orchestrator session
 All three F24a evidence leaves are now closed on main. T-467 is done at
 `58b008d447d6c0ba209050d14861556f9bf03d0c` (merge `9bbdb25`); T-468 is done at

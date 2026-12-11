@@ -268,3 +268,13 @@ No additional plan approval is needed for the completed local task pool.
   free-preferred rule) rather than the adaptive rotation (Jev scored adaptive
   0.00; deviation recorded at admission). Option A's human-exception was not
   needed.
+
+## 2026-12-11 - DECISION NEEDED: remote CI candidate push consent (T-284)
+
+T-284 completed local preparation only. It did not push, dispatch or trigger remote CI.
+The exact consent request recorded verbatim by the task is:
+
+"May I push 71e1dddbd4321b8c98273b4fc6b4ce361d6f0e28 to origin as refs/heads/ci-candidate-71e1ddd so the push trigger runs the CI matrix on that exact commit?"
+
+What waits on it: only the optional remote CI evidence gap. No push/tag/deploy is
+authorized without the human's explicit answer to this exact request.

@@ -1,5 +1,14 @@
 # Session Handoff
 
+## Background session devin-background, 2026-12-11 ~11:54-12:07Z: T-376 no-op attempt relaunched
+
+- As of: 2026-12-11, main @ `7d9db76` plus the pending orchestration-memory commit; Stage-10 tail workers T-376 and T-284 are running.
+- Claimed the heartbeat for tick need `T-376 developer Outcome missing (attempt exited): decide`. Evidence before acting: attempt 1 exited 0/`stopReason: completed` after about two minutes; the log contains only the worker's initial Russian plan/assumptions; the canonical Task File has an empty `## Result`; the branch and worktree have no commit beyond `683f408` and no uncommitted files. This is the documented 2026-12-09 devin `swe-2-1-high` one-shot no-op class, not usable progress.
+- Action: relaunched T-376 through `run_task.py` under a clean `ACP_*`-free environment. Because there was no draft or artifact, no `Resume` edit was needed. Attempt 2 is running in the same worktree on devin `swe-2-1-high` (pid 39480, started 2026-12-11T11:57:59Z, unlimited). Heartbeat refreshed after launch.
+- Still running: T-284 attempt 1 (pid 47908, started 2026-12-11T11:50:46Z). At this checkpoint its worktree shows only an uncommitted `.agentsflower/docs/release-validation.md` draft; do not treat that as a Result. T-284 remains forbidden from pushing or triggering remote CI without exact human consent.
+- Next: when either worker exits, read the real Result and decide. If a developer completes, author/bind both an exact-SHA functional tester and an exact-SHA review tester; accept the developer only after both pair legs pass on the same SHA. If T-376 again exits with empty Result and unchanged branch, treat it as Recovery again rather than evidence. No push/tag/deploy.
+- Read first: this handoff, `.agentsflower/state/current-step.md`, `.agentsflower/state/known-issues.md` entry `2026-12-09 - devin swe-2-1-high one-shot workers`, `.agentsflower/tasks/.runtime/T-376.2.log`, `.agentsflower/tasks/.runtime/T-284.1.log`, and ledger rows T-284/T-376.
+
 ## Background session devin-background, 2026-12-11 ~10:20-11:50Z: F24a leaf wave complete
 
 - As of: 2026-12-11, main @ `71e1ddd` plus the pending final memory commit; Stage-10 F24a evidence wave is complete locally.

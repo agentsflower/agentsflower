@@ -75,3 +75,22 @@ the badge format requires it (check README for `version-` badge).
 - `git diff --check`
 
 ## Result
+Outcome: completed
+Change: 430b65f27e0579e76f8c747c6ed82d3a87bcd52d on t-376-stage10-release-bookkeeping
+Files:
+- CHANGELOG.md - added the 2.19.0 Stage-10 functional-repair release entry with grouped landed-change notes, installed-project migration notes, and a full merge coverage index
+- .agentsflower/VERSION - bumped once from 2.18.2 to 2.19.0
+- .agentsflower/state/decisions.md - added the dated batch-sweep decision and recorded the contracts-did-not-carry-bookkeeping deviation
+- README.md - synchronized the version badge to 2.19.0
+Checks:
+- `python -c "import re,pathlib; v=pathlib.Path('.agentsflower/VERSION').read_text().strip(); assert 'version-'+v in pathlib.Path('README.md').read_text(encoding='utf-8'), 'README badge out of sync with VERSION'"` -> pass (exit 0)
+- `git diff --check` -> pass (exit 0, no output)
+Criteria:
+- B-01: pass - the 2.19.0 entry covers every Stage-10 first-parent landing merge after the 2.18.2 release, including the template-owned test-only merges, groups them by feature area, and gives installed-project migration notes; the coverage index also names the three reachable carrier-integration merges. evidence: CHANGELOG.md
+- B-02: pass - VERSION is bumped exactly once for this release to 2.19.0 and the README version badge is synchronized. evidence: .agentsflower/VERSION
+- B-03: pass - the dated decision records the batch sweep, the narrow-contract bookkeeping deviation, and why this is not a precedent for future omissions. evidence: .agentsflower/state/decisions.md
+- B-04: pass - all 71 full merge SHAs cited in the coverage index were mechanically validated with `git merge-base --is-ancestor <sha> main` and `git cat-file`; all are merge commits reachable from main, and no unmerged task is claimed. evidence: CHANGELOG.md
+Found, not fixed:
+- The root `AGENTS.md` template block still displays `AgentsFlower version: 2.18.2`; that file is outside this task's Allowed files, and the contract's synchronization requirement names only the README badge.
+Proposed memory updates:
+- none beyond the task-scoped decisions.md entry already written
