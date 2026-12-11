@@ -1,0 +1,107 @@
+{
+  "updated": "2026-12-11T02:44:15.301592+00:00",
+  "holder": "devin-t282-worker",
+  "session": "T-282-attempt-1",
+  "coverageMap": ".agentsflower/state/stage10-coverage-map.md",
+  "counts": {
+    "cancelled": 19,
+    "done": 199,
+    "rejected": 6,
+    "in progress": 1,
+    "blocked": 5
+  },
+  "tail": {
+    "T-266": {
+      "status": "done",
+      "depends": "T-346",
+      "notes": "F15b completed on f7737cd; full suite 965/0/6 skipped, awaits exact-SHA tester pair"
+    },
+    "T-281": {
+      "status": "rejected",
+      "depends": "T-280",
+      "notes": "-> T-471: artifact 7d1328a pair-verified (T-469/T-470 pass) and full-suite green twice; acceptance verify/integrated reruns hit only documented unrelated Windows fixture/environment flakes - merge-only carrier successor"
+    },
+    "T-282": {
+      "status": "in progress",
+      "depends": "T-471,T-266",
+      "notes": "F23c worktree+runtime inventory; dependencies T-471+T-266 done 2026-12-11; ready for launch at the pool tail"
+    },
+    "T-283": {
+      "status": "cancelled",
+      "depends": "T-282",
+      "notes": "F24a superseded by T-466/T-467/T-468: Jev complexity 1.83 triggered the stage brief decomposition mandate"
+    },
+    "T-284": {
+      "status": "blocked",
+      "depends": "T-466,T-467,T-468",
+      "notes": "F24b ci.yml; waits F24a decomposition leaves plus exact human consent before any remote trigger"
+    },
+    "T-376": {
+      "status": "blocked",
+      "depends": "T-466,T-467,T-468",
+      "notes": "F25a CHANGELOG+VERSION+decisions sweep; waits F24a leaves; Jev medium confirmed on concrete swe-2-1-high, adaptive rotation rejected as unfit/paid"
+    },
+    "T-466": {
+      "status": "blocked",
+      "depends": "T-282,T-266",
+      "notes": "F24a lifecycle decomposition leaf; waits T-282+T-266; Jev medium confirmed on concrete swe-2-1-high, adaptive rotation rejected as unfit/paid"
+    },
+    "T-467": {
+      "status": "blocked",
+      "depends": "T-282,T-266",
+      "notes": "F24a operations decomposition leaf; waits T-282+T-266; Jev medium confirmed on concrete swe-2-1-high, adaptive rotation rejected as unfit/paid"
+    },
+    "T-468": {
+      "status": "blocked",
+      "depends": "T-282,T-266",
+      "notes": "F24a interfaces decomposition leaf; waits T-282+T-266; Jev medium confirmed on concrete swe-2-1-high, adaptive rotation rejected as unfit/paid"
+    },
+    "T-471": {
+      "status": "done",
+      "depends": "none",
+      "notes": "merge-only carrier completed; verifies exact T-281 artifact tree carried unchanged"
+    },
+    "T-472": {
+      "status": "done",
+      "depends": "T-266",
+      "notes": "exact-SHA functional tester for T-266 @ f7737cd; scoped studio evidence"
+    },
+    "T-473": {
+      "status": "done",
+      "depends": "T-266",
+      "notes": "review tester completed Verdict pass for T-266 exact SHA f7737cd"
+    }
+  },
+  "artifactCleanup": {
+    "status": "reconciled by T-282 attempt 1",
+    "worktreesRemoved": 41,
+    "branchesRemoved": 46,
+    "worktreesKept": [
+      {
+        "task": "T-040",
+        "reason": "uncommitted draft files preserved"
+      },
+      {
+        "task": "T-072",
+        "reason": "uncommitted draft files preserved"
+      },
+      {
+        "task": "T-186",
+        "reason": "uncommitted draft files preserved"
+      },
+      {
+        "task": "T-282",
+        "reason": "active task"
+      }
+    ],
+    "runtimeRecords": "kept as audit/evidence; no stale running attempt outside active T-282; stage10-pool-status refreshed",
+    "evidence": ".agentsflower/tasks/.runtime/T-282.evidence/T-282.inventory.json"
+  },
+  "blockers": [
+    "T-282 in progress; T-466/T-467/T-468 remain dependency-blocked on it",
+    "T-284 remote trigger still requires exact human consent after local readiness",
+    "T-040/T-072/T-186 dirty historical worktrees intentionally preserved because unresolved uncommitted drafts must not be deleted"
+  ],
+  "notes": "T-282 reconciled terminal task worktrees/branches only when the inventory recorded owner, preserved SHA and accepted replacement. Runtime audit/evidence records are preserved; ledger required no row mutation because it already reflects the active/blocked/terminal states.",
+  "ledgerScope": "rows whose ledger Stage field is 10; tester rows with a blank Stage are outside this legacy count, matching recompute_pool_status.py"
+}

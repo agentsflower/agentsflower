@@ -1,0 +1,2412 @@
+{
+  "startedAt": "2026-12-11T02:43:33.957128+00:00",
+  "worktrees": [
+    {
+      "owner": "T-001 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-001-python-launcher-parity",
+      "branch": "t-001-python-launcher-parity",
+      "preservedSha": "06b7e3afb2e6d85bc5f5e54ad9e9a80ccea2d62f",
+      "acceptedReplacement": {
+        "task": "T-020",
+        "commit": "bafc2a02060146c0cf880e27bd66e4217d878399",
+        "chain": [
+          "T-001",
+          "T-012",
+          "T-014",
+          "T-016",
+          "T-018",
+          "T-020"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-001-python-launcher-parity"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-009 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-009-multi-os-ci",
+      "branch": "t-009-multi-os-ci",
+      "preservedSha": "6fe56f3418ac0d8e3b7a1c8e715ae9b37d56fc35",
+      "acceptedReplacement": {
+        "task": "T-026",
+        "commit": "a0b9c697a36e9d6bc5b0f94eaeb61fef96d1798c",
+        "chain": [
+          "T-009",
+          "T-026"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-009-multi-os-ci"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-012 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-012-launcher-recovery",
+      "branch": "t-012-launcher-recovery",
+      "preservedSha": "87de72c4d71992c53fd7d34d6f5c1278580c8a78",
+      "acceptedReplacement": {
+        "task": "T-020",
+        "commit": "bafc2a02060146c0cf880e27bd66e4217d878399",
+        "chain": [
+          "T-012",
+          "T-014",
+          "T-016",
+          "T-018",
+          "T-020"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-012-launcher-recovery"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-014 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-014-model-preflight",
+      "branch": "t-014-model-preflight",
+      "preservedSha": "549245f758dfa10419b119a86e2cb720b489e4c6",
+      "acceptedReplacement": {
+        "task": "T-020",
+        "commit": "bafc2a02060146c0cf880e27bd66e4217d878399",
+        "chain": [
+          "T-014",
+          "T-016",
+          "T-018",
+          "T-020"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-014-model-preflight"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-016 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-016-probe-hardening",
+      "branch": "t-016-probe-hardening",
+      "preservedSha": "1e0bd876a4c3247416f6ccc3dd9c89970a36d695",
+      "acceptedReplacement": {
+        "task": "T-020",
+        "commit": "bafc2a02060146c0cf880e27bd66e4217d878399",
+        "chain": [
+          "T-016",
+          "T-018",
+          "T-020"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-016-probe-hardening"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-028 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-028-lifecycle-trust",
+      "branch": "t-028-lifecycle-trust",
+      "preservedSha": "2c5815718d19448ce6ac15cc66b2c38ff6f605e2",
+      "acceptedReplacement": {
+        "task": "T-050",
+        "commit": "00852c1698d14ece7dcc56d005ec2eb7f25e803f",
+        "chain": [
+          "T-028",
+          "T-050"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-028-lifecycle-trust"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-030 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-030-recoverable-handover",
+      "branch": "t-030-recoverable-handover",
+      "preservedSha": "f6d746bec79dc703df4b57f15c7b982b44c5fdc5",
+      "acceptedReplacement": {
+        "task": "T-056",
+        "commit": "5b3797bc6e483dce3b579c0f2c94f26acf466f58",
+        "chain": [
+          "T-030",
+          "T-052",
+          "T-056"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-030-recoverable-handover"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-032 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-032-completion-gate",
+      "branch": "t-032-completion-gate",
+      "preservedSha": "a4f0642a911befd8769a40fbbe13feeb579a045c",
+      "acceptedReplacement": {
+        "task": "T-064",
+        "commit": "7f208e2eb85b88af80acc8b9b2694ce28dd2eb45",
+        "chain": [
+          "T-032",
+          "T-060",
+          "T-064"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-032-completion-gate"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-034 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-034-bounded-autonomy",
+      "branch": "t-034-bounded-autonomy",
+      "preservedSha": "ccd74ba1fd0b046a952f4a42fec8ade70b1cb7d1",
+      "acceptedReplacement": {
+        "task": "T-070",
+        "commit": "52250de0747d7dc7f81e459b556d14befb7fcc8d",
+        "chain": [
+          "T-034",
+          "T-070"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-034-bounded-autonomy"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-044 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-044-dashboard-data",
+      "branch": "t-044-dashboard-data",
+      "preservedSha": "1d0895089d63a51e7b5987a98c34b449090f368f",
+      "acceptedReplacement": {
+        "task": "T-107",
+        "commit": "096040e406d225ee96bd7fcd39a6785e0291945d",
+        "chain": [
+          "T-044",
+          "T-107"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-044-dashboard-data"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-046 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-046-dashboard-ui",
+      "branch": "t-046-dashboard-ui",
+      "preservedSha": "822c3ecff773e40427197d16098d8531703f0d95",
+      "acceptedReplacement": {
+        "task": "T-110",
+        "commit": "822c3ecff773e40427197d16098d8531703f0d95",
+        "chain": [
+          "T-046",
+          "T-110"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-046-dashboard-ui"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-052 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-052-limit-detection-fix",
+      "branch": "t-052-limit-detection-fix",
+      "preservedSha": "5b3797bc6e483dce3b579c0f2c94f26acf466f58",
+      "acceptedReplacement": {
+        "task": "T-056",
+        "commit": "5b3797bc6e483dce3b579c0f2c94f26acf466f58",
+        "chain": [
+          "T-052",
+          "T-056"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-052-limit-detection-fix"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-060 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-060-completion-gate-final",
+      "branch": "t-060-completion-gate-final",
+      "preservedSha": "9c7450ae4ffa7b8a1d648cb3727365b9e298f731",
+      "acceptedReplacement": {
+        "task": "T-064",
+        "commit": "7f208e2eb85b88af80acc8b9b2694ce28dd2eb45",
+        "chain": [
+          "T-060",
+          "T-064"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-060-completion-gate-final"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-074 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-074-routing-core-recovery",
+      "branch": "t-074-routing-core-recovery",
+      "preservedSha": "5a6510c9b76201ccce35d1a10ce685be0d76a6e2",
+      "acceptedReplacement": {
+        "task": "T-084",
+        "commit": "fc2c37cc7144d7a5788ac6ee797f4b1020d34025",
+        "chain": [
+          "T-074",
+          "T-082",
+          "T-084"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-074-routing-core-recovery"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-076 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-076-routing-launch-integration",
+      "branch": "t-076-routing-launch-integration",
+      "preservedSha": "07fbeed18e6a8d1a60eee491e1b81171b8090a6d",
+      "acceptedReplacement": {
+        "task": "T-089",
+        "commit": "52b06aacbd1a5b5874b82cf8ff1813d17ac65a40",
+        "chain": [
+          "T-076",
+          "T-087",
+          "T-089"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-076-routing-launch-integration"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-078 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-078-routing-scheduler-integration",
+      "branch": "t-078-routing-scheduler-integration",
+      "preservedSha": "0ba5d377f0deeae979588b23d8f29585b3a70cde",
+      "acceptedReplacement": {
+        "task": "T-096",
+        "commit": "67549594f049f1df2293acd9f9902c7090ddcf8a",
+        "chain": [
+          "T-078",
+          "T-091",
+          "T-093",
+          "T-094",
+          "T-095",
+          "T-096"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-078-routing-scheduler-integration"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-082 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-082-backup-hold-admission",
+      "branch": "t-082-backup-hold-admission",
+      "preservedSha": "fc2c37cc7144d7a5788ac6ee797f4b1020d34025",
+      "acceptedReplacement": {
+        "task": "T-084",
+        "commit": "fc2c37cc7144d7a5788ac6ee797f4b1020d34025",
+        "chain": [
+          "T-082",
+          "T-084"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-082-backup-hold-admission"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-087 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-087-codex-config-alias-admission",
+      "branch": "t-087-codex-config-alias-admission",
+      "preservedSha": "f6bc519631813c07583e7c5b527df97671266f84",
+      "acceptedReplacement": {
+        "task": "T-089",
+        "commit": "52b06aacbd1a5b5874b82cf8ff1813d17ac65a40",
+        "chain": [
+          "T-087",
+          "T-089"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-087-codex-config-alias-admission"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-091 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-091-tester-independence-preference",
+      "branch": "t-091-tester-independence-preference",
+      "preservedSha": "0bf4ac09fa08ef2c7cd77f6591993460511ebe07",
+      "acceptedReplacement": {
+        "task": "T-096",
+        "commit": "67549594f049f1df2293acd9f9902c7090ddcf8a",
+        "chain": [
+          "T-091",
+          "T-093",
+          "T-094",
+          "T-095",
+          "T-096"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-091-tester-independence-preference"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-094 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-094-fixed-clock-test-repair",
+      "branch": "t-094-fixed-clock-test-repair",
+      "preservedSha": "04773311aafce6c3f98831a5f862c8c745566da6",
+      "acceptedReplacement": {
+        "task": "T-096",
+        "commit": "67549594f049f1df2293acd9f9902c7090ddcf8a",
+        "chain": [
+          "T-094",
+          "T-095",
+          "T-096"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-094-fixed-clock-test-repair"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-095 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentflow-t-095-fixed-clock-carrier",
+      "branch": "t-095-fixed-clock-carrier",
+      "preservedSha": "04773311aafce6c3f98831a5f862c8c745566da6",
+      "acceptedReplacement": {
+        "task": "T-096",
+        "commit": "67549594f049f1df2293acd9f9902c7090ddcf8a",
+        "chain": [
+          "T-095",
+          "T-096"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentflow-t-095-fixed-clock-carrier"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-185 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/AgentFlow-t-185-graph-rendering-compatibility-release",
+      "branch": "t-185-graph-rendering-compatibility-release",
+      "preservedSha": "ba39650b65a16a20c8a127e8cf30452283190af1",
+      "acceptedReplacement": {
+        "task": "T-190",
+        "commit": "608750770ec035a9f4200701c819f6323cbec3b4",
+        "chain": [
+          "T-185",
+          "T-190"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/AgentFlow-t-185-graph-rendering-compatibility-release"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-188 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/AgentFlow-t-188-finalize-preserved-graph-analytics",
+      "branch": "t-188-finalize-preserved-graph-analytics",
+      "preservedSha": "6088f7b0b0a96c9746c810c326190c3ce41b112f",
+      "acceptedReplacement": {
+        "task": "T-190",
+        "commit": "608750770ec035a9f4200701c819f6323cbec3b4",
+        "chain": [
+          "T-188",
+          "T-190"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/AgentFlow-t-188-finalize-preserved-graph-analytics"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-139 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentsflower-t-139-skill-frontend-art-direction",
+      "branch": "t-139-skill-frontend-art-direction",
+      "preservedSha": "914f968b27501fc2e57dc7a62fbb958456b84ca3",
+      "acceptedReplacement": {
+        "task": "T-143",
+        "commit": "63e03281ecd45a83826932fccde39f64fa5e03af",
+        "chain": [
+          "T-139",
+          "T-143"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentsflower-t-139-skill-frontend-art-direction"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-144 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/agentsflower-t-144-studio-analytics-roadmap-mockup-alignment",
+      "branch": "t-144-studio-analytics-roadmap-mockup-alignment",
+      "preservedSha": "9446803015678288cc95f6fa09c4dc65415e1144",
+      "acceptedReplacement": {
+        "task": "T-148",
+        "commit": "9446803015678288cc95f6fa09c4dc65415e1144",
+        "chain": [
+          "T-144",
+          "T-148"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/agentsflower-t-144-studio-analytics-roadmap-mockup-alignment"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-194 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-194-routing-admission-enforcement",
+      "branch": "t-194-routing-admission-enforcement",
+      "preservedSha": "e011c531b67c75436e4fc87dc5a567b42e6bd485",
+      "acceptedReplacement": {
+        "task": "T-208",
+        "commit": "890ed8914ab17bd9174258b97b0fcb2c4b0eb4bc",
+        "chain": [
+          "T-194",
+          "T-208"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-194-routing-admission-enforcement"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-195 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-195-routing-telemetry-and-docs",
+      "branch": "t-195-routing-telemetry-and-docs",
+      "preservedSha": "417c0b904607f1013a6fcf8ec790bc85c91e0856",
+      "acceptedReplacement": {
+        "task": "T-205",
+        "commit": "cc9e3f0cbb46916b2563235741096678f3c7429d",
+        "chain": [
+          "T-195",
+          "T-203",
+          "T-205"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-195-routing-telemetry-and-docs"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-197 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-197-migrate-routing-fixtures",
+      "branch": "t-197-migrate-routing-fixtures",
+      "preservedSha": "52cb30a8d8d6571138a0d3bf9c8570a8f7320604",
+      "acceptedReplacement": {
+        "task": "T-208",
+        "commit": "890ed8914ab17bd9174258b97b0fcb2c4b0eb4bc",
+        "chain": [
+          "T-197",
+          "T-208"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-197-migrate-routing-fixtures"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-198 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-198-migrate-approval-fixture",
+      "branch": "t-198-migrate-approval-fixture",
+      "preservedSha": "25f956befaf9866f4bbcab6bd60de60522e3f552",
+      "acceptedReplacement": {
+        "task": "T-208",
+        "commit": "890ed8914ab17bd9174258b97b0fcb2c4b0eb4bc",
+        "chain": [
+          "T-198",
+          "T-208"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-198-migrate-approval-fixture"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-200 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-200-accept-routing-fixture-chain",
+      "branch": "t-200-accept-routing-fixture-chain",
+      "preservedSha": "25f956befaf9866f4bbcab6bd60de60522e3f552",
+      "acceptedReplacement": {
+        "task": "T-208",
+        "commit": "890ed8914ab17bd9174258b97b0fcb2c4b0eb4bc",
+        "chain": [
+          "T-200",
+          "T-208"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-200-accept-routing-fixture-chain"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-203 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-203-carry-telemetry-and-isolate-capacity",
+      "branch": "t-203-carry-telemetry-and-isolate-capacity",
+      "preservedSha": "fde60992a4ab5c6a6cf865174bca677fdabc6930",
+      "acceptedReplacement": {
+        "task": "T-205",
+        "commit": "cc9e3f0cbb46916b2563235741096678f3c7429d",
+        "chain": [
+          "T-203",
+          "T-205"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-203-carry-telemetry-and-isolate-capacity"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-224 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-223-complete-agentsflower-repair",
+      "branch": "t-224-finish-preserved-core-repair",
+      "preservedSha": "7944218324648739e95815dad477e4ad78735f9b",
+      "acceptedReplacement": {
+        "task": "T-225",
+        "commit": "d6b4e759c0e1b25e3310500b1374d09c43455051",
+        "chain": [
+          "T-224",
+          "T-225"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-223-complete-agentsflower-repair"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-231 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-231-audit-agentflow-occurrences",
+      "branch": "t-231-audit-agentflow-occurrences",
+      "preservedSha": "927515cf034a9c8258291915a2a31d8fa1325093",
+      "acceptedReplacement": {
+        "task": "T-279",
+        "commit": "651e6f4c540e7923e8cff88a16c913b325c07015",
+        "chain": [
+          "T-231",
+          "T-279"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-231-audit-agentflow-occurrences"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-233 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-233-idempotent-pool-registration",
+      "branch": "t-233-idempotent-pool-registration",
+      "preservedSha": "f2969e2703310c3e57fdf9be0df271024f7b726b",
+      "acceptedReplacement": {
+        "task": "T-233",
+        "commit": "f2969e2703310c3e57fdf9be0df271024f7b726b",
+        "chain": [
+          "T-233"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-233-idempotent-pool-registration"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-264 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-264-serialized-studio-writes",
+      "branch": "t-264-serialized-studio-writes",
+      "preservedSha": "c90676c918aaff0c1ce37405dcc973fcfc33af57",
+      "acceptedReplacement": {
+        "task": "T-459",
+        "commit": "36560f57d2e644417de69f36502b3b9e69c2a052",
+        "chain": [
+          "T-264",
+          "T-449",
+          "T-459"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-264-serialized-studio-writes"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-269 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-269-dashboard-snapshot-complete",
+      "branch": "t-269-dashboard-snapshot-complete",
+      "preservedSha": "7505559086ab6b38f52fefabdabd9a866157a25f",
+      "acceptedReplacement": {
+        "task": "T-269",
+        "commit": "7505559086ab6b38f52fefabdabd9a866157a25f",
+        "chain": [
+          "T-269"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-269-dashboard-snapshot-complete"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-271 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-271-mv3-csp-token-rules",
+      "branch": "t-271-mv3-csp-token-rules",
+      "preservedSha": "16eed0cfdf0c8180cc46072ffe3b598c38cb9818",
+      "acceptedReplacement": {
+        "task": "T-271",
+        "commit": "16eed0cfdf0c8180cc46072ffe3b598c38cb9818",
+        "chain": [
+          "T-271"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-271-mv3-csp-token-rules"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-281 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-281-stage9-exception-closed",
+      "branch": "t-281-stage9-exception-closed",
+      "preservedSha": "7d1328add7cbc4a168f00d5eb87f3dbbb5b1e229",
+      "acceptedReplacement": {
+        "task": "T-471",
+        "commit": "20be6ce3f3cac3d59441a2ff3a64605f81428d4f",
+        "chain": [
+          "T-281",
+          "T-471"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-281-stage9-exception-closed"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-343 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-343-studio-concurrent-server",
+      "branch": "t-343-studio-concurrent-server",
+      "preservedSha": "e61dbd02ba463c341d48e1c53a474accc42e1abe",
+      "acceptedReplacement": {
+        "task": "T-343",
+        "commit": "e61dbd02ba463c341d48e1c53a474accc42e1abe",
+        "chain": [
+          "T-343"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-343-studio-concurrent-server"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-446 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-446-integrated-check-setup-links",
+      "branch": "t-446-integrated-check-setup-links",
+      "preservedSha": "510c07b6e969049e58cb7c639971a2263f2b3b98",
+      "acceptedReplacement": {
+        "task": "T-463",
+        "commit": "db6655b35d5030dbee84fd68dad25dae312ae4b6",
+        "chain": [
+          "T-446",
+          "T-463"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-446-integrated-check-setup-links"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-449 developer",
+      "worktree": "E:/Projects/AgentFlow/worktrees/t-449-serialized-studio-writes-probe-fix",
+      "branch": "t-449-serialized-studio-writes-probe-fix",
+      "preservedSha": "e77ebaee52389a2b252dfa6461e3d81ccb97ac06",
+      "acceptedReplacement": {
+        "task": "T-459",
+        "commit": "36560f57d2e644417de69f36502b3b9e69c2a052",
+        "chain": [
+          "T-449",
+          "T-459"
+        ],
+        "complete": true
+      },
+      "command": {
+        "argv": [
+          "git",
+          "worktree",
+          "remove",
+          "E:/Projects/AgentFlow/worktrees/t-449-serialized-studio-writes-probe-fix"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    }
+  ],
+  "branches": [
+    {
+      "owner": "T-001 developer",
+      "branch": "t-001-python-launcher-parity",
+      "preservedSha": "06b7e3afb2e6d85bc5f5e54ad9e9a80ccea2d62f",
+      "acceptedReplacement": {
+        "task": "T-020",
+        "commit": "bafc2a02060146c0cf880e27bd66e4217d878399",
+        "chain": [
+          "T-001",
+          "T-012",
+          "T-014",
+          "T-016",
+          "T-018",
+          "T-020"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-001-python-launcher-parity"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-001-python-launcher-parity (was 06b7e3a).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-009 developer",
+      "branch": "t-009-multi-os-ci",
+      "preservedSha": "6fe56f3418ac0d8e3b7a1c8e715ae9b37d56fc35",
+      "acceptedReplacement": {
+        "task": "T-026",
+        "commit": "a0b9c697a36e9d6bc5b0f94eaeb61fef96d1798c",
+        "chain": [
+          "T-009",
+          "T-026"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-009-multi-os-ci"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-009-multi-os-ci (was 6fe56f3).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-012 developer",
+      "branch": "t-012-launcher-recovery",
+      "preservedSha": "87de72c4d71992c53fd7d34d6f5c1278580c8a78",
+      "acceptedReplacement": {
+        "task": "T-020",
+        "commit": "bafc2a02060146c0cf880e27bd66e4217d878399",
+        "chain": [
+          "T-012",
+          "T-014",
+          "T-016",
+          "T-018",
+          "T-020"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-012-launcher-recovery"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-012-launcher-recovery (was 87de72c).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-014 developer",
+      "branch": "t-014-model-preflight",
+      "preservedSha": "549245f758dfa10419b119a86e2cb720b489e4c6",
+      "acceptedReplacement": {
+        "task": "T-020",
+        "commit": "bafc2a02060146c0cf880e27bd66e4217d878399",
+        "chain": [
+          "T-014",
+          "T-016",
+          "T-018",
+          "T-020"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-014-model-preflight"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-014-model-preflight (was 549245f).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-016 developer",
+      "branch": "t-016-probe-hardening",
+      "preservedSha": "1e0bd876a4c3247416f6ccc3dd9c89970a36d695",
+      "acceptedReplacement": {
+        "task": "T-020",
+        "commit": "bafc2a02060146c0cf880e27bd66e4217d878399",
+        "chain": [
+          "T-016",
+          "T-018",
+          "T-020"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-016-probe-hardening"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-016-probe-hardening (was 1e0bd87).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-028 developer",
+      "branch": "t-028-lifecycle-trust",
+      "preservedSha": "2c5815718d19448ce6ac15cc66b2c38ff6f605e2",
+      "acceptedReplacement": {
+        "task": "T-050",
+        "commit": "00852c1698d14ece7dcc56d005ec2eb7f25e803f",
+        "chain": [
+          "T-028",
+          "T-050"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-028-lifecycle-trust"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-028-lifecycle-trust (was 2c58157).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-030 developer",
+      "branch": "t-030-recoverable-handover",
+      "preservedSha": "f6d746bec79dc703df4b57f15c7b982b44c5fdc5",
+      "acceptedReplacement": {
+        "task": "T-056",
+        "commit": "5b3797bc6e483dce3b579c0f2c94f26acf466f58",
+        "chain": [
+          "T-030",
+          "T-052",
+          "T-056"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-030-recoverable-handover"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-030-recoverable-handover (was f6d746b).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-032 developer",
+      "branch": "t-032-completion-gate",
+      "preservedSha": "a4f0642a911befd8769a40fbbe13feeb579a045c",
+      "acceptedReplacement": {
+        "task": "T-064",
+        "commit": "7f208e2eb85b88af80acc8b9b2694ce28dd2eb45",
+        "chain": [
+          "T-032",
+          "T-060",
+          "T-064"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-032-completion-gate"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-032-completion-gate (was a4f0642).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-034 developer",
+      "branch": "t-034-bounded-autonomy",
+      "preservedSha": "ccd74ba1fd0b046a952f4a42fec8ade70b1cb7d1",
+      "acceptedReplacement": {
+        "task": "T-070",
+        "commit": "52250de0747d7dc7f81e459b556d14befb7fcc8d",
+        "chain": [
+          "T-034",
+          "T-070"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-034-bounded-autonomy"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-034-bounded-autonomy (was ccd74ba).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-044 developer",
+      "branch": "t-044-dashboard-data",
+      "preservedSha": "1d0895089d63a51e7b5987a98c34b449090f368f",
+      "acceptedReplacement": {
+        "task": "T-107",
+        "commit": "096040e406d225ee96bd7fcd39a6785e0291945d",
+        "chain": [
+          "T-044",
+          "T-107"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-044-dashboard-data"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-044-dashboard-data (was 1d08950).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-046 developer",
+      "branch": "t-046-dashboard-ui",
+      "preservedSha": "822c3ecff773e40427197d16098d8531703f0d95",
+      "acceptedReplacement": {
+        "task": "T-110",
+        "commit": "822c3ecff773e40427197d16098d8531703f0d95",
+        "chain": [
+          "T-046",
+          "T-110"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-046-dashboard-ui"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-046-dashboard-ui (was 822c3ec).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-052 developer",
+      "branch": "t-052-limit-detection-fix",
+      "preservedSha": "5b3797bc6e483dce3b579c0f2c94f26acf466f58",
+      "acceptedReplacement": {
+        "task": "T-056",
+        "commit": "5b3797bc6e483dce3b579c0f2c94f26acf466f58",
+        "chain": [
+          "T-052",
+          "T-056"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-052-limit-detection-fix"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-052-limit-detection-fix (was 5b3797b).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-060 developer",
+      "branch": "t-060-completion-gate-final",
+      "preservedSha": "9c7450ae4ffa7b8a1d648cb3727365b9e298f731",
+      "acceptedReplacement": {
+        "task": "T-064",
+        "commit": "7f208e2eb85b88af80acc8b9b2694ce28dd2eb45",
+        "chain": [
+          "T-060",
+          "T-064"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-060-completion-gate-final"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-060-completion-gate-final (was 9c7450a).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-066 developer",
+      "branch": "t-066-hidden-background-processes",
+      "preservedSha": "3c8d9e6db30f2da718acbfca524650f4360977ee",
+      "acceptedReplacement": {
+        "task": "T-066",
+        "commit": "3c8d9e6db30f2da718acbfca524650f4360977ee",
+        "chain": [
+          "T-066"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-066-hidden-background-processes"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-066-hidden-background-processes (was 3c8d9e6).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-074 developer",
+      "branch": "t-074-routing-core-recovery",
+      "preservedSha": "5a6510c9b76201ccce35d1a10ce685be0d76a6e2",
+      "acceptedReplacement": {
+        "task": "T-084",
+        "commit": "fc2c37cc7144d7a5788ac6ee797f4b1020d34025",
+        "chain": [
+          "T-074",
+          "T-082",
+          "T-084"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-074-routing-core-recovery"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-074-routing-core-recovery (was 5a6510c).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-076 developer",
+      "branch": "t-076-routing-launch-integration",
+      "preservedSha": "07fbeed18e6a8d1a60eee491e1b81171b8090a6d",
+      "acceptedReplacement": {
+        "task": "T-089",
+        "commit": "52b06aacbd1a5b5874b82cf8ff1813d17ac65a40",
+        "chain": [
+          "T-076",
+          "T-087",
+          "T-089"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-076-routing-launch-integration"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-076-routing-launch-integration (was 07fbeed).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-078 developer",
+      "branch": "t-078-routing-scheduler-integration",
+      "preservedSha": "0ba5d377f0deeae979588b23d8f29585b3a70cde",
+      "acceptedReplacement": {
+        "task": "T-096",
+        "commit": "67549594f049f1df2293acd9f9902c7090ddcf8a",
+        "chain": [
+          "T-078",
+          "T-091",
+          "T-093",
+          "T-094",
+          "T-095",
+          "T-096"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-078-routing-scheduler-integration"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-078-routing-scheduler-integration (was 0ba5d37).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-082 developer",
+      "branch": "t-082-backup-hold-admission",
+      "preservedSha": "fc2c37cc7144d7a5788ac6ee797f4b1020d34025",
+      "acceptedReplacement": {
+        "task": "T-084",
+        "commit": "fc2c37cc7144d7a5788ac6ee797f4b1020d34025",
+        "chain": [
+          "T-082",
+          "T-084"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-082-backup-hold-admission"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-082-backup-hold-admission (was fc2c37c).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-087 developer",
+      "branch": "t-087-codex-config-alias-admission",
+      "preservedSha": "f6bc519631813c07583e7c5b527df97671266f84",
+      "acceptedReplacement": {
+        "task": "T-089",
+        "commit": "52b06aacbd1a5b5874b82cf8ff1813d17ac65a40",
+        "chain": [
+          "T-087",
+          "T-089"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-087-codex-config-alias-admission"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-087-codex-config-alias-admission (was f6bc519).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-091 developer",
+      "branch": "t-091-tester-independence-preference",
+      "preservedSha": "0bf4ac09fa08ef2c7cd77f6591993460511ebe07",
+      "acceptedReplacement": {
+        "task": "T-096",
+        "commit": "67549594f049f1df2293acd9f9902c7090ddcf8a",
+        "chain": [
+          "T-091",
+          "T-093",
+          "T-094",
+          "T-095",
+          "T-096"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-091-tester-independence-preference"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-091-tester-independence-preference (was 0bf4ac0).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-093 developer",
+      "branch": "t-093-fixed-clock-test-repair",
+      "preservedSha": "0b82f61acf1e8c6c2e1e1d763995d91bcdbdc3fa",
+      "acceptedReplacement": {
+        "task": "T-096",
+        "commit": "67549594f049f1df2293acd9f9902c7090ddcf8a",
+        "chain": [
+          "T-093",
+          "T-094",
+          "T-095",
+          "T-096"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-093-fixed-clock-test-repair"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-093-fixed-clock-test-repair (was 0b82f61).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-094 developer",
+      "branch": "t-094-fixed-clock-test-repair",
+      "preservedSha": "04773311aafce6c3f98831a5f862c8c745566da6",
+      "acceptedReplacement": {
+        "task": "T-096",
+        "commit": "67549594f049f1df2293acd9f9902c7090ddcf8a",
+        "chain": [
+          "T-094",
+          "T-095",
+          "T-096"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-094-fixed-clock-test-repair"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-094-fixed-clock-test-repair (was 0477331).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-095 developer",
+      "branch": "t-095-fixed-clock-carrier",
+      "preservedSha": "04773311aafce6c3f98831a5f862c8c745566da6",
+      "acceptedReplacement": {
+        "task": "T-096",
+        "commit": "67549594f049f1df2293acd9f9902c7090ddcf8a",
+        "chain": [
+          "T-095",
+          "T-096"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-095-fixed-clock-carrier"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-095-fixed-clock-carrier (was 0477331).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-139 developer",
+      "branch": "t-139-skill-frontend-art-direction",
+      "preservedSha": "914f968b27501fc2e57dc7a62fbb958456b84ca3",
+      "acceptedReplacement": {
+        "task": "T-143",
+        "commit": "63e03281ecd45a83826932fccde39f64fa5e03af",
+        "chain": [
+          "T-139",
+          "T-143"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-139-skill-frontend-art-direction"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-139-skill-frontend-art-direction (was 914f968).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-144 developer",
+      "branch": "t-144-studio-analytics-roadmap-mockup-alignment",
+      "preservedSha": "9446803015678288cc95f6fa09c4dc65415e1144",
+      "acceptedReplacement": {
+        "task": "T-148",
+        "commit": "9446803015678288cc95f6fa09c4dc65415e1144",
+        "chain": [
+          "T-144",
+          "T-148"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-144-studio-analytics-roadmap-mockup-alignment"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-144-studio-analytics-roadmap-mockup-alignment (was 9446803).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-185 developer",
+      "branch": "t-185-graph-rendering-compatibility-release",
+      "preservedSha": "ba39650b65a16a20c8a127e8cf30452283190af1",
+      "acceptedReplacement": {
+        "task": "T-190",
+        "commit": "608750770ec035a9f4200701c819f6323cbec3b4",
+        "chain": [
+          "T-185",
+          "T-190"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-185-graph-rendering-compatibility-release"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-185-graph-rendering-compatibility-release (was ba39650).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-188 developer",
+      "branch": "t-188-finalize-preserved-graph-analytics",
+      "preservedSha": "6088f7b0b0a96c9746c810c326190c3ce41b112f",
+      "acceptedReplacement": {
+        "task": "T-190",
+        "commit": "608750770ec035a9f4200701c819f6323cbec3b4",
+        "chain": [
+          "T-188",
+          "T-190"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-188-finalize-preserved-graph-analytics"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-188-finalize-preserved-graph-analytics (was 6088f7b).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-194 developer",
+      "branch": "t-194-routing-admission-enforcement",
+      "preservedSha": "e011c531b67c75436e4fc87dc5a567b42e6bd485",
+      "acceptedReplacement": {
+        "task": "T-208",
+        "commit": "890ed8914ab17bd9174258b97b0fcb2c4b0eb4bc",
+        "chain": [
+          "T-194",
+          "T-208"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-194-routing-admission-enforcement"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-194-routing-admission-enforcement (was e011c53).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-195 developer",
+      "branch": "t-195-routing-telemetry-and-docs",
+      "preservedSha": "417c0b904607f1013a6fcf8ec790bc85c91e0856",
+      "acceptedReplacement": {
+        "task": "T-205",
+        "commit": "cc9e3f0cbb46916b2563235741096678f3c7429d",
+        "chain": [
+          "T-195",
+          "T-203",
+          "T-205"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-195-routing-telemetry-and-docs"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-195-routing-telemetry-and-docs (was 417c0b9).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-197 developer",
+      "branch": "t-197-migrate-routing-fixtures",
+      "preservedSha": "52cb30a8d8d6571138a0d3bf9c8570a8f7320604",
+      "acceptedReplacement": {
+        "task": "T-208",
+        "commit": "890ed8914ab17bd9174258b97b0fcb2c4b0eb4bc",
+        "chain": [
+          "T-197",
+          "T-208"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-197-migrate-routing-fixtures"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-197-migrate-routing-fixtures (was 52cb30a).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-198 developer",
+      "branch": "t-198-migrate-approval-fixture",
+      "preservedSha": "25f956befaf9866f4bbcab6bd60de60522e3f552",
+      "acceptedReplacement": {
+        "task": "T-208",
+        "commit": "890ed8914ab17bd9174258b97b0fcb2c4b0eb4bc",
+        "chain": [
+          "T-198",
+          "T-208"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-198-migrate-approval-fixture"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-198-migrate-approval-fixture (was 25f956b).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-200 developer",
+      "branch": "t-200-accept-routing-fixture-chain",
+      "preservedSha": "25f956befaf9866f4bbcab6bd60de60522e3f552",
+      "acceptedReplacement": {
+        "task": "T-208",
+        "commit": "890ed8914ab17bd9174258b97b0fcb2c4b0eb4bc",
+        "chain": [
+          "T-200",
+          "T-208"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-200-accept-routing-fixture-chain"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-200-accept-routing-fixture-chain (was 25f956b).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-203 developer",
+      "branch": "t-203-carry-telemetry-and-isolate-capacity",
+      "preservedSha": "fde60992a4ab5c6a6cf865174bca677fdabc6930",
+      "acceptedReplacement": {
+        "task": "T-205",
+        "commit": "cc9e3f0cbb46916b2563235741096678f3c7429d",
+        "chain": [
+          "T-203",
+          "T-205"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-203-carry-telemetry-and-isolate-capacity"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-203-carry-telemetry-and-isolate-capacity (was fde6099).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-224 developer",
+      "branch": "t-224-finish-preserved-core-repair",
+      "preservedSha": "7944218324648739e95815dad477e4ad78735f9b",
+      "acceptedReplacement": {
+        "task": "T-225",
+        "commit": "d6b4e759c0e1b25e3310500b1374d09c43455051",
+        "chain": [
+          "T-224",
+          "T-225"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": false,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-D",
+          "t-224-finish-preserved-core-repair"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-224-finish-preserved-core-repair (was 7944218).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-231 developer",
+      "branch": "t-231-audit-agentflow-occurrences",
+      "preservedSha": "927515cf034a9c8258291915a2a31d8fa1325093",
+      "acceptedReplacement": {
+        "task": "T-279",
+        "commit": "651e6f4c540e7923e8cff88a16c913b325c07015",
+        "chain": [
+          "T-231",
+          "T-279"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-231-audit-agentflow-occurrences"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-231-audit-agentflow-occurrences (was 927515c).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-233 developer",
+      "branch": "t-233-idempotent-pool-registration",
+      "preservedSha": "f2969e2703310c3e57fdf9be0df271024f7b726b",
+      "acceptedReplacement": {
+        "task": "T-233",
+        "commit": "f2969e2703310c3e57fdf9be0df271024f7b726b",
+        "chain": [
+          "T-233"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-233-idempotent-pool-registration"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-233-idempotent-pool-registration (was f2969e2).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-264 developer",
+      "branch": "t-264-serialized-studio-writes",
+      "preservedSha": "c90676c918aaff0c1ce37405dcc973fcfc33af57",
+      "acceptedReplacement": {
+        "task": "T-459",
+        "commit": "36560f57d2e644417de69f36502b3b9e69c2a052",
+        "chain": [
+          "T-264",
+          "T-449",
+          "T-459"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-264-serialized-studio-writes"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-264-serialized-studio-writes (was c90676c).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-269 developer",
+      "branch": "t-269-dashboard-snapshot-complete",
+      "preservedSha": "7505559086ab6b38f52fefabdabd9a866157a25f",
+      "acceptedReplacement": {
+        "task": "T-269",
+        "commit": "7505559086ab6b38f52fefabdabd9a866157a25f",
+        "chain": [
+          "T-269"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-269-dashboard-snapshot-complete"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-269-dashboard-snapshot-complete (was 7505559).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-271 developer",
+      "branch": "t-271-mv3-csp-token-rules",
+      "preservedSha": "16eed0cfdf0c8180cc46072ffe3b598c38cb9818",
+      "acceptedReplacement": {
+        "task": "T-271",
+        "commit": "16eed0cfdf0c8180cc46072ffe3b598c38cb9818",
+        "chain": [
+          "T-271"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-271-mv3-csp-token-rules"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-271-mv3-csp-token-rules (was 16eed0c).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-281 developer",
+      "branch": "t-281-stage9-exception-closed",
+      "preservedSha": "7d1328add7cbc4a168f00d5eb87f3dbbb5b1e229",
+      "acceptedReplacement": {
+        "task": "T-471",
+        "commit": "20be6ce3f3cac3d59441a2ff3a64605f81428d4f",
+        "chain": [
+          "T-281",
+          "T-471"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-281-stage9-exception-closed"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-281-stage9-exception-closed (was 7d1328a).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-303 developer",
+      "branch": "t-303-isolate-git-fixtures",
+      "preservedSha": "eaf6b23e381f241e35570203cb47f971b288aa19",
+      "acceptedReplacement": {
+        "task": "T-303",
+        "commit": "eaf6b23e381f241e35570203cb47f971b288aa19",
+        "chain": [
+          "T-303"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-303-isolate-git-fixtures"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-303-isolate-git-fixtures (was eaf6b23).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-343 developer",
+      "branch": "t-343-studio-concurrent-server",
+      "preservedSha": "e61dbd02ba463c341d48e1c53a474accc42e1abe",
+      "acceptedReplacement": {
+        "task": "T-343",
+        "commit": "e61dbd02ba463c341d48e1c53a474accc42e1abe",
+        "chain": [
+          "T-343"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-343-studio-concurrent-server"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-343-studio-concurrent-server (was e61dbd0).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-446 developer",
+      "branch": "t-446-integrated-check-setup-links",
+      "preservedSha": "510c07b6e969049e58cb7c639971a2263f2b3b98",
+      "acceptedReplacement": {
+        "task": "T-463",
+        "commit": "db6655b35d5030dbee84fd68dad25dae312ae4b6",
+        "chain": [
+          "T-446",
+          "T-463"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-446-integrated-check-setup-links"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-446-integrated-check-setup-links (was 510c07b).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-449 developer",
+      "branch": "t-449-serialized-studio-writes-probe-fix",
+      "preservedSha": "e77ebaee52389a2b252dfa6461e3d81ccb97ac06",
+      "acceptedReplacement": {
+        "task": "T-459",
+        "commit": "36560f57d2e644417de69f36502b3b9e69c2a052",
+        "chain": [
+          "T-449",
+          "T-459"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-449-serialized-studio-writes-probe-fix"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-449-serialized-studio-writes-probe-fix (was e77ebae).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-455 developer",
+      "branch": "t-455-dashboard-demo-tz-fixture",
+      "preservedSha": "81f775f076b76dfc2bbf6a972020d47b2b5a5aa8",
+      "acceptedReplacement": {
+        "task": "T-455",
+        "commit": "81f775f076b76dfc2bbf6a972020d47b2b5a5aa8",
+        "chain": [
+          "T-455"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-455-dashboard-demo-tz-fixture"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-455-dashboard-demo-tz-fixture (was 81f775f).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    },
+    {
+      "owner": "T-456 developer",
+      "branch": "t-456-routing-catalog-devin-tie",
+      "preservedSha": "89c32fd0940ec7f724d06dc041a31f1cce8a6634",
+      "acceptedReplacement": {
+        "task": "T-456",
+        "commit": "89c32fd0940ec7f724d06dc041a31f1cce8a6634",
+        "chain": [
+          "T-456"
+        ],
+        "complete": true
+      },
+      "branchMergedInMain": true,
+      "command": {
+        "argv": [
+          "git",
+          "branch",
+          "-d",
+          "t-456-routing-catalog-devin-tie"
+        ],
+        "exit": 0,
+        "stdout": "Deleted branch t-456-routing-catalog-devin-tie (was 89c32fd).",
+        "stderr": ""
+      },
+      "outcome": "removed"
+    }
+  ],
+  "prune": {
+    "argv": [
+      "git",
+      "worktree",
+      "prune"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "errors": [],
+  "finishedAt": "2026-12-11T02:43:38.864028+00:00",
+  "summary": {
+    "worktreesRemoved": 41,
+    "worktreesKeptOrFailed": 0,
+    "branchesRemoved": 46,
+    "branchesKeptOrFailed": 0
+  }
+}

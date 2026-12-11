@@ -1,0 +1,47 @@
+{
+  "at": "2026-12-11T02:45:01.090675+00:00",
+  "checks": {
+    "worktreeCountIsMainPlusFour": true,
+    "branchCountIsMainPlusFour": true,
+    "currentTaskWorktreeKept": true,
+    "dirtyHistoricalWorktreesKept": true,
+    "removedWorktreeCount": true,
+    "removedBranchCount": true,
+    "evidenceDirCountUnchangedOrHigher": true,
+    "onlyRunningAttemptIsT282": true,
+    "poolStatusMatchesLedgerCounts": true,
+    "poolStatusRecordsCleanup": true,
+    "preservedCommitObjectsStillReadable": true
+  },
+  "worktreeList": [
+    "E:/Projects/AgentFlow/code                                                              d87d532 [main]",
+    "E:/Projects/AgentFlow/worktrees/agentflow-t-040-routing-enforcement                     7e8193d [t-040-routing-enforcement]",
+    "E:/Projects/AgentFlow/worktrees/agentflow-t-072-urgent-worker-watchdog                  47d2b2c [t-072-urgent-worker-watchdog]",
+    "E:/Projects/AgentFlow/worktrees/AgentFlow-t-186-graph-rendering-usage-analytics-release ba39650 [t-186-graph-rendering-usage-analytics-release]",
+    "E:/Projects/AgentFlow/worktrees/t-282-completed-artifact-cleanup                        f966947 [t-282-completed-artifact-cleanup]"
+  ],
+  "branchList": [
+    "* main",
+    "+ t-040-routing-enforcement",
+    "+ t-072-urgent-worker-watchdog",
+    "+ t-186-graph-rendering-usage-analytics-release",
+    "+ t-282-completed-artifact-cleanup"
+  ],
+  "evidenceDirCount": 238,
+  "runningAttempts": [
+    [
+      "T-282.json",
+      1,
+      "E:/Projects/AgentFlow/worktrees/t-282-completed-artifact-cleanup"
+    ]
+  ],
+  "ledgerStage10Counts": {
+    "cancelled": 19,
+    "done": 199,
+    "rejected": 6,
+    "in progress": 1,
+    "blocked": 5
+  },
+  "pass": true,
+  "missingPreservedCommitObjects": []
+}
