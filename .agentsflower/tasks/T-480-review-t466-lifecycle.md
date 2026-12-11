@@ -53,3 +53,20 @@ specific gap.
 <!-- Result lines: keep `evidence:` last on a line, only claimed paths after it;
      every claimed path must sit inside `.agentsflower/tasks/.runtime/T-480.evidence/`
      and be named `T-480.*`. Never put bare `N/N` tokens on an `evidence:` line. -->
+Outcome: completed
+Verdict: partial
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p test_e2e_lifecycle.py` -> pass (2 passed / 0 failed)
+- `git diff --check` -> pass (no whitespace errors)
+Criteria:
+- R-01: pass - the disposable checkout is detached at the exact verified commit c3230e533e09b5fd65f96691975ec8692903b832 with parent 86258742a00d1d356db25c1d4efc4fb9339548e8; its name-status/stat/name-only diff adds only the single Allowed test file, with no product, state, Task File, runtime, remote or deployment content, and the checkout stayed clean evidence: .agentsflower/tasks/.runtime/T-480.evidence/T-480.commit-scope.txt
+- R-02: pass - the cited downstream scenario, done-gate and acceptance tests exist and prove the claimed launch/verify/binding/acceptance segments; pre-existing Studio/route/run_task coverage stops short of the joined Studio-produced contract -> public route.py CLI -> launch-admission path evidence: .agentsflower/tasks/.runtime/T-480.evidence/T-480.inventory-review.txt
+- R-03: partial - loopback public HTTP APIs in a disposable attached project, exactly one produced parseable Task File, and the no-direct-write Studio step are present; reading 'through public gate inspection' strictly, ledger readiness is asserted only by direct tasks.md substring reads rather than through a public gate/preflight/ledger interface, and a probe shows `gate.py task` succeeds with no ledger file and exposes no ledger/status field evidence: .agentsflower/tasks/.runtime/T-480.evidence/T-480.artifact-review.txt .agentsflower/tasks/.runtime/T-480.evidence/T-480.gate-task-ledger-probe.txt
+- R-04: pass - public route.py and run_task.py subprocesses are joined to the Studio-produced contract; missing and stale requirements-hash assessments refuse before attempts, and the admitted case validates persisted source/hash/request/admitted-identity/deviation metadata plus resourceCheck rather than mere process exit evidence: .agentsflower/tasks/.runtime/T-480.evidence/T-480.artifact-review.txt .agentsflower/tasks/.runtime/T-480.evidence/T-480.check-unittest.txt
+- R-05: pass - TypeSafe/Jev and devin are explicitly local simulations with no live-provider claim; defect/boundary/seed statements are supported, including the POSIX backslash Worktree seed, and scoped unittest plus git diff hygiene are clean in the exact-SHA checkout evidence: .agentsflower/tasks/.runtime/T-480.evidence/T-480.artifact-review.txt .agentsflower/tasks/.runtime/T-480.evidence/T-480.check-unittest.txt .agentsflower/tasks/.runtime/T-480.evidence/T-480.check-git-diff-check.txt
+New defects (outside the task):
+- none observed
+Cannot verify, needs:
+- none
+Proposed memory updates:
+- none

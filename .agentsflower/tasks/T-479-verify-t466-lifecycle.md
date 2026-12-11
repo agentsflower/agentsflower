@@ -57,3 +57,20 @@ concise mechanical validation of the public-entry/simulated-boundary claims unde
 <!-- Result lines: keep `evidence:` last on a line, only claimed paths after it;
      every claimed path must sit inside `.agentsflower/tasks/.runtime/T-479.evidence/`
      and be named `T-479.*`. Never put bare `N/N` tokens on an `evidence:` line. -->
+Outcome: completed
+Verdict: pass
+Checks:
+- `python -m unittest discover -s .agentsflower/tests -p test_e2e_lifecycle.py` -> pass (2 passed / 0 failed; no skipped tests)
+- `git diff --check` -> pass (exit 0)
+Criteria:
+- V-01: pass - HEAD exactly matched c3230e533e09b5fd65f96691975ec8692903b832 in the disposable checkout; the commit adds only `.agentsflower/tests/test_e2e_lifecycle.py` (408 lines), with no product, state, Task File, runtime, remote, or deployment change in the diff, and the supplemental committed-diff whitespace check also exited 0 evidence: .agentsflower/tasks/.runtime/T-479.evidence/T-479.commit-inspection.txt .agentsflower/tasks/.runtime/T-479.evidence/T-479.commit-diff.txt
+- V-02: pass - the verbatim scoped unittest exited 0 after two tests with OK and no skipped marker; loopback HTTP POSTs hit both Studio inception endpoints in both tests, while mechanical source validation confirms the public route.py and run_task.py subprocess admission cases really execute evidence: .agentsflower/tasks/.runtime/T-479.evidence/T-479.unittest.txt .agentsflower/tasks/.runtime/T-479.evidence/T-479.mechanical-validation.txt .agentsflower/tasks/.runtime/T-479.evidence/T-479.environment.txt
+- V-03: pass - the executed test proves exactly one Studio-HTTP-generated Task File, gate parses its criteria/checks/requirementsHash, public route.py persists a schemaVersion-1 Jev record bound to that hash, missing and mutated-stale assessments refuse before runtime-attempt creation or spawn, and the restored valid assessment admits one Jev-sourced fake-devin launch with matching hash, request id, tool, model, effort, tier, and zero deviation evidence: .agentsflower/tasks/.runtime/T-479.evidence/T-479.mechanical-validation.txt .agentsflower/tasks/.runtime/T-479.evidence/T-479.unittest.txt
+- V-04: pass - the module, tests, constants, and fake executable explicitly label TypeSafe/Jev and devin as simulations; no live TypeSafe host or live-provider result is claimed, live external boundaries are classified separately as still unproven, and the POSIX Worktree seed claim is statically corroborated as honest rather than hidden or patched evidence: .agentsflower/tasks/.runtime/T-479.evidence/T-479.classification.txt .agentsflower/tasks/.runtime/T-479.evidence/T-479.mechanical-validation.txt
+- V-05: pass - command output, environment facts, commit inspection, mechanical validation, boundary classification, final checkout status, and an evidence manifest are preserved in correctly named files under the required evidence directory; the final checkout status is clean apart from the ignored evidence directory and `git diff --check` exited 0 evidence: .agentsflower/tasks/.runtime/T-479.evidence/T-479.evidence-manifest.txt .agentsflower/tasks/.runtime/T-479.evidence/T-479.final-worktree-status.txt .agentsflower/tasks/.runtime/T-479.evidence/T-479.git-diff-check.txt
+New defects (outside the task):
+- none observed
+Cannot verify, needs:
+- none
+Proposed memory updates:
+- none

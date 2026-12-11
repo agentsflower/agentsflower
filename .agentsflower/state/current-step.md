@@ -1,4 +1,17 @@
 # Current Step
+2026-12-11 (F24a acceptance/successor state) - background Orchestrator session
+T-467 is accepted/merged/done at `58b008d447d6c0ba209050d14861556f9bf03d0c`;
+both exact-SHA testers T-481/T-482 are done. T-468's pair T-477/T-478 is done
+and T-468 is ready for acceptance next. T-466 cannot be accepted: T-479 passed
+functionally but review T-480 delivered a valid partial (R-03: ledger readiness
+was asserted only by direct `tasks.md` substring reads rather than through a
+public interface). Both T-479/T-480 are done as measurements. T-466 is rejected
+to successor T-483, which resumes `c3230e533e09b5fd65f96691975ec8692903b832`
+and repairs only that evidence gap. T-483 is ready on devin `swe-2-1-high`
+(adaptive rotation rejected as unfit/paid). Next: accept T-468, launch T-483,
+then exact-SHA pair-verify T-483. No push/tag/deploy; T-284 still requires
+exact human consent before any remote action.
+
 2026-12-11 (Stage 10 F24a verification wave) - background Orchestrator session
 All three F24a developer leaves completed cleanly with exit 0/`stopReason: completed`:
 T-466 artifact `c3230e533e09b5fd65f96691975ec8692903b832` (lifecycle evidence),

@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-11: T-467 merged; T-466 rejected to focused successor T-483
+
+T-467 passed verify and all integrated checks and merged/done at `58b008d447d6c0ba209050d14861556f9bf03d0c`. Exact-SHA testers T-477/T-478 (T-468), T-481/T-482 (T-467), T-479/T-480 (T-466) were accepted as completed measurements. T-466 could not be accepted because T-480 returned a valid partial: its R-03 ledger-readiness evidence used direct `tasks.md` substring reads rather than a public interface. T-479 passed all functional criteria. T-466 was rejected to successor T-483, a narrow test-only repair resuming the preserved artifact `c3230e533e09b5fd65f96691975ec8692903b832`. T-468 remains ready for acceptance. No push/tag/deploy.
+
 ## 2026-12-11: F24a leaf Results landed; six exact-SHA testers launched
 
 The three F24a evidence leaves completed without product-code edits: T-466 produced lifecycle evidence artifact `c3230e533e09b5fd65f96691975ec8692903b832`, T-467 produced operations evidence artifact `58b008d447d6c0ba209050d14861556f9bf03d0c`, and T-468 produced CLI/MCP evidence artifact `b6373203fed4289847c4cc10b8b6ea0d32845217`. The Orchestrator preserved their Results, authored exact-SHA functional/review tester pairs T-477/T-478 (T-468), T-479/T-480 (T-466), and T-481/T-482 (T-467), routed all six on devin `swe-2-1-high` with medium Jev confirmations, and launched all six with unlimited task time. No tester has finished yet. No push/tag/deploy.
