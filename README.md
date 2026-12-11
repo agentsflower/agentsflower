@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/agentsflower/agentsflower/actions/workflows/ci.yml/badge.svg)](https://github.com/agentsflower/agentsflower/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.18.2-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.19.0-blue.svg)](CHANGELOG.md)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![MCP ready](https://img.shields.io/badge/MCP-optional%20server-green.svg)](#mcp-server-optional)
 

@@ -1,5 +1,12 @@
 # Decision Log
 
+## 2026-12-11: Stage-10 release bookkeeping batch sweep
+
+1. Stage-10 repair contracts deliberately kept narrow `Allowed files`; when a repair touched template-owned tools, dashboard/Studio files, docs or tests, the bookkeeping files were often outside that contract. Workers disclosed this in `Found, not fixed` rather than widening scope themselves (for example T-269 and T-354). Decision: T-376 performs one pool-tail sweep instead of rewriting accepted task history or manufacturing per-task release commits.
+2. The sweep enumerates the Stage-10 merge commits reachable from `main` after the 2.18.2 repair release, groups the landed work by coherent feature area in `CHANGELOG.md`, cites only merge commits that exist on `main`, bumps `.agentsflower/VERSION` once to 2.19.0, and synchronizes the README version badge. Carrier-integration merges are recorded with their main landing merges; unmerged work is not claimed.
+3. This is the recorded deviation from the normal rule that a protocol, role, tool or dashboard change carries its own changelog/version/decision bookkeeping: the individual Stage-10 contracts did not carry those files in `Allowed files`. It is a batch exception for this already-landed pool, not permission to omit bookkeeping in future contracts.
+4. Rejected alternatives: retroactively editing accepted Results or git history (audit corruption), one version bump per repair task (release-number churn without a separately installable release), and leaving the landed pool undocumented (the original defect). Future template-facing contracts should either carry the bookkeeping files when release-facing behavior changes or explicitly serialize a release-bookkeeping successor.
+
 ## 2026-12-11: No-content closure carrier for the already-merged T-282 cleanup artifact
 
 1. T-282's substantive cleanup artifact `7bdfbf8afe0d454643abc97a37acd462f8bee500` was already merged on main after the endcheck-required evidence relocation, and both exact-SHA testers T-474/T-475 passed it. `gate.py verify` then passed the full suite twice on that unchanged input (#3 and #4). Repeated `accept.py` integrated runs failed only on the documented Windows environmental flake wall, not on a T-282-caused defect.

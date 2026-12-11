@@ -2,6 +2,253 @@
 
 What changed in each AgentsFlower version. Why it changed: `.agentsflower/state/decisions.md`. The version of an installed project: `.agentsflower/VERSION` (2.1.x: `AgentsFlower version:` in its `AGENTS.md`).
 
+## 2.19.0 - 2026-12-11
+
+Stage-10 functional-repair release. This pool-tail bookkeeping entry (T-376)
+covers the template-owned changes landed after 2.18.2. Task references are
+the landed repair tasks; the merge coverage index below names the full merge
+commit SHAs reachable from `main`, including the three carrier-integration
+merges. No unmerged task is claimed.
+
+### Installer, migration, and project creation
+
+- **Legacy migration preserves real project state and converges after
+  interruption.** The `.agentflow/` -> `.agentsflower/` migration now treats
+  `state/` and `tasks/` as merge-protected, prefers real content over install
+  stubs, survives interruption in the rename, per-item merge, protected-merge,
+  leftover and `rmdir` windows, and re-runs without losing parked content
+  (T-237, T-339, T-341, T-342).
+- **Install failures are recoverable and preflight is honest.** A write error
+  rolls back partial file writes before re-raising, project registration is
+  written only after the file phase succeeds, malformed or foreign MCP config
+  is refused before any write, and the installer's initial commit excludes
+  pre-staged foreign files (T-239, T-240, T-241).
+- **`project new` no longer binds a fresh project to a parent repository by
+  accident.** It refuses a target inside a foreign git work tree unless the
+  caller explicitly chooses `--inside-repo` (T-242).
+- Installer regression fixtures are isolated from enclosing repositories, and
+  the dry-run git-init test now pins the planned commit action instead of an
+  ambient-host artifact (test-only: T-303, T-369).
+
+### Worker launch, recovery, routing, and cost honesty
+
+- **Worker access probes and launch arguments are truthful.** Account and
+  model probes require positive response-shaped evidence rather than any
+  clean exit, environment-supplied arguments support shell-style quoting
+  without invoking a shell or interpolating metacharacters, and probes use
+  the same model/effort/profile arguments as the worker they gate (T-249,
+  T-252, T-253).
+- **Windows process-tree cleanup and dead-worker recovery are stronger.**
+  The watchdog kills managed descendants, the post-kill rescan can reach an
+  orphan whose intermediate parent was never recorded, and a confirmed-dead
+  worker is reconciled consistently across `--status`, tick, leases and
+  dashboard exports while a PID with unconfirmed identity stays locked and
+  untouched (T-351, T-368, T-274).
+- **Failover handover and status are evidence-based.** A context-transfer
+  notice is produced only for a real candidate switch and carries the saved
+  context; failover reserve status distinguishes held, missing and unknown
+  candidates instead of asserting unprobed availability (T-255, T-257).
+- **Routing uses one validated admission policy.** Malformed Jev JSON is a
+  persisted failed assessment, routing and failover draw candidates from one
+  shared source, project model activation and executable-backend rules are
+  enforced identically by routing, launch, backup and Studio chat, CLI default
+  models are nameable and checkable, the Devin default-alias structural tie is
+  removed, and the catalog is refreshed from the live Devin model list with
+  the non-Devin CLI exclusion represented (T-254, T-354, T-355, T-248, T-423,
+  T-456, T-460).
+- **Cost estimates carry provenance.** Prices name their source and as-of
+  date; unknown prices stay unknown/N/A rather than borrowing an arbitrary
+  catch-all or looking like measured free usage (T-267).
+- The retired Stage-9 human-exception admission path is inert: non-Jev
+  admission evidence is refused before logging, leasing or spawning a worker
+  (T-281, landed by carrier T-471). Unlimited-timeout behavior received
+  launch-path regression proof without changing its semantics (test-only:
+  T-273).
+
+### Studio task inception, UI, concurrency, and local API safety
+
+- **Generated task pools are atomic and honest.** Conflicting task IDs are
+  refused before writes, identical replay is idempotent, generated `## Checks`
+  are executable, declared effort reaches launch, long requirement lists are
+  not truncated, unresolved file scope is labelled uncertain instead of being
+  replaced by fabricated paths, heuristic complexity is marked draft until a
+  real Jev assessment exists, default worker-model resolution honors admission
+  and warns rather than silently applying a disabled or unsupported pick,
+  disabled chat models are refused before an external call, and registration
+  writes/ID allocation are rollback-safe and serialized across
+  processes (T-232, T-233, T-235, T-236, T-243, T-244, T-245, T-246, T-247,
+  T-337, T-338).
+- **Rendered Studio actions and errors are real.** The synthesize and search
+  controls reach their API endpoints, a worker CLI that exits 0 with a JSON
+  error payload is surfaced as an error instead of a fake assistant reply,
+  and retired DOM bindings and proven-dead code are removed (T-261, T-250,
+  T-262, T-280).
+- **The local server is concurrent without torn or stale state.** Studio uses
+  `ThreadingHTTPServer` with daemon threads, capacity-probe snapshots are
+  copied before mutation, same-key platform probes are singleflighted, and
+  provider-probe persistence merges updates into fresh state under the write
+  lock so a concurrent mutation is not clobbered (T-343, T-344, T-348; T-449
+  landed by carrier T-459).
+- **Loopback API access is bounded.** Mutations enforce a same-loopback
+  Origin when an Origin is present, Host is restricted to the bound loopback
+  interface, CORS no longer uses `*`, and read endpoints as well as mutations
+  are confined to registered/selected projects rather than arbitrary foreign
+  project files (T-345, T-346, T-266).
+
+### Dashboard, snapshots, and analytics
+
+- Dashboard snapshots cover the index, graph and roadmap views as one
+  consistent template/asset/page set, report gaps explicitly, and restore
+  older partial versions without crashing (T-269).
+- Snapshot restore validates the complete incoming asset set before touching
+  live files, stages the update, and rolls back to the complete old state on
+  a mid-restore failure (T-270).
+- Usage and cost analytics separate measured values from estimates, expose
+  missing duration/token/cost coverage as N/A or null, and stop folding
+  byte-size heuristics into measured totals (T-268).
+- The dashboard demo golden test compares timezone-aware instants rather
+  than ambient offset strings (test-only: T-455).
+
+### Gate, Graft, release validation, and documentation accuracy
+
+- Graft impact passes the requested target instead of silently performing a
+  repo-wide query, preflight uses Graft blast-radius overlap when available,
+  and Graft consumers can distinguish OK, empty, unavailable and error rather
+  than mistaking a missing graph for an empty result (T-258, T-259, T-260).
+- Carrier/no-independent-check acceptance is bound to the referenced verified
+  artifact: every changed path must be covered and content-identical, so an
+  unverified conflict resolution cannot inherit an old pass (T-275).
+- Release validation now distinguishes local evidence from remote CI, names
+  provenance, and requires final verification of the actually landed artifact
+  rather than only a pre-merge SHA (T-276).
+- Integrated trial-merge checks materialize Task File `Setup - link:` entries
+  inside detached trees and remove them before cleanup, so integrated and
+  base-failure checks observe the same linked resources (T-446, landed by
+  carrier T-463).
+- Active documentation was corrected for AgentsFlower marker names, the real
+  Graft opt-in path, version/badge drift, command names and MCP mutability
+  claims (T-279, T-277).
+
+### Skills and local-model adapter
+
+- The Chrome Extension MV3 linter evaluates CSP source tokens and directives
+  according to Chrome's rules: `wasm-unsafe-eval` is distinct from banned
+  `unsafe-eval`, and remote network endpoints are not treated as remotely
+  hosted code (T-271).
+- The GEO audit scores only meaningful JSON-LD entities with an `@type`,
+  including top-level arrays and `@graph`, and labels its composite score as
+  a heuristic estimate (T-272).
+- The local OpenAI-compatible/Ollama adapter validates HTTP 200 response
+  bodies, so error payloads, malformed choices and empty completions do not
+  become successful answers (T-251).
+
+### End-to-end evidence additions
+
+- Operations evidence now joins controlled stop -> preserved draft -> normal
+  retry, public legacy migration with open tasks -> post-migration runtime
+  operability, and dead/uncertain worker recovery across tick, leases, ledger
+  and `--status` (test-only: T-467).
+- Public CLI and MCP subprocess coverage checks lifecycle/exit-code behavior
+  and cross-surface consistency in disposable fixtures (test-only: T-468).
+- Lifecycle evidence proves Studio-created task readiness through the public
+  ledger interface rather than direct file substring reads (test-only: T-483).
+
+Migration: run `agentsflower install <project> --update` (or
+`python .agentsflower/tools/install.py <project> --update`) so installed
+projects receive the repaired `.agentsflower/` tools, dashboard, Studio files,
+skills, docs and tests. No ledger, Task File or project-owned state migration
+is required. If you use Studio through automation, connect to the exact
+loopback host and port Studio prints; foreign Origin/Host access is now
+intentionally refused. Review project model/platform activation after the
+update because CLI default identities and the admission policy are now
+enforced consistently. Take a fresh dashboard snapshot after updating if you
+want the snapshot to include the roadmap view.
+
+### Stage-10 merge coverage index
+
+First-parent merge commits on `main` accounted for above; `carrier integration`
+names the additional carrier-branch merge commit reachable from `main`:
+
+- Installer/migration/project creation: T-303
+  `7e6d368342ffcea48b484b0cb517d58a3419c801`; T-237
+  `b3d5d3f66cab71c0bcbd090d6f7172e6155c7147`; T-242
+  `96ec50b86ce273c2d2b739c1a8b8b1a42d534cdf`; T-241
+  `959cd2da9872e1460af33447d89f6149a0ba9790`; T-239
+  `5a44767261aa2b525bb88417f2e708039e4b9549`; T-369
+  `58667b12ecbf628d7ad998e597d2bc953d3f9a55`; T-240
+  `0d6f6353f1e4edd7506be91299c689c638a1a362`; T-339
+  `01a77f0f8b69e09631ca581f4d11537625cd942e`; T-341
+  `563a35a080def02ba0b5851587c69d2fd15cc9ac`; T-342
+  `ec324ee94033a6260a7139a29a740989410ad7f8`.
+- Worker launch/recovery: T-249
+  `cdd06834bae18b5dc973d8c89cf863bd90a7602a`; T-252
+  `4b9488257bee5269ab3b3143a57231a0b58bf150`; T-351
+  `23befb5db2684881618ae96f949e14f8a8c228ee`; T-253
+  `621707628a6c6bfbccfd978cac9ad562f665a6be`; T-368
+  `bcf2b85db1a5e127862e3428aaa9282bd3e31e55`; T-273
+  `0a96c5611950bec16568a0673e76e6a6ba864475`; T-274
+  `c349899f2e03a073f77d1d44d4973cbb6e398ac0`; T-257
+  `c6a717743e2ad8d81dc80c83cf3f9e8472d4b240`; T-471
+  `faa0af638dd811ae5b0839dc9d54a3d7f70d2e25` plus carrier integration
+  `20be6ce3f3cac3d59441a2ff3a64605f81428d4f`.
+- Routing/model admission/costs: T-267
+  `2a542bbaf6cb2e51ea68b165f324e02ddc9c683b`; T-254
+  `1beda35d76d8d98bb4fd2b4b1917f3e20893b0fa`; T-255
+  `552ef89de0e6fabd5418bfa4c6cdf8b91831877b`; T-354
+  `149f37bea6893e825e55487431dd64bcdac183be`; T-355
+  `16c6e17fe31500115bb34c391cfaccd4bbaa43ac`; T-248
+  `bcce35b1da9d9a37bc1b0494d606a5b31c7a45be`; T-423
+  `e377d7719e6c01525c0a51beb77a172024980648`; T-456
+  `ff5228cbe2824c8c3d55310910891ba0031ad012`; T-460
+  `0441904019e3350d825a90e47296102b11ae6748`.
+- Studio/task inception: T-232
+  `96639b7c3e4fd6b48e2795c0d429ce78e2aa6440`; T-233
+  `79ab6209506b33bcb04ca9d749d695b66abbcec0`; T-261
+  `bbf7809663ce542c2c675034b847e8b610b06313`; T-250
+  `99d5e8d8f10d5857281673e2ba69366e51cb0018`; T-262
+  `1bc3f6769b5d955779929fc6f9eef3e735a3b72e`; T-280
+  `1af6ca2c7fd52ff7efec013aecf7b826f01d8019`; T-235
+  `843c0d7acf1e9e21a8bcffd6c31956652b955de2`; T-236
+  `aab794413618096a3895b520267a2a7960417e63`; T-243
+  `f98b594d0344a4dd08075a123e328d11df769bb1`; T-244
+  `914c18973b50a60737eafdbf7a29743c915abe37`; T-245
+  `0a860854fbb290cc5820c44eabd4dd7056186e24`; T-246
+  `940c96bdbcfcde17e13bc253159b48a63212bf31`; T-247
+  `62b3626f5dc078d744c83090c297d1deb83810e2`; T-337
+  `059c3441a83626a53d3f22d53d6e0fc3111d6fff`; T-338
+  `100c26c5dd5abe0260c189ac36e629756a6ea671`; T-343
+  `2a99e8a1f5f816c179c9bb32d7aa1dca1b71144f`; T-344
+  `31502f0374f2a3466c1fb4f8e1df386df9da2a46`; T-348
+  `2d6e27dc751f7d7a14e124ef18b1bdbc7ad306f8`; T-345
+  `8055cefb53bea4576b318ab642fb38cf6f0af004`; T-346
+  `c471f60c2b5da9353459b2fb477a390f4dd38bca`; T-459
+  `79aa137ac61001650262c30c378bf430bdd8a717` plus carrier integration
+  `36560f57d2e644417de69f36502b3b9e69c2a052`; T-266
+  `8efab1631fa27b04ed32b128cc2cf2d6d5befcb0`.
+- Dashboard/snapshots/analytics: T-269
+  `7370ff15d509955bacb4bc118538340b4c7c864b`; T-270
+  `83f0f41f52f1de6695eca66c66abe8990b719bd9`; T-268
+  `710e1cabd14e71b529571abd3a87e72ad41e416a`; T-455
+  `3d85ce588689d803da9bb49c83ee4fae4e39f8b1`.
+- Gate/Graft/release validation/docs: T-258
+  `9e952a2c09eded8a4affb353b319911e0d2f59a2`; T-259
+  `e617cbc6d7cefe131e50c00876ebaad5112e0dc8`; T-260
+  `1dc4d8ee98f7aec15f84975f83c1e5fbb48dbc25`; T-275
+  `92334fe738645e5e99055a347346c88a20984c62`; T-279
+  `fb63b6bd94ce5257da7ddc636cbe199bc626c5a9`; T-276
+  `30ce9be6f40e2570ccc1640b98a1af800ade9b8e`; T-463
+  `23bc14ef68444efbf999ba15742dee6d44a33bfd` plus carrier integration
+  `db6655b35d5030dbee84fd68dad25dae312ae4b6`.
+- Skills/local adapter/docs: T-271
+  `9a369237412ea4141beaef9cdaf6f17dc9f0a86a`; T-272
+  `7f094edfd4ece049f70f319d324b35b084dcdd96`; T-251
+  `b659a4640eab9e97e09703189b4b2602712fbd87`; T-277
+  `db73e7f9d2bb1b143a9736139f3873ecc866dae6`.
+- End-to-end evidence: T-467
+  `9bbdb25cd4bb84d608629ea955b9692188bab1ba`; T-468
+  `ca96af1fa198bcb1cb2d424e27615d98acbdc6ab`; T-483
+  `71e1dddbd4321b8c98273b4fc6b4ce361d6f0e28`.
+
 ## 2.18.2 - 2026-11-11
 
 Mandatory task time limits removed; bounded mode is now opt-in (T-227, explicit
