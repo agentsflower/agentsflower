@@ -44,7 +44,7 @@ Reconcile leftover task worktrees, runtime records and stale attempt state: each
 ## Result
 
 Outcome: completed
-Change: 2176f67d9dc0fa14fbf9b584a74655813b5b70a8 on t-282-completed-artifact-cleanup
+Change: 7bdfbf8afe0d454643abc97a37acd462f8bee500 on t-282-completed-artifact-cleanup (main commit carrying the 6 evidence files; worktree cleanup commit 2176f67d9dc0fa14fbf9b584a74655813b5b70a8 superseded - identical content, relocated to main per the endcheck main-folder rule)
 Files:
 - .agentsflower/tasks/.runtime/T-282.evidence/T-282.inventory.json - machine-readable pre-cleanup inventory of 46 worktrees, 51 branches, 2,987 runtime top-level records in 438 task groups, with a keep/remove/update decision for each.
 - .agentsflower/tasks/.runtime/T-282.evidence/T-282.inventory.md - human-readable inventory and decision tables for worktrees, branches, runtime task groups, and non-task runtime entries.

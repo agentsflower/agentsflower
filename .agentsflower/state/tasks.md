@@ -457,3 +457,5 @@ One row per task. Written only by the Orchestrator (or a Single Mode session). S
 | T-471 | Carrier - land T-281 Stage-9 exception closure | 10 | developer | devin | done | none | 20be6ce3f3cac3d59441a2ff3a64605f81428d4f | merge-only carrier completed; verifies exact T-281 artifact tree carried unchanged | 2026-12-09 14:04 |
 | T-472 | Verify selected-project bounds (functional) | 10 | tester | devin | done | T-266 | f7737cd220981486b390557f7414822c3d274c77 | exact-SHA functional tester for T-266 @ f7737cd; scoped studio evidence | 2026-12-11 02:03 |
 | T-473 | Review selected-project bounds | 10 | tester | devin | done | T-266 | f7737cd220981486b390557f7414822c3d274c77 | review tester completed Verdict pass for T-266 exact SHA f7737cd | 2026-12-09 15:22 |
+| T-474 | Verify completed-artifact cleanup | 10 | tester | devin | in progress | T-282 |  | exact-SHA functional tester for T-282 @ 7bdfbf8; Devin-only Stage 10 policy | 2026-12-11 03:23 |
+| T-475 | Review completed-artifact cleanup | 10 | tester | devin | in progress | T-282 |  | exact-SHA review tester for T-282 @ 7bdfbf8; Devin-only Stage 10 policy | 2026-12-11 03:23 |
