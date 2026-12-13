@@ -278,3 +278,11 @@ The exact consent request recorded verbatim by the task is:
 
 What waits on it: only the optional remote CI evidence gap. No push/tag/deploy is
 authorized without the human's explicit answer to this exact request.
+
+### RESOLUTION (2026-12-11, human, verbatim consent in chat)
+
+The human answered YES to the exact request above: push is authorized for
+71e1dddbd4321b8c98273b4fc6b4ce361d6f0e28 to origin as
+refs/heads/ci-candidate-71e1ddd only. This consent covers that single push and
+the resulting CI-matrix run on that exact commit; it is not a general push
+authorization. Section closed.
